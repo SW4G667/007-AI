@@ -19,6 +19,7 @@ jobs:
           cat volt-build/source.b64.* | base64 -d > /tmp/volt.zip
           mkdir -p volt-project
           unzip -q /tmp/volt.zip -d volt-project
+          sed -i 's/androidx.compose:compose-bom:2026.09.00/androidx.compose:compose-bom:2026.03.00/' volt-project/app/build.gradle.kts
 
       - uses: actions/setup-java@v4
         with:
