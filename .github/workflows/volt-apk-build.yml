@@ -1,0 +1,43 @@
+name: VOLT APK Build
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Reconstruct VOLT project
+        run: |
+          cat volt-build/source.b64.* | base64 -d > /tmp/volt.zip
+          mkdir -p volt-project
+          unzip -q /tmp/volt.zip -d volt-project
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Install Android SDK
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Build debug APK
+        working-directory: volt-project
+        run: gradle --no-daemon :app:assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VOLT-Game-Space-v0.2-debug
+          path: volt-project/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
