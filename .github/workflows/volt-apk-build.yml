@@ -1,6 +1,9 @@
 name: VOLT APK Build
 
 on:
+  push:
+    branches:
+      - build/volt-game-space-v0-2-20260930
   pull_request:
     branches: [main]
 
