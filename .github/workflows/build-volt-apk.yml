@@ -1,0 +1,61 @@
+name: Build VOLT APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'build/volt-*'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Restore VOLT source
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cat volt-build-chunks/part_*.b64 > volt.tar.gz.b64
+          base64 -d volt.tar.gz.b64 > volt.tar.gz
+          tar -xzf volt.tar.gz
+          test -f VOLT-Game-Space/settings.gradle.kts
+          test -f VOLT-Game-Space/app/build.gradle.kts
+
+      - name: Android SDK 36
+        shell: bash
+        run: |
+          set -euxo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Build debug APK
+        working-directory: VOLT-Game-Space
+        run: gradle --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Verify APK
+        shell: bash
+        run: |
+          set -euxo pipefail
+          test -s VOLT-Game-Space/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh VOLT-Game-Space/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VOLT-Game-Space-v0.3-debug
+          path: VOLT-Game-Space/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
