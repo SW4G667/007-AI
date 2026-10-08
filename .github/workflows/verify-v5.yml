@@ -23,7 +23,7 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           python - <<'PY'
-          import hashlib, json, os, re, time, urllib.request
+          import hashlib, json, os, time, urllib.request
 
           token = os.environ.get('HF_TOKEN', '').strip()
           if not token:
@@ -46,13 +46,13 @@ jobs:
           while time.time() < deadline:
               try:
                   _, health = request('/health', timeout=25)
-                  if health.get('version') == '2.2.0' and health.get('browser_ready'):
+                  if health.get('version') == '2.3.0' and health.get('browser_ready'):
                       break
               except Exception as exc:
                   print('Waiting for Space:', type(exc).__name__)
               time.sleep(8)
           else:
-              raise SystemExit(f'V5 health did not become ready: {health}')
+              raise SystemExit(f'V2.3 health did not become ready: {health}')
 
           print('Health:', json.dumps({
               'version': health.get('version'),
@@ -62,22 +62,8 @@ jobs:
           }, ensure_ascii=False))
 
           prompt = 'Procure no Google maps de pessoas que precisam de um site'
-          session = 'verify-v5-' + str(int(time.time()))
-          result = None
-          last_error = None
-          for attempt in range(2):
-              try:
-                  _, result = request('/api/chat', 'POST', {
-                      'message': prompt,
-                      'session_id': session,
-                  }, timeout=150)
-                  break
-              except Exception as exc:
-                  last_error = exc
-                  print(f'Chat attempt {attempt + 1} failed:', repr(exc))
-                  time.sleep(10)
-          if result is None:
-              raise SystemExit(f'Chat verification failed: {last_error!r}')
+          session = 'verify-v23-' + str(int(time.time()))
+          _, result = request('/api/chat', 'POST', {'message': prompt, 'session_id': session}, timeout=150)
 
           execution = result.get('execution') or {}
           actions = result.get('actions') or []
@@ -90,40 +76,48 @@ jobs:
           assert execution.get('browser_used') is True, execution
           assert execution.get('niche') == 'restaurantes', execution
           assert int(execution.get('leads_saved') or 0) >= 1, execution
-          assert 'browser' in action_types, action_types
-          assert 'lead_discovery' in action_types, action_types
+          assert 'browser' in action_types and 'lead_discovery' in action_types, action_types
 
-          bad_phrases = [
+          for phrase in [
               'limites legais e éticos',
               'não permitem que eu execute essa pesquisa',
               'seria inviável buscar',
               'não tenho acesso ao navegador',
-          ]
-          for phrase in bad_phrases:
+          ]:
               assert phrase not in lower, f'False refusal detected: {phrase}'
 
-          junk = ['youtube.com', 'godaddy.com', 'iblead.com', 'cities.google', 'solidzai.com.br', 'eamidiadigital.com.br']
-          for domain in junk:
-              assert domain not in lower, f'Junk prospect leaked into response: {domain}'
+          junk = [
+              'youtube.com', 'godaddy.com', 'iblead.com', 'cities.google',
+              'solidzai.com.br', 'eamidiadigital.com.br', '/reels/', '/popular/'
+          ]
+          for marker in junk:
+              assert marker not in lower, f'Junk prospect leaked into response: {marker}'
 
           _, browser = request('/api/browser/state', timeout=45)
           browser_url = str(browser.get('url') or '')
           browser_title = str(browser.get('title') or '')
           assert 'google.' in browser_url.lower() and 'maps' in browser_url.lower(), browser_url
           assert 'restaurante' in (browser_url + ' ' + browser_title).lower(), (browser_url, browser_title)
+          assert 's%C3%A3o+paulo' in browser_url.lower() or 'são+paulo' in browser_url.lower() or 'sao+paulo' in browser_url.lower(), browser_url
           assert 'precisam+de+um+site' not in browser_url.lower(), browser_url
           assert bool(browser.get('screenshot')), 'Browser screenshot missing'
 
-          # Confirm the saved CRM rows include the response prospects and not the old tutorial noise.
           _, leads = request('/api/leads', timeout=45)
-          recent_blob = json.dumps(leads[:30], ensure_ascii=False).lower()
-          for domain in junk:
-              assert domain not in recent_blob, f'Junk CRM entry still present: {domain}'
+          recent = leads[:30]
+          recent_blob = json.dumps(recent, ensure_ascii=False).lower()
+          for marker in junk:
+              assert marker not in recent_blob, f'Junk CRM entry still present: {marker}'
+
+          # The main improvement in V2.3: capture at least one actual Maps place result,
+          # not just articles/aggregators returned by a generic web search.
+          maps_places = [x for x in recent if '/maps/place/' in str(x.get('url') or '').lower()]
+          assert maps_places, 'No real Google Maps place was saved to CRM'
 
           print('Execution:', json.dumps(execution, ensure_ascii=False))
           print('Action types:', action_types)
           print('Browser URL:', browser_url)
           print('Browser title:', browser_title)
+          print('Maps place examples:', json.dumps(maps_places[:3], ensure_ascii=False)[:1400])
           print('Reply:', reply[:1800].replace('\n', ' '))
-          print('VERIFY_V5_2_OK')
+          print('VERIFY_V2_3_OK')
           PY
