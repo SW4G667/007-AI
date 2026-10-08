@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Verify live browser + prospecting orchestration
+      - name: Verify live browser + prospect qualification
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
@@ -46,24 +46,19 @@ jobs:
           while time.time() < deadline:
               try:
                   _, health = request('/health', timeout=25)
-                  if health.get('version') == '2.3.0' and health.get('browser_ready'):
+                  if health.get('version') == '2.4.0' and health.get('browser_ready'):
                       break
               except Exception as exc:
                   print('Waiting for Space:', type(exc).__name__)
               time.sleep(8)
           else:
-              raise SystemExit(f'V2.3 health did not become ready: {health}')
-
-          print('Health:', json.dumps({
-              'version': health.get('version'),
-              'engine': health.get('agent_engine'),
-              'browser_ready': health.get('browser_ready'),
-              'browser_mode': health.get('browser_mode'),
-          }, ensure_ascii=False))
+              raise SystemExit(f'V2.4 health did not become ready: {health}')
 
           prompt = 'Procure no Google maps de pessoas que precisam de um site'
-          session = 'verify-v23-' + str(int(time.time()))
+          session = 'verify-v24-' + str(int(time.time()))
+          started = time.time()
           _, result = request('/api/chat', 'POST', {'message': prompt, 'session_id': session}, timeout=150)
+          elapsed = time.time() - started
 
           execution = result.get('execution') or {}
           actions = result.get('actions') or []
@@ -74,9 +69,13 @@ jobs:
           assert execution.get('prospecting') is True, execution
           assert execution.get('requested_maps') is True, execution
           assert execution.get('browser_used') is True, execution
-          assert execution.get('niche') == 'restaurantes', execution
+          assert execution.get('niche') == 'barbearias', execution
+          assert execution.get('qualification') == 'maps-visible-website-check', execution
+          assert int(execution.get('checked_count') or 0) >= 3, execution
           assert int(execution.get('leads_saved') or 0) >= 1, execution
+          assert int(execution.get('no_site_count') or 0) >= 1, execution
           assert 'browser' in action_types and 'lead_discovery' in action_types, action_types
+          assert elapsed < 58, f'Chat path is too slow for Vercel proxy: {elapsed:.1f}s'
 
           for phrase in [
               'limites legais e éticos',
@@ -85,6 +84,7 @@ jobs:
               'não tenho acesso ao navegador',
           ]:
               assert phrase not in lower, f'False refusal detected: {phrase}'
+          assert 'sem site próprio visível' in lower, reply
 
           junk = [
               'youtube.com', 'godaddy.com', 'iblead.com', 'cities.google',
@@ -97,27 +97,33 @@ jobs:
           browser_url = str(browser.get('url') or '')
           browser_title = str(browser.get('title') or '')
           assert 'google.' in browser_url.lower() and 'maps' in browser_url.lower(), browser_url
-          assert 'restaurante' in (browser_url + ' ' + browser_title).lower(), (browser_url, browser_title)
-          assert 's%C3%A3o+paulo' in browser_url.lower() or 'são+paulo' in browser_url.lower() or 'sao+paulo' in browser_url.lower(), browser_url
-          assert 'precisam+de+um+site' not in browser_url.lower(), browser_url
+          assert '/maps/place/' in browser_url.lower(), browser_url
           assert bool(browser.get('screenshot')), 'Browser screenshot missing'
 
           _, leads = request('/api/leads', timeout=45)
-          recent = leads[:30]
+          recent = leads[:40]
           recent_blob = json.dumps(recent, ensure_ascii=False).lower()
           for marker in junk:
               assert marker not in recent_blob, f'Junk CRM entry still present: {marker}'
+          qualified = [
+              x for x in recent
+              if '/maps/place/' in str(x.get('url') or '').lower()
+              and int(x.get('score') or 0) >= 90
+              and 'nenhum site próprio visível' in str(x.get('notes') or '').lower()
+          ]
+          assert qualified, 'No qualified no-site Maps prospect was persisted'
 
-          # The main improvement in V2.3: capture at least one actual Maps place result,
-          # not just articles/aggregators returned by a generic web search.
-          maps_places = [x for x in recent if '/maps/place/' in str(x.get('url') or '').lower()]
-          assert maps_places, 'No real Google Maps place was saved to CRM'
-
+          print('Health:', json.dumps({
+              'version': health.get('version'),
+              'engine': health.get('agent_engine'),
+              'browser_ready': health.get('browser_ready'),
+              'browser_mode': health.get('browser_mode'),
+          }, ensure_ascii=False))
+          print('Elapsed seconds:', round(elapsed, 2))
           print('Execution:', json.dumps(execution, ensure_ascii=False))
-          print('Action types:', action_types)
           print('Browser URL:', browser_url)
           print('Browser title:', browser_title)
-          print('Maps place examples:', json.dumps(maps_places[:3], ensure_ascii=False)[:1400])
-          print('Reply:', reply[:1800].replace('\n', ' '))
-          print('VERIFY_V2_3_OK')
+          print('Qualified examples:', json.dumps(qualified[:3], ensure_ascii=False)[:1800])
+          print('Reply:', reply[:2200].replace('\n', ' '))
+          print('VERIFY_V2_4_OK')
           PY
