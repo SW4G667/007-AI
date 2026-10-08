@@ -1,0 +1,113 @@
+name: Verify 007 AI V5 live research
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/verify-v5.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify live browser + prospecting orchestration
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, time, urllib.error, urllib.request
+
+          token = os.environ.get('HF_TOKEN', '').strip()
+          if not token:
+              raise SystemExit('HF_TOKEN secret is missing')
+
+          control = hashlib.sha256((token + '|007-ai-control-v1').encode()).hexdigest()
+          base = 'https://china12n-007-ai-agent-runtime.hf.space'
+
+          def request(path, method='GET', payload=None, timeout=150):
+              data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode()
+              headers = {'Accept': 'application/json', 'X-Agent-Token': control}
+              if data is not None:
+                  headers['Content-Type'] = 'application/json'
+              req = urllib.request.Request(base + path, data=data, headers=headers, method=method)
+              with urllib.request.urlopen(req, timeout=timeout) as response:
+                  return response.status, json.loads(response.read().decode() or '{}')
+
+          deadline = time.time() + 240
+          health = None
+          while time.time() < deadline:
+              try:
+                  _, health = request('/health', timeout=25)
+                  if health.get('version') == '2.1.0' and health.get('browser_ready'):
+                      break
+              except Exception as exc:
+                  print('Waiting for Space:', type(exc).__name__)
+              time.sleep(8)
+          else:
+              raise SystemExit(f'V5 health did not become ready: {health}')
+
+          print('Health:', json.dumps({
+              'version': health.get('version'),
+              'engine': health.get('agent_engine'),
+              'browser_ready': health.get('browser_ready'),
+              'browser_mode': health.get('browser_mode'),
+          }, ensure_ascii=False))
+
+          prompt = 'Procure no Google maps de pessoas que precisam de um site'
+          session = 'verify-v5-' + str(int(time.time()))
+          result = None
+          last_error = None
+          for attempt in range(2):
+              try:
+                  _, result = request('/api/chat', 'POST', {
+                      'message': prompt,
+                      'session_id': session,
+                  }, timeout=180)
+                  break
+              except Exception as exc:
+                  last_error = exc
+                  print(f'Chat attempt {attempt + 1} failed:', repr(exc))
+                  time.sleep(12)
+          if result is None:
+              raise SystemExit(f'Chat verification failed: {last_error!r}')
+
+          execution = result.get('execution') or {}
+          actions = result.get('actions') or []
+          action_types = [a.get('type') for a in actions]
+          reply = str(result.get('reply') or '')
+          lower = reply.lower()
+
+          assert execution.get('prospecting') is True, execution
+          assert execution.get('requested_maps') is True, execution
+          assert execution.get('browser_used') is True, execution
+          assert 'browser' in action_types, action_types
+          assert 'lead_discovery' in action_types, action_types
+
+          bad_phrases = [
+              'limites legais e éticos',
+              'não permitem que eu execute essa pesquisa',
+              'seria inviável buscar',
+              'não tenho acesso ao navegador',
+          ]
+          for phrase in bad_phrases:
+              assert phrase not in lower, f'False refusal detected: {phrase}'
+
+          _, browser = request('/api/browser/state', timeout=45)
+          browser_url = str(browser.get('url') or '')
+          assert browser_url.startswith(('https://www.google.', 'https://google.', 'https://duckduckgo.com/')), browser_url
+          assert ('maps' in browser_url.lower()) or ('?q=' in browser_url.lower()) or ('/search' in browser_url.lower()), browser_url
+
+          print('Execution:', json.dumps(execution, ensure_ascii=False))
+          print('Action types:', action_types)
+          print('Browser URL:', browser_url)
+          print('Reply preview:', reply[:1200].replace('\n', ' '))
+          print('VERIFY_V5_OK')
+          PY
