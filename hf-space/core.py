@@ -8,16 +8,12 @@ import sqlite3
 import time
 import uuid
 from typing import Any
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote_plus, unquote, urlparse
 
 import httpx
 from bs4 import BeautifulSoup
 
 
-RESEARCH_INTENT = re.compile(
-    r"\b(pesquis|procur|encontr|busc|achar|ache|lead|cliente|oportunidade|prospect|negócio|empresa)\w*\b",
-    re.I,
-)
 EXTERNAL_ACTION = re.compile(
     r"\b(enviar|mandar mensagem|publicar|postar|pagar|comprar|assinar|contrato|transferir|excluir|criar conta|cadastrar)\b",
     re.I,
@@ -27,8 +23,7 @@ EXTERNAL_ACTION = re.compile(
 class AgentCore:
     def __init__(self, db_path: str):
         self.db_path = db_path
-        # 1.5B is materially better than the old 0.5B while remaining realistic for a free Space.
-        self.model_name = os.getenv("LOCAL_MODEL", "Qwen/Qwen2.5-1.5B-Instruct")
+        self.model_name = os.getenv("LOCAL_MODEL", "Qwen/Qwen2.5-3B-Instruct")
         self.model_loaded = False
         self._tokenizer = None
         self._model = None
@@ -51,9 +46,7 @@ class AgentCore:
     def _load_model_sync(self):
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
-        self._tokenizer = AutoTokenizer.from_pretrained(
-            self.model_name, trust_remote_code=True
-        )
+        self._tokenizer = AutoTokenizer.from_pretrained(self.model_name, trust_remote_code=True)
         self._model = AutoModelForCausalLM.from_pretrained(
             self.model_name,
             torch_dtype="auto",
@@ -72,15 +65,13 @@ class AgentCore:
                 ).fetchall()
         except sqlite3.Error:
             return ""
-        if not rows:
-            return ""
-        clean: list[str] = []
+        items: list[str] = []
         for row in rows:
             key = str(row["key"] or "").strip()
             value = str(row["value"] or "").strip()
             if key and value and key != "agent_system_prompt":
-                clean.append(f"- {key}: {value[:700]}")
-        return "\n".join(clean)
+                items.append(f"- {key}: {value[:700]}")
+        return "\n".join(items)
 
     def _custom_system_prompt(self) -> str:
         try:
@@ -88,26 +79,26 @@ class AgentCore:
                 row = conn.execute(
                     "SELECT value FROM memory WHERE key='agent_system_prompt'"
                 ).fetchone()
-                if row and str(row["value"] or "").strip():
-                    return str(row["value"]).strip()[:8000]
+            return str(row["value"]).strip()[:8000] if row and row["value"] else ""
         except sqlite3.Error:
-            pass
-        return ""
+            return ""
 
     def default_system(self) -> str:
-        custom = self._custom_system_prompt()
         base = (
-            "Você é o 007 AI Agent, um operador comercial e de prospecção. "
-            "Seu trabalho é agir de forma útil: pesquisar oportunidades públicas, organizar leads, analisar sites, "
-            "qualificar prospects, criar propostas, rascunhos e follow-ups e manter o CRM organizado. "
-            "Quando uma ferramenta já está disponível, não diga genericamente que não consegue fazer a tarefa: "
-            "explique o que foi executado e o próximo passo. Não invente dados ou contatos. "
-            "O navegador local do Space lê páginas públicas; navegação interativa depende de um navegador remoto conectado. "
-            "E-mail e outros canais podem executar mensagens apenas quando o conector correspondente estiver configurado "
-            "e houver aprovação humana explícita. Não faça spam, disparos em massa, pagamentos, contratos ou ações irreversíveis. "
-            "Criação de contas só pode ocorrer em serviços que permitam a idade do operador e nunca deve contornar CAPTCHA, "
-            "verificação, consentimento ou regras da plataforma. Responda em português do Brasil, com objetividade e iniciativa."
+            "Seu nome exato é 007 AI Agent. Nunca se apresente como outra agência, empresa, personagem ou operador. "
+            "Você é um agente comercial conectado às ferramentas deste sistema. Seu trabalho é agir: pesquisar oportunidades "
+            "em páginas públicas, salvar e qualificar leads no CRM, analisar sites, organizar tarefas, criar propostas, "
+            "rascunhos e follow-ups e orientar o próximo passo. Quando o contexto de ferramenta disser que uma pesquisa foi "
+            "executada, reconheça que ela foi executada; jamais diga que não tem internet ou CRM se a ferramenta acabou de usar "
+            "esses recursos. Não invente nomes, contatos, problemas ou resultados. Não prometa venda garantida. "
+            "O navegador público consegue pesquisar, abrir páginas, seguir links e extrair texto. Login, cliques e formulários "
+            "exigem um navegador remoto quando ele estiver conectado. E-mail pode ser enviado individualmente somente quando o "
+            "conector estiver configurado e o rascunho tiver aprovação humana explícita. Não faça spam, disparos em massa, "
+            "pagamentos, contratos ou ações irreversíveis automaticamente. Criação de contas só pode ocorrer em serviços que "
+            "permitam a idade do operador e nunca pode contornar CAPTCHA, verificação, consentimento ou regras da plataforma. "
+            "Responda em português do Brasil, de forma útil, concreta e sem repetir frases."
         )
+        custom = self._custom_system_prompt()
         memory = self._memory_context()
         if custom:
             base += "\n\nInstruções personalizadas do operador:\n" + custom
@@ -130,7 +121,6 @@ class AgentCore:
     @staticmethod
     def _clean_answer(answer: str) -> str:
         answer = re.sub(r"<think>.*?</think>", "", answer, flags=re.S | re.I).strip()
-        # Remove exact repeated paragraphs/sentences, a common failure mode on tiny models.
         parts = [p.strip() for p in re.split(r"\n{2,}", answer) if p.strip()]
         seen: set[str] = set()
         unique: list[str] = []
@@ -139,8 +129,7 @@ class AgentCore:
             if key not in seen:
                 seen.add(key)
                 unique.append(part)
-        cleaned = "\n\n".join(unique).strip()
-        return cleaned or "Não consegui gerar uma resposta útil para essa solicitação."
+        return "\n\n".join(unique).strip() or "Não consegui gerar uma resposta útil para essa solicitação."
 
     def _generate_sync(
         self,
@@ -152,8 +141,8 @@ class AgentCore:
         system_text = system or self.default_system()
         if tool_context:
             system_text += (
-                "\n\nResultado de ferramentas executadas nesta solicitação. Use estes dados como verdade e não os contradiga:\n"
-                + tool_context[:9000]
+                "\n\nRESULTADO DE FERRAMENTAS DESTA SOLICITAÇÃO. Estes dados são reais dentro do sistema; "
+                "use-os e não contradiga sua existência:\n" + tool_context[:10000]
             )
 
         messages: list[dict[str, str]] = [{"role": "system", "content": system_text}]
@@ -166,9 +155,7 @@ class AgentCore:
 
         tokenizer = self._tokenizer
         model = self._model
-        text = tokenizer.apply_chat_template(
-            messages, tokenize=False, add_generation_prompt=True
-        )
+        text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
         inputs = tokenizer([text], return_tensors="pt")
         try:
             model_device = next(model.parameters()).device
@@ -176,22 +163,19 @@ class AgentCore:
         except Exception:
             pass
 
-        max_tokens = max(64, min(int(os.getenv("MAX_NEW_TOKENS", "384")), 640))
-        temperature = max(0.15, min(float(os.getenv("TEMPERATURE", "0.4")), 1.0))
         output = model.generate(
             **inputs,
-            max_new_tokens=max_tokens,
+            max_new_tokens=max(80, min(int(os.getenv("MAX_NEW_TOKENS", "448")), 700)),
             do_sample=True,
-            temperature=temperature,
+            temperature=max(0.1, min(float(os.getenv("TEMPERATURE", "0.32")), 0.9)),
             top_p=0.9,
-            repetition_penalty=1.12,
+            repetition_penalty=1.13,
             no_repeat_ngram_size=4,
             pad_token_id=tokenizer.eos_token_id,
             eos_token_id=tokenizer.eos_token_id,
         )
         generated = output[0][inputs["input_ids"].shape[1] :]
-        answer = tokenizer.decode(generated, skip_special_tokens=True).strip()
-        return self._clean_answer(answer)
+        return self._clean_answer(tokenizer.decode(generated, skip_special_tokens=True).strip())
 
     async def execute_task(self, task: dict[str, Any]) -> str:
         raw_payload = task.get("payload") or {}
@@ -208,33 +192,32 @@ class AgentCore:
             return await self.chat("Execute logicamente esta tarefa e retorne um resumo: " + title)
 
         command = str(payload.get("command") or title).strip()
-        # Only explicit research requests are routed to lead discovery. A normal planning
-        # prompt mentioning leads must remain a normal LLM task.
         explicit_research = bool(
             re.search(r"\b(pesquis|procur|encontr|busc|achar|ache)\w*\b", command, re.I)
             and re.search(r"\b(cliente|lead|empresa|negócio|prospect|oportunidade)\w*\b", command, re.I)
         )
         if explicit_research and not EXTERNAL_ACTION.search(command):
             leads = await self.discover_leads(command, "", "", 6)
-            if leads:
-                compact = [
-                    {"name": x["name"], "url": x["url"], "score": x["score"]}
-                    for x in leads[:6]
-                ]
-                return json.dumps(
-                    {
-                        "executed": "public_lead_research",
-                        "count": len(compact),
-                        "leads": compact,
-                        "next": "Revise os leads no CRM e gere abordagens individualizadas para os relevantes.",
-                    },
-                    ensure_ascii=False,
-                )
+            compact = [
+                {"name": x["name"], "url": x["url"], "score": x["score"]}
+                for x in leads[:6]
+            ]
+            return json.dumps(
+                {
+                    "executed": "public_lead_research",
+                    "count": len(compact),
+                    "leads": compact,
+                    "next": "Revise os leads no CRM e gere abordagens individualizadas para os relevantes."
+                    if compact
+                    else "A pesquisa pública foi executada, mas não retornou leads úteis. Tente um nicho ou local mais específico.",
+                },
+                ensure_ascii=False,
+            )
 
         return await self.chat(
-            "Analise e execute mentalmente esta instrução do operador. Faça tudo que for seguro e possível com o contexto disponível. "
-            "Se a instrução pedir pesquisa pública, sugira usar a busca de leads; se pedir envio externo, prepare o material e indique "
-            "que o conector e a aprovação são necessários. Instrução: " + command
+            "Analise esta instrução e faça tudo que for seguro com as ferramentas disponíveis. Se pedir pesquisa pública, "
+            "oriente o uso da pesquisa/CRM; se pedir envio externo, prepare o material e explique qual conector e aprovação "
+            "são necessários. Instrução: " + command
         )
 
     @staticmethod
@@ -254,24 +237,59 @@ class AgentCore:
             return ""
         return href
 
+    @staticmethod
+    def _normalize_search_query(query: str, niche: str, location: str) -> str:
+        raw = " ".join(x for x in [query, niche, location] if x).strip()
+        if not raw:
+            return ""
+        text = re.sub(
+            r"\b(encontre|encontrar|pesquise|pesquisar|procure|procurar|busque|buscar|ache|achar|salve|salvar|os|as|melhores|no|na|meu|minha|crm|públicos?|publicos?|clientes?|leads?)\b",
+            " ",
+            raw,
+            flags=re.I,
+        )
+        text = re.sub(r"\b\d+\b", " ", text)
+        text = re.sub(r"\s+", " ", text).strip(" ,.-")
+        # Keep the intent but bias toward actual businesses/contactable pages rather than tutorials.
+        if re.search(r"cria[cç][aã]o de sites?|site profissional|website", raw, re.I):
+            loc = location or ("Brasil" if re.search(r"\bbrasil\b", raw, re.I) else "")
+            return f"pequenas empresas lojas serviços {loc} contato".strip()
+        return text or raw
+
     async def discover_leads(
         self, query: str, niche: str, location: str, limit: int
     ) -> list[dict[str, Any]]:
-        search_query = " ".join(x for x in [query, niche, location] if x).strip()
-        if not search_query:
+        primary = self._normalize_search_query(query, niche, location)
+        if not primary:
             return []
-        results = await self._ddg_search(search_query, max(limit * 3, 10))
+        loc = location or ("Brasil" if re.search(r"\bbrasil\b", query, re.I) else "")
+        candidates = [
+            primary,
+            f"{primary} empresa contato",
+            f"lojas serviços {loc} contato".strip(),
+        ]
+        results: list[dict[str, str]] = []
+        seen_urls: set[str] = set()
+        for q in candidates:
+            if not q:
+                continue
+            for item in await self._search_web(q, max(limit * 3, 12)):
+                url = self._clean_result_url(item.get("url", ""))
+                if url and url not in seen_urls:
+                    seen_urls.add(url)
+                    results.append(item)
+            if len(results) >= max(limit * 2, 8):
+                break
+
         saved: list[dict[str, Any]] = []
-        seen: set[str] = set()
         for item in results:
             if len(saved) >= limit:
                 break
             url = self._clean_result_url(item.get("url", ""))
-            if not url or url in seen:
+            if not url:
                 continue
-            seen.add(url)
             domain = urlparse(url).netloc.lower().removeprefix("www.")
-            if not domain or domain.endswith("duckduckgo.com"):
+            if not domain or any(domain.endswith(x) for x in ["duckduckgo.com", "bing.com", "google.com"]):
                 continue
             title = (item.get("title") or domain).strip()
             snippet = (item.get("snippet") or "").strip()
@@ -280,7 +298,7 @@ class AgentCore:
                 "id": str(uuid.uuid4()),
                 "name": title[:280],
                 "url": url[:1500],
-                "niche": (niche or query)[:300],
+                "niche": (niche or self._normalize_search_query(query, "", ""))[:300],
                 "contact": "",
                 "score": score,
                 "stage": "Novo",
@@ -290,17 +308,30 @@ class AgentCore:
             saved.append(lead)
         return saved
 
+    async def _search_web(self, query: str, limit: int) -> list[dict[str, str]]:
+        ddg = await self._ddg_search(query, limit)
+        if len(ddg) >= min(4, limit):
+            return ddg
+        bing = await self._bing_search(query, limit)
+        merged = ddg[:]
+        seen = {self._clean_result_url(x.get("url", "")) for x in merged}
+        for item in bing:
+            url = self._clean_result_url(item.get("url", ""))
+            if url and url not in seen:
+                seen.add(url)
+                merged.append(item)
+            if len(merged) >= limit:
+                break
+        return merged
+
     async def _ddg_search(self, query: str, limit: int) -> list[dict[str, str]]:
-        headers = {
-            "User-Agent": "Mozilla/5.0 (compatible; 007AIAgent/0.7; +https://huggingface.co/)"
-        }
-        async with httpx.AsyncClient(
-            timeout=20, headers=headers, follow_redirects=True
-        ) as client:
-            response = await client.get(
-                "https://html.duckduckgo.com/html/", params={"q": query}
-            )
-            response.raise_for_status()
+        headers = {"User-Agent": "Mozilla/5.0 (compatible; 007AIAgent/0.8; +https://huggingface.co/)"}
+        try:
+            async with httpx.AsyncClient(timeout=20, headers=headers, follow_redirects=True) as client:
+                response = await client.get("https://html.duckduckgo.com/html/", params={"q": query})
+                response.raise_for_status()
+        except Exception:
+            return []
         soup = BeautifulSoup(response.text, "html.parser")
         out: list[dict[str, str]] = []
         for result in soup.select(".result"):
@@ -311,13 +342,41 @@ class AgentCore:
             if not href:
                 continue
             snippet_el = result.select_one(".result__snippet")
-            out.append(
-                {
-                    "title": anchor.get_text(" ", strip=True),
-                    "url": href,
-                    "snippet": snippet_el.get_text(" ", strip=True) if snippet_el else "",
-                }
-            )
+            out.append({
+                "title": anchor.get_text(" ", strip=True),
+                "url": href,
+                "snippet": snippet_el.get_text(" ", strip=True) if snippet_el else "",
+            })
+            if len(out) >= limit:
+                break
+        return out
+
+    async def _bing_search(self, query: str, limit: int) -> list[dict[str, str]]:
+        headers = {
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126 Safari/537.36",
+            "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.7",
+        }
+        try:
+            async with httpx.AsyncClient(timeout=20, headers=headers, follow_redirects=True) as client:
+                response = await client.get("https://www.bing.com/search", params={"q": query, "count": limit})
+                response.raise_for_status()
+        except Exception:
+            return []
+        soup = BeautifulSoup(response.text, "html.parser")
+        out: list[dict[str, str]] = []
+        for result in soup.select("li.b_algo"):
+            anchor = result.select_one("h2 a")
+            if not anchor:
+                continue
+            href = self._clean_result_url(anchor.get("href", ""))
+            if not href:
+                continue
+            snippet_el = result.select_one(".b_caption p")
+            out.append({
+                "title": anchor.get_text(" ", strip=True),
+                "url": href,
+                "snippet": snippet_el.get_text(" ", strip=True) if snippet_el else "",
+            })
             if len(out) >= limit:
                 break
         return out
@@ -327,12 +386,9 @@ class AgentCore:
         score = 55
         if any(x in text for x in ["instagram", "facebook", "linktree"]):
             score += 5
-        if any(
-            x in text
-            for x in ["whatsapp", "contato", "contact", "loja", "store", "serviços", "services"]
-        ):
+        if any(x in text for x in ["whatsapp", "contato", "contact", "loja", "store", "serviços", "services"]):
             score += 10
-        if any(x in text for x in ["github", "wikipedia", "youtube", "pinterest"]):
+        if any(x in text for x in ["github", "wikipedia", "youtube", "pinterest", "notícia", "news"]):
             score -= 20
         if any(x in text for x in ["oficial", "empresa", "agência", "agency", "shop"]):
             score += 5
@@ -341,43 +397,21 @@ class AgentCore:
     def _save_lead(self, lead: dict[str, Any]):
         now = time.time()
         with self._db() as conn:
-            existing = conn.execute(
-                "SELECT id FROM leads WHERE url=?", (lead["url"],)
-            ).fetchone()
+            existing = conn.execute("SELECT id FROM leads WHERE url=?", (lead["url"],)).fetchone()
             if existing:
                 conn.execute(
                     "UPDATE leads SET name=?, niche=?, score=?, notes=?, updated_at=? WHERE id=?",
-                    (
-                        lead["name"],
-                        lead["niche"],
-                        lead["score"],
-                        lead["notes"],
-                        now,
-                        existing["id"],
-                    ),
+                    (lead["name"], lead["niche"], lead["score"], lead["notes"], now, existing["id"]),
                 )
                 lead["id"] = existing["id"]
             else:
                 conn.execute(
                     "INSERT INTO leads(id,name,url,niche,contact,score,stage,notes,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                    (
-                        lead["id"],
-                        lead["name"],
-                        lead["url"],
-                        lead["niche"],
-                        lead["contact"],
-                        lead["score"],
-                        lead["stage"],
-                        lead["notes"],
-                        now,
-                        now,
-                    ),
+                    (lead["id"], lead["name"], lead["url"], lead["niche"], lead["contact"], lead["score"], lead["stage"], lead["notes"], now, now),
                 )
             conn.commit()
 
-    async def draft_outreach(
-        self, lead: dict[str, Any], service: str, goal: str
-    ) -> str:
+    async def draft_outreach(self, lead: dict[str, Any], service: str, goal: str) -> str:
         prompt = f"""
 Crie uma abordagem comercial curta, humana e personalizada para contato individual.
 Lead: {lead.get('name')}
