@@ -1,0 +1,59 @@
+name: Deploy 007 AI Agent to Hugging Face
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'hf-space/**'
+      - '.github/workflows/deploy-hf-space.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-hf-space
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Hugging Face Hub client
+        run: pip install --upgrade huggingface_hub
+
+      - name: Validate token
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "HF_TOKEN secret is missing."
+            exit 1
+          fi
+
+      - name: Upload runtime to Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+
+          api = HfApi(token=os.environ['HF_TOKEN'])
+          commit = api.upload_folder(
+              repo_id='china12n/007-ai-agent-runtime',
+              repo_type='space',
+              folder_path='hf-space',
+              ignore_patterns=['__pycache__/**', '*.pyc', '.DS_Store'],
+              commit_message='Deploy 007 AI Agent runtime from GitHub',
+          )
+          print(commit)
+          PY
