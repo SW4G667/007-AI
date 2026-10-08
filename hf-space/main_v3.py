@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 import uuid
 
+import uvicorn
 from fastapi import Header
 from pydantic import BaseModel, Field
 from starlette.routing import Mount
@@ -118,11 +120,14 @@ async def create_project_fast(body: FastProjectIn, x_agent_token: str | None = H
     }
 
 
-# The legacy runtime mounted Gradio at '/'. Starlette matches mounts by order,
-# so that root mount would swallow extension routes registered later. The Vercel
-# dashboard is now the only user-facing UI, therefore remove legacy Mount routes
-# and expose the FastAPI routes directly.
+# O runtime legado montava Gradio em '/'. Como o dashboard está no Vercel,
+# removemos apenas mounts de UI e mantemos todas as rotas FastAPI diretamente.
 base.base.api.router.routes[:] = [
     route for route in base.base.api.router.routes if not isinstance(route, Mount)
 ]
 app = base.base.api
+
+
+if __name__ == "__main__":
+    base.base.init_db()
+    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "7860")))
