@@ -1,0 +1,26 @@
+{
+  "stage": "BUILD_ERROR",
+  "sdk": "gradio",
+  "private": true,
+  "sha": "a02af6c6ed4a6da7ed721adb2acba9b7419402c1",
+  "subdomain": "china12n-007-ai-agent-runtime",
+  "runtime": {
+    "stage": "BUILD_ERROR",
+    "hardware": {
+      "current": null,
+      "requested": "zero-a10g"
+    },
+    "gcTimeout": 172800,
+    "errorMessage": "Job failed with exit code: 1. Reason: cache miss: [base 7/7] RUN mkdir -p /home/user && ( [ -e /home/user/app ] || ln -s /app/ /home/user/app ) || true\ncache miss: [run 2/2] LINK COPY --from=pipfreeze --link /pipfreeze/ /pipfreeze/\ncache miss: [base 6/7] RUN --mount=target=/tmp/requirements.txt,source=requirements.txt     pip install --no-cache-dir -r /tmp/requirements.txt \"torch<=2.13.0\"     gradio[oauth,mcp]==6.29.1     \"uvicorn>=0.14.0\" \"websockets>=10.4\"     spaces==0.51.3\ncache miss: [run 2/2] COPY --from=pipfreeze --link /pipfreeze/ /pipfreeze/\ncache miss: [pipfreeze 2/2] RUN pip freeze > /pipfreeze/freeze.txt\ncache miss: [pipfreeze 1/2] RUN mkdir -p /pipfreeze\ncache miss: [run 1/2] LINK COPY --link ./ /app\ncache miss: [run 1/2] COPY --link ./ /app\n{\"total\":26,\"completed\":20,\"user_total\":14,\"user_cached\":5,\"user_completed\":8,\"user_cacheable\":13,\"from\":1,\"miss\":8,\"client_duration_ms\":56226}\n",
+    "replicas": {
+      "requested": 1
+    },
+    "devMode": false,
+    "domains": [
+      {
+        "domain": "china12n-007-ai-agent-runtime.hf.space",
+        "stage": "READY"
+      }
+    ]
+  }
+}
