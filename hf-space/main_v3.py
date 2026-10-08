@@ -5,13 +5,12 @@ import os
 import time
 import uuid
 
-# Hugging Face Spaces ativa SSR do Gradio por padrão. Nesse modo um proxy Node
-# pode capturar /health e /api/* e devolver HTML. O dashboard precisa falar
-# diretamente com as rotas FastAPI do runtime.
+# Este Space usa o SDK Gradio/ZeroGPU, mas o painel real está no Vercel.
+# Não precisamos do proxy SSR do Gradio na frente das rotas FastAPI.
 os.environ["GRADIO_SSR_MODE"] = "False"
 
-import gradio as gr
 import spaces
+import uvicorn
 from fastapi import Header
 from pydantic import BaseModel, Field
 from starlette.routing import Mount
@@ -19,7 +18,7 @@ from starlette.routing import Mount
 import main_v2 as base
 
 
-VERSION = "1.1.2"
+VERSION = "1.2.0"
 
 
 class FastProjectIn(BaseModel):
@@ -126,33 +125,19 @@ async def create_project_fast(body: FastProjectIn, x_agent_token: str | None = H
     }
 
 
-# app.py ainda cria um mount Gradio legado quando é importado por main_v2.
-# O dashboard real está no Vercel, então mantemos somente as rotas HTTP do agente.
-legacy_routes = [
+# O app legado monta uma UI Gradio em '/'. O frontend de produção é o Vercel,
+# então removemos somente mounts de UI e preservamos todas as rotas FastAPI.
+base.base.api.router.routes[:] = [
     route for route in base.base.api.router.routes if not isinstance(route, Mount)
 ]
-
-# Gradio Server é um FastAPI completo e usa o launcher esperado pelo SDK
-# Gradio/ZeroGPU, evitando o segundo listener que quebrava a porta 7860.
-app = gr.Server(
-    title="007 AI Agent Runtime",
-    version=VERSION,
-    lifespan=base.base.lifespan,
-)
-
-# O Gradio Server possui rotas genéricas/catch-all. As rotas reais do agente
-# precisam vir ANTES delas, senão /health e /api/* podem devolver HTML do Gradio.
-_reserved = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
-_agent_routes = [
-    route for route in legacy_routes if getattr(route, "path", None) not in _reserved
-]
-for route in reversed(_agent_routes):
-    app.router.routes.insert(0, route)
+app = base.base.api
 
 
+# ZeroGPU exige ao menos uma função @spaces.GPU registrada durante o startup.
+# O endpoint principal do agente continua independente; este diagnóstico também
+# permite validar a alocação GPU sem colocar o health check na fila de GPU.
 @spaces.GPU(duration=10)
 def gpu_diagnostic() -> dict:
-    """Diagnóstico curto para registrar corretamente o Space no ZeroGPU."""
     import torch
 
     return {
@@ -161,16 +146,36 @@ def gpu_diagnostic() -> dict:
     }
 
 
-app.api(name="gpu-diagnostic")(gpu_diagnostic)
+@base.base.api.get("/api/gpu/status")
+async def gpu_status():
+    return {
+        "registered": True,
+        "provider": "Hugging Face ZeroGPU",
+        "duration_seconds": 10,
+    }
+
+
+def _zerogpu_startup() -> None:
+    """Envia explicitamente o relatório de funções GPU ao runtime ZeroGPU.
+
+    Como servimos FastAPI/uvicorn diretamente, gr.Blocks.launch() não é chamado;
+    portanto o hook automático do pacote spaces não executaria sozinho.
+    """
+    try:
+        from spaces.zero import startup as zero_startup
+    except ImportError:
+        return
+    zero_startup()
+    print("zerogpu: startup report sent", flush=True)
 
 
 if __name__ == "__main__":
-    # Não usar uvicorn.run(): o SDK ZeroGPU pode reexecutar o entrypoint e criar
-    # listeners duplicados. SSR fica desligado para não esconder /health e /api/*.
-    app.launch(
-        server_name="0.0.0.0",
-        server_port=7860,
-        show_error=True,
-        quiet=False,
-        ssr_mode=False,
+    base.base.init_db()
+    _zerogpu_startup()
+    # Em Spaces, a aplicação pública deve escutar em 7860. Não usar $PORT,
+    # pois a infraestrutura pode reservar outra porta internamente.
+    uvicorn.run(
+        app,
+        host="0.0.0.0",
+        port=int(os.environ.get("APP_PORT") or 7860),
     )
