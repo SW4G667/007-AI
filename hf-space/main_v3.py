@@ -6,6 +6,7 @@ import uuid
 
 from fastapi import Header
 from pydantic import BaseModel, Field
+from starlette.routing import Mount
 
 import main_v2 as base
 
@@ -117,6 +118,11 @@ async def create_project_fast(body: FastProjectIn, x_agent_token: str | None = H
     }
 
 
-# Expose the FastAPI API directly so extension routes registered after the old
-# Gradio mount are reachable. The user-facing dashboard is hosted on Vercel.
+# The legacy runtime mounted Gradio at '/'. Starlette matches mounts by order,
+# so that root mount would swallow extension routes registered later. The Vercel
+# dashboard is now the only user-facing UI, therefore remove legacy Mount routes
+# and expose the FastAPI routes directly.
+base.base.api.router.routes[:] = [
+    route for route in base.base.api.router.routes if not isinstance(route, Mount)
+]
 app = base.base.api
