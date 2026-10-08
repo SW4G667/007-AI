@@ -13,7 +13,7 @@ from starlette.routing import Mount
 import main_v2 as base
 
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 
 
 class FastProjectIn(BaseModel):
@@ -126,30 +126,22 @@ legacy_routes = [
     route for route in base.base.api.router.routes if not isinstance(route, Mount)
 ]
 
-# Gradio Server é um FastAPI completo e, diferente de iniciar uvicorn manualmente,
-# usa o launcher que o SDK Gradio/ZeroGPU espera dentro do Hugging Face Spaces.
+# Gradio Server é um FastAPI completo e usa o launcher esperado pelo SDK
+# Gradio/ZeroGPU, evitando o segundo listener que quebrava a porta 7860.
 app = gr.Server(
     title="007 AI Agent Runtime",
     version=VERSION,
     lifespan=base.base.lifespan,
 )
 
-# Evita duplicar as rotas internas de documentação que o Server já registra.
+# O Gradio Server possui rotas genéricas/catch-all. As rotas reais do agente
+# precisam vir ANTES delas, senão /health e /api/* podem devolver HTML do Gradio.
 _reserved = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
-for route in legacy_routes:
-    if getattr(route, "path", None) in _reserved:
-        continue
-    app.router.routes.append(route)
-
-
-@app.get("/")
-async def root_status():
-    return {
-        "ok": True,
-        "service": "007 AI Agent Runtime",
-        "version": VERSION,
-        "dashboard": "https://v0-aa-delta-puce.vercel.app",
-    }
+_agent_routes = [
+    route for route in legacy_routes if getattr(route, "path", None) not in _reserved
+]
+for route in reversed(_agent_routes):
+    app.router.routes.insert(0, route)
 
 
 @spaces.GPU(duration=10)
@@ -163,14 +155,12 @@ def gpu_diagnostic() -> dict:
     }
 
 
-# Registrar o diagnóstico na API do Gradio também garante que o launcher ZeroGPU
-# veja uma função GPU válida, sem exigir GPU para health/CRM/browser.
 app.api(name="gpu-diagnostic")(gpu_diagnostic)
 
 
 if __name__ == "__main__":
-    # Não use uvicorn.run() aqui: o SDK Gradio/ZeroGPU pode reexecutar o entrypoint
-    # e criar um segundo listener. Server.launch() é o entrypoint suportado.
+    # Não usar uvicorn.run(): o SDK ZeroGPU pode reexecutar o entrypoint e criar
+    # listeners duplicados. Server.launch() é o launcher suportado pelo Gradio.
     app.launch(
         server_name="0.0.0.0",
         server_port=7860,
