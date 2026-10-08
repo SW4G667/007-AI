@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install --upgrade huggingface_hub
-      - name: Upload runtime and set model
+      - name: Upload runtime and set free CPU
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
@@ -36,6 +36,10 @@ jobs:
               raise SystemExit('HF_TOKEN secret is missing')
           api = HfApi(token=token)
           repo_id = 'china12n/007-ai-agent-runtime'
+
+          # Docker Spaces cannot use ZeroGPU. cpu-basic is the free CPU tier.
+          api.request_space_hardware(repo_id=repo_id, hardware='cpu-basic')
+
           api.add_space_variable(repo_id=repo_id, key='LOCAL_MODEL', value='Qwen/Qwen2.5-3B-Instruct')
           api.add_space_variable(repo_id=repo_id, key='MAX_NEW_TOKENS', value='560')
           api.add_space_variable(repo_id=repo_id, key='TEMPERATURE', value='0.32')
@@ -45,6 +49,6 @@ jobs:
               repo_type='space',
               folder_path='hf-space',
               ignore_patterns=['__pycache__/**', '*.pyc', '.DS_Store', 'agent.db*'],
-              commit_message='Deploy 007 AI 1.0 runtime',
+              commit_message='Deploy 007 AI 1.0 runtime on free CPU',
           ))
           PY
