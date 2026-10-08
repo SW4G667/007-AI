@@ -3,3 +3,5 @@ beautifulsoup4==4.13.4
 transformers==5.19.0
 accelerate
 sentencepiece
+playwright==1.55.0
+cryptography==46.0.1
