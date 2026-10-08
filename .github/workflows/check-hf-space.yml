@@ -43,6 +43,8 @@ jobs:
               stage = getattr(runtime, 'stage', None) if runtime else None
               subdomain = getattr(info, 'subdomain', None)
               print(f'check={i+1} stage={stage} subdomain={subdomain} private={getattr(info, "private", None)} sdk={getattr(info, "sdk", None)}')
+              if runtime is not None:
+                  print('runtime_raw=', getattr(runtime, 'raw', None))
               if stage == 'RUNNING' or stage in terminal_bad:
                   break
               time.sleep(10)
