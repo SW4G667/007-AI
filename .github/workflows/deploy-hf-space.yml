@@ -53,7 +53,7 @@ jobs:
               fh.write(value)
           PY
 
-      - name: Configure Space security and visibility
+      - name: Configure Space security and runtime
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
@@ -69,11 +69,19 @@ jobs:
               value=os.environ['AGENT_CONTROL_TOKEN'],
               description='Private control token used only by the authenticated dashboard proxy',
           )
+          variables = {
+              'LOCAL_MODEL': 'Qwen/Qwen2.5-1.5B-Instruct',
+              'MAX_NEW_TOKENS': '384',
+              'TEMPERATURE': '0.40',
+              'DASHBOARD_ORIGINS': 'https://v0-aa-delta-puce.vercel.app',
+          }
+          for key, value in variables.items():
+              api.add_space_variable(repo_id=repo_id, key=key, value=value)
           try:
               api.update_repo_settings(repo_id=repo_id, repo_type='space', private=False)
           except (AttributeError, TypeError):
               api.update_repo_visibility(repo_id=repo_id, repo_type='space', private=False)
-          print('Space configured for public transport with application-level control authentication.')
+          print('Space configured with protected API and upgraded local model.')
           PY
 
       - name: Upload runtime to Space
@@ -90,7 +98,7 @@ jobs:
               repo_type='space',
               folder_path='hf-space',
               ignore_patterns=['__pycache__/**', '*.pyc', '.DS_Store', 'agent.db*'],
-              commit_message='Deploy secured 007 AI Agent runtime from GitHub',
+              commit_message='Deploy upgraded 007 AI Agent runtime from GitHub',
           )
           print(commit)
           PY
@@ -106,7 +114,7 @@ jobs:
           api = HfApi(token=os.environ['HF_TOKEN'])
           repo_id = 'china12n/007-ai-agent-runtime'
           last = None
-          for i in range(60):
+          for i in range(90):
               runtime = api.get_space_runtime(repo_id)
               stage = getattr(runtime, 'stage', None)
               hardware = getattr(runtime, 'hardware', None)
@@ -141,7 +149,7 @@ jobs:
           base = 'https://china12n-007-ai-agent-runtime.hf.space'
           token = os.environ['AGENT_CONTROL_TOKEN']
 
-          def request(path, method='GET', body=None, timeout=240, token_header=True):
+          def request(path, method='GET', body=None, timeout=360, token_header=True):
               data = None if body is None else json.dumps(body).encode()
               headers = {'Accept': 'application/json'}
               if data is not None:
@@ -154,7 +162,7 @@ jobs:
                   return response.status, json.loads(raw) if raw else None
 
           health = None
-          for attempt in range(30):
+          for attempt in range(45):
               try:
                   status, health = request('/health', token_header=False, timeout=30)
                   if status == 200 and health.get('ok'):
@@ -166,12 +174,18 @@ jobs:
               raise SystemExit('Health endpoint did not become ready')
           if not health.get('control_token_configured'):
               raise SystemExit('AGENT_CONTROL_TOKEN was not loaded by the Space')
+          if '1.5B' not in str(health.get('model')):
+              raise SystemExit(f'Unexpected model: {health.get("model")}')
           print('health:', health)
 
-          status, chat = request('/api/chat', 'POST', {'message': 'Responda somente com a palavra OK.'})
+          session = 'ci-smoke'
+          status, chat = request('/api/chat', 'POST', {'message': 'Responda somente com: TESTE OK', 'session_id': session})
           if status != 200 or not str(chat.get('reply', '')).strip():
               raise SystemExit(f'Chat/model smoke test failed: {chat}')
-          print('chat/model: OK')
+          status, history = request('/api/chat/history?session_id=' + session)
+          if len(history) < 2:
+              raise SystemExit('Persistent chat smoke test failed')
+          print('chat/history: OK')
 
           status, memory_write = request('/api/memory', 'POST', {'key': 'smoke_test', 'value': 'ok'})
           status, memory_items = request('/api/memory')
@@ -182,8 +196,10 @@ jobs:
           status, page = request('/api/browser/open', 'POST', {'url': 'https://example.com'})
           status, extracted = request('/api/browser/action', 'POST', {'action': 'extract'})
           if 'Example Domain' not in str(extracted.get('text', '')):
-              raise SystemExit('Public web reader smoke test failed')
-          print('public web reader: OK')
+              raise SystemExit('Public web navigator smoke test failed')
+          if not isinstance(extracted.get('links', []), list):
+              raise SystemExit('Browser link extraction failed')
+          print('public web navigator: OK')
 
           try:
               request('/api/browser/open', 'POST', {'url': 'http://127.0.0.1'})
@@ -198,7 +214,7 @@ jobs:
           if not task_id:
               raise SystemExit('Task queue did not return an id')
           final_task = None
-          for _ in range(60):
+          for _ in range(90):
               _, final_task = request('/api/tasks/' + task_id)
               if final_task.get('status') in {'done', 'error'}:
                   break
@@ -206,6 +222,11 @@ jobs:
           if not final_task or final_task.get('status') != 'done' or not final_task.get('result'):
               raise SystemExit(f'Task worker smoke test failed: {final_task}')
           print('task worker: OK')
+
+          status, analytics = request('/api/analytics')
+          if status != 200 or 'tasks_by_status' not in analytics:
+              raise SystemExit('Analytics smoke test failed')
+          print('analytics: OK')
           print('ALL_RUNTIME_SMOKE_TESTS_PASSED')
           PY
 
