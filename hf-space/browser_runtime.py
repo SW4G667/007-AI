@@ -1,44 +1,48 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import ipaddress
-import os
 import re
 import socket
 from typing import Any
-from urllib.parse import quote_plus, urljoin, urlsplit
+from urllib.parse import quote_plus, urlsplit
 
-import httpx
-from bs4 import BeautifulSoup
 from fastapi import HTTPException
+from playwright.async_api import Browser, BrowserContext, Page, Playwright, async_playwright
 
 
+BLOCKED_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".lan", ".home")
 RISKY = re.compile(
-    r"(enviar|send|submit|comprar|buy|pagar|pay|delete|excluir|confirmar|confirm|publicar|post|transferir|transfer|sign.?up|criar.?conta|cadastrar)",
+    r"(enviar|send|submit|comprar|buy|pagar|pay|delete|excluir|confirmar|confirm|publicar|post|transferir|transfer)",
     re.I,
 )
-MAX_BODY_BYTES = int(os.getenv("WEB_MAX_BODY_BYTES", "2097152"))
-MAX_REDIRECTS = 5
-BLOCKED_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".lan", ".home")
+ACCOUNT_OR_BYPASS = re.compile(
+    r"(sign.?up|register|criar.?conta|cadastrar|captcha|verification.?code|c[oó]digo.?de.?verifica|kyc|verifica[cç][aã]o.?de.?idade|documento|cpf)",
+    re.I,
+)
 
 
 class BrowserRuntime:
-    """Public-web navigator with optional remote interactive browser.
+    """Browser Chromium real dentro do Space, com preview por screenshot.
 
-    The free Space can search, open, follow and extract public HTTP(S) pages. A real
-    interactive browser (login/forms/clicks/screenshots) can be attached later through
-    REMOTE_BROWSER_URL. Sensitive actions remain approval-gated.
+    Navegação e pesquisa pública podem ser automáticas. Preenchimento/envio externo
+    exigem aprovação explícita. Criação automatizada de contas, CAPTCHA e fluxos de
+    verificação/idade/KYC são bloqueados pelo runtime.
     """
 
     def __init__(self):
-        self.remote_url = os.getenv("REMOTE_BROWSER_URL", "").rstrip("/")
-        self.remote_token = os.getenv("REMOTE_BROWSER_TOKEN", "")
-        self.last_url = ""
-        self.last_title = ""
+        self._pw: Playwright | None = None
+        self._browser: Browser | None = None
+        self._context: BrowserContext | None = None
+        self._page: Page | None = None
+        self._lock = asyncio.Lock()
         self.last_text = ""
         self.last_links: list[dict[str, str]] = []
-        self.history: list[str] = []
-        self.history_index = -1
+
+    @property
+    def remote_url(self) -> str:
+        return ""
 
     @property
     def ready(self) -> bool:
@@ -46,21 +50,7 @@ class BrowserRuntime:
 
     @property
     def mode(self) -> str:
-        return "remote-interactive" if self.remote_url else "public-web"
-
-    async def _remote(self, endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
-        headers = {"content-type": "application/json"}
-        if self.remote_token:
-            headers["authorization"] = f"Bearer {self.remote_token}"
-        async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
-            response = await client.post(
-                f"{self.remote_url}/{endpoint.lstrip('/')}", json=payload, headers=headers
-            )
-            response.raise_for_status()
-            data = response.json()
-            if not isinstance(data, dict):
-                raise HTTPException(502, "Remote browser returned an invalid response")
-            return data
+        return "local-playwright"
 
     @staticmethod
     def _is_public_ip(value: str) -> bool:
@@ -73,202 +63,213 @@ class BrowserRuntime:
         try:
             parts = urlsplit(url)
         except ValueError as exc:
-            raise HTTPException(400, "Invalid URL") from exc
-
+            raise HTTPException(400, "URL inválida") from exc
         if parts.scheme.lower() not in {"http", "https"}:
-            raise HTTPException(400, "Only http/https URLs are allowed")
+            raise HTTPException(400, "Apenas URLs http/https são permitidas")
         if not parts.hostname:
-            raise HTTPException(400, "URL must include a hostname")
+            raise HTTPException(400, "A URL precisa ter um host")
         if parts.username or parts.password:
-            raise HTTPException(400, "Credentials in URLs are not allowed")
-
+            raise HTTPException(400, "Credenciais dentro da URL não são permitidas")
         host = parts.hostname.rstrip(".").lower()
         if host == "localhost" or host.endswith(BLOCKED_HOST_SUFFIXES):
-            raise HTTPException(400, "Local or private hosts are not allowed")
-
+            raise HTTPException(400, "Hosts locais/privados não são permitidos")
         try:
             direct_ip = ipaddress.ip_address(host)
         except ValueError:
             direct_ip = None
         if direct_ip is not None:
             if not direct_ip.is_global:
-                raise HTTPException(400, "Private, local or reserved addresses are not allowed")
+                raise HTTPException(400, "Endereço privado/local não é permitido")
             return url
-
         port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
         try:
             infos = await asyncio.to_thread(
                 socket.getaddrinfo, host, port, socket.AF_UNSPEC, socket.SOCK_STREAM
             )
         except socket.gaierror as exc:
-            raise HTTPException(400, "Hostname could not be resolved") from exc
-
+            raise HTTPException(400, "Não foi possível resolver o domínio") from exc
         addresses = {info[4][0].split("%", 1)[0] for info in infos if info and info[4]}
         if not addresses or any(not self._is_public_ip(address) for address in addresses):
-            raise HTTPException(400, "Hostname resolves to a private, local or reserved address")
+            raise HTTPException(400, "O domínio resolve para endereço privado/local/reservado")
         return url
 
-    def _push_history(self, url: str):
-        if self.history_index >= 0 and self.history[self.history_index] == url:
-            return
-        if self.history_index < len(self.history) - 1:
-            self.history = self.history[: self.history_index + 1]
-        self.history.append(url)
-        self.history = self.history[-40:]
-        self.history_index = len(self.history) - 1
+    async def _ensure(self) -> Page:
+        if self._page and not self._page.is_closed():
+            return self._page
+        async with self._lock:
+            if self._page and not self._page.is_closed():
+                return self._page
+            self._pw = await async_playwright().start()
+            self._browser = await self._pw.chromium.launch(
+                headless=True,
+                args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
+            )
+            self._context = await self._browser.new_context(
+                viewport={"width": 1280, "height": 720},
+                user_agent=(
+                    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                    "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+                ),
+                locale="pt-BR",
+            )
+            self._page = await self._context.new_page()
+            self._page.set_default_timeout(15000)
+            try:
+                await self._page.goto("https://www.google.com/", wait_until="domcontentloaded", timeout=25000)
+            except Exception:
+                await self._page.goto("https://example.com/", wait_until="domcontentloaded", timeout=25000)
+            return self._page
 
-    async def _read_page(self, url: str, *, record_history: bool = True) -> dict[str, Any]:
-        current = (url or "").strip()
-        if not current:
-            raise HTTPException(400, "URL is required")
-        headers = {
-            "User-Agent": "Mozilla/5.0 (compatible; 007AIAgent/0.7; +https://huggingface.co/)"
-        }
-        body = b""
-        status_code = 0
-        content_type = ""
+    async def _extract(self, page: Page) -> None:
+        try:
+            self.last_text = (await page.locator("body").inner_text(timeout=8000))[:40000]
+        except Exception:
+            self.last_text = ""
+        try:
+            links = await page.locator("a[href]").evaluate_all(
+                "els => els.slice(0,80).map(a => ({text:(a.innerText||a.textContent||'').trim(), url:a.href}))"
+            )
+            seen: set[str] = set()
+            cleaned: list[dict[str, str]] = []
+            for item in links:
+                url = str(item.get("url") or "")
+                if not url.startswith(("http://", "https://")) or url in seen:
+                    continue
+                seen.add(url)
+                cleaned.append({"text": str(item.get("text") or url)[:180], "url": url[:1800]})
+            self.last_links = cleaned
+        except Exception:
+            self.last_links = []
 
-        async with httpx.AsyncClient(timeout=25, follow_redirects=False, headers=headers) as client:
-            for redirect_index in range(MAX_REDIRECTS + 1):
-                await self._validate_public_url(current)
-                async with client.stream("GET", current) as response:
-                    status_code = response.status_code
-                    if status_code in {301, 302, 303, 307, 308}:
-                        location = response.headers.get("location")
-                        if not location:
-                            raise HTTPException(502, "Redirect response did not include a location")
-                        if redirect_index >= MAX_REDIRECTS:
-                            raise HTTPException(508, "Too many redirects")
-                        current = urljoin(str(response.url), location)
-                        continue
-
-                    if status_code >= 400:
-                        raise HTTPException(status_code, f"Website returned HTTP {status_code}")
-
-                    content_type = response.headers.get("content-type", "").lower()
-                    if content_type and not (
-                        content_type.startswith("text/")
-                        or "html" in content_type
-                        or "xml" in content_type
-                        or "json" in content_type
-                    ):
-                        raise HTTPException(415, "Only text-like public pages can be read")
-
-                    chunks: list[bytes] = []
-                    total = 0
-                    async for chunk in response.aiter_bytes():
-                        total += len(chunk)
-                        if total > MAX_BODY_BYTES:
-                            raise HTTPException(413, "Public page is too large to read safely")
-                        chunks.append(chunk)
-                    body = b"".join(chunks)
-                    current = str(response.url)
-                    break
-
-        text = body.decode("utf-8", errors="replace")
-        soup = BeautifulSoup(text, "html.parser")
-        title = soup.title.get_text(" ", strip=True)[:500] if soup.title else ""
-
-        links: list[dict[str, str]] = []
-        seen: set[str] = set()
-        for anchor in soup.find_all("a", href=True):
-            raw = str(anchor.get("href") or "").strip()
-            absolute = urljoin(current, raw)
-            parts = urlsplit(absolute)
-            if parts.scheme not in {"http", "https"} or not parts.hostname:
-                continue
-            absolute = absolute.split("#", 1)[0]
-            if absolute in seen:
-                continue
-            seen.add(absolute)
-            label = anchor.get_text(" ", strip=True) or parts.netloc
-            links.append({"text": label[:180], "url": absolute[:1800]})
-            if len(links) >= 80:
-                break
-
-        for node in soup(["script", "style", "noscript", "svg", "template"]):
-            node.decompose()
-        extracted = "\n".join(x.strip() for x in soup.stripped_strings if x.strip())[:40000]
-
-        self.last_url = current
-        self.last_title = title
-        self.last_text = extracted
-        self.last_links = links
-        if record_history:
-            self._push_history(current)
-        return {
-            "url": self.last_url,
-            "title": self.last_title,
+    async def _snapshot(self, *, include_screenshot: bool = True) -> dict[str, Any]:
+        page = await self._ensure()
+        await self._extract(page)
+        data: dict[str, Any] = {
             "ready": True,
             "mode": self.mode,
-            "status_code": status_code,
-            "content_type": content_type[:160],
-            "links": links[:30],
-            "can_back": self.history_index > 0,
-            "can_forward": 0 <= self.history_index < len(self.history) - 1,
+            "url": page.url,
+            "title": (await page.title())[:500],
+            "text": self.last_text,
+            "links": self.last_links[:35],
+            "can_back": True,
+            "can_forward": True,
         }
+        if include_screenshot:
+            try:
+                shot = await page.screenshot(type="jpeg", quality=58, full_page=False)
+                data["screenshot"] = base64.b64encode(shot).decode("ascii")
+                data["screenshot_mime"] = "image/jpeg"
+            except Exception:
+                data["screenshot"] = ""
+        return data
+
+    async def state(self, include_screenshot: bool = True) -> dict[str, Any]:
+        return await self._snapshot(include_screenshot=include_screenshot)
 
     async def search(self, query: str) -> dict[str, Any]:
         query = (query or "").strip()
         if not query:
-            raise HTTPException(400, "Search query is required")
-        url = "https://html.duckduckgo.com/html/?q=" + quote_plus(query)
-        page = await self._read_page(url)
-        soup_text = self.last_text
-        # The extracted page text is useful, but explicit links make the UI much more browser-like.
-        page["query"] = query
-        page["text"] = soup_text
-        return page
+            raise HTTPException(400, "Digite algo para pesquisar")
+        page = await self._ensure()
+        target = "https://www.google.com/search?q=" + quote_plus(query)
+        try:
+            await self._validate_public_url(target)
+            await page.goto(target, wait_until="domcontentloaded", timeout=30000)
+        except Exception:
+            fallback = "https://duckduckgo.com/?q=" + quote_plus(query)
+            await self._validate_public_url(fallback)
+            await page.goto(fallback, wait_until="domcontentloaded", timeout=30000)
+        return await self._snapshot()
 
     async def open(self, url: str) -> dict[str, Any]:
-        if self.remote_url:
-            return await self._remote("open", {"url": url})
-        return await self._read_page(url)
+        return await self.action({"action": "goto", "url": url})
 
     async def action(self, data: dict[str, Any]) -> dict[str, Any]:
-        action = str(data.get("action") or "")
+        page = await self._ensure()
+        action = str(data.get("action") or "").lower()
         approved = bool(data.get("approved"))
+        selector = str(data.get("selector") or "")
+        value = str(data.get("value") or "")
+        combined = f"{selector} {value}"
 
-        if self.remote_url:
-            if action in {"click", "fill", "submit"} and not approved:
-                text = f"{data.get('selector', '')} {data.get('value', '')}"
-                if RISKY.search(text):
-                    raise HTTPException(409, "This action requires approved=true")
-            return await self._remote("action", data)
+        if ACCOUNT_OR_BYPASS.search(combined):
+            raise HTTPException(
+                403,
+                "Automação de criação de contas, CAPTCHA, códigos de verificação, idade ou KYC não é permitida.",
+            )
 
         if action == "goto":
-            return await self._read_page(data.get("url") or "")
+            url = str(data.get("url") or "").strip()
+            await self._validate_public_url(url)
+            await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+            return await self._snapshot()
         if action == "search":
-            return await self.search(data.get("value") or "")
+            return await self.search(value or str(data.get("query") or ""))
         if action == "back":
-            if self.history_index <= 0:
-                return await self._read_page(self.last_url, record_history=False)
-            self.history_index -= 1
-            return await self._read_page(self.history[self.history_index], record_history=False)
+            try:
+                await page.go_back(wait_until="domcontentloaded", timeout=20000)
+            except Exception:
+                pass
+            return await self._snapshot()
         if action == "forward":
-            if self.history_index >= len(self.history) - 1:
-                return await self._read_page(self.last_url, record_history=False)
-            self.history_index += 1
-            return await self._read_page(self.history[self.history_index], record_history=False)
+            try:
+                await page.go_forward(wait_until="domcontentloaded", timeout=20000)
+            except Exception:
+                pass
+            return await self._snapshot()
         if action == "extract":
-            if not self.last_url:
-                raise HTTPException(400, "Open a page first")
-            return {
-                "url": self.last_url,
-                "title": self.last_title,
-                "ready": True,
-                "mode": self.mode,
-                "text": self.last_text,
-                "links": self.last_links,
-                "can_back": self.history_index > 0,
-                "can_forward": 0 <= self.history_index < len(self.history) - 1,
-            }
-        if action in {"click", "fill", "submit", "screenshot"}:
-            raise HTTPException(
-                409,
-                "Esta ação exige um navegador remoto interativo. O Space gratuito continua disponível para pesquisa, navegação por links e leitura de páginas públicas.",
-            )
-        raise HTTPException(400, "Unsupported action")
+            return await self._snapshot(include_screenshot=False)
+        if action == "screenshot":
+            return await self._snapshot(include_screenshot=True)
+        if action == "click":
+            if RISKY.search(combined) and not approved:
+                raise HTTPException(409, "Essa ação externa precisa de aprovação explícita")
+            await page.locator(selector).first.click(timeout=15000)
+            try:
+                await page.wait_for_load_state("domcontentloaded", timeout=12000)
+            except Exception:
+                pass
+            return await self._snapshot()
+        if action == "fill":
+            if not approved:
+                raise HTTPException(409, "Preenchimento de formulários precisa de aprovação explícita")
+            if ACCOUNT_OR_BYPASS.search(combined):
+                raise HTTPException(403, "Esse tipo de formulário não pode ser automatizado")
+            await page.locator(selector).first.fill(value, timeout=15000)
+            return await self._snapshot()
+        if action == "submit":
+            if not approved:
+                raise HTTPException(409, "Envio de formulário precisa de aprovação explícita")
+            if ACCOUNT_OR_BYPASS.search(combined):
+                raise HTTPException(403, "Esse tipo de envio não pode ser automatizado")
+            if selector:
+                await page.locator(selector).first.click(timeout=15000)
+            else:
+                await page.keyboard.press("Enter")
+            try:
+                await page.wait_for_load_state("domcontentloaded", timeout=12000)
+            except Exception:
+                pass
+            return await self._snapshot()
+        raise HTTPException(400, "Ação de navegador não suportada")
 
     async def close(self):
-        return None
+        try:
+            if self._context:
+                await self._context.close()
+        except Exception:
+            pass
+        try:
+            if self._browser:
+                await self._browser.close()
+        except Exception:
+            pass
+        try:
+            if self._pw:
+                await self._pw.stop()
+        except Exception:
+            pass
+        self._page = None
+        self._context = None
+        self._browser = None
+        self._pw = None
