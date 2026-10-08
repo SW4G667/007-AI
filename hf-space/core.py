@@ -14,8 +14,11 @@ import httpx
 from bs4 import BeautifulSoup
 
 
+# Only explicit search verbs trigger automatic public lead discovery. Merely mentioning
+# "leads" or "clientes" must not turn an unrelated planning/checklist task into a search.
 RESEARCH_INTENT = re.compile(
-    r"\b(pesquis|procur|encontr|busc|lead|cliente|oportunidade|prospect)", re.I
+    r"\b(?:pesquis\w*|procur\w*|encontr\w*|busc\w*|descobr\w*\s+(?:lead\w*|cliente\w*|oportunidade\w*|prospect\w*))",
+    re.I,
 )
 EXTERNAL_ACTION = re.compile(
     r"\b(enviar|mandar mensagem|publicar|postar|pagar|comprar|assinar|contrato|transferir|excluir)\b",
@@ -112,7 +115,7 @@ class AgentCore:
             return await self.chat("Execute logicamente esta tarefa e retorne um resumo: " + title)
 
         command = str(payload.get("command") or title).strip()
-        # Generic commercial research can execute a safe public search automatically.
+        # Only explicit research requests execute public search automatically.
         if RESEARCH_INTENT.search(command) and not EXTERNAL_ACTION.search(command):
             leads = await self.discover_leads(command, "", "", 6)
             if leads:
