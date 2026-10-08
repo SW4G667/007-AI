@@ -117,4 +117,6 @@ async def create_project_fast(body: FastProjectIn, x_agent_token: str | None = H
     }
 
 
-app = base.app
+# Expose the FastAPI API directly so extension routes registered after the old
+# Gradio mount are reachable. The user-facing dashboard is hosted on Vercel.
+app = base.base.api
