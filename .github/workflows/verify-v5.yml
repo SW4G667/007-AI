@@ -1,4 +1,4 @@
-name: Verify 007 AI V5 live research
+name: Verify 007 AI live research
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Verify live browser + prospect qualification
+      - name: Verify live Maps browsing and honest prospect qualification
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
@@ -46,16 +46,16 @@ jobs:
           while time.time() < deadline:
               try:
                   _, health = request('/health', timeout=25)
-                  if health.get('version') == '2.4.0' and health.get('browser_ready'):
+                  if health.get('version') == '2.5.0' and health.get('browser_ready'):
                       break
               except Exception as exc:
                   print('Waiting for Space:', type(exc).__name__)
               time.sleep(8)
           else:
-              raise SystemExit(f'V2.4 health did not become ready: {health}')
+              raise SystemExit(f'V2.5 health did not become ready: {health}')
 
           prompt = 'Procure no Google maps de pessoas que precisam de um site'
-          session = 'verify-v24-' + str(int(time.time()))
+          session = 'verify-v25-' + str(int(time.time()))
           started = time.time()
           _, result = request('/api/chat', 'POST', {'message': prompt, 'session_id': session}, timeout=150)
           elapsed = time.time() - started
@@ -66,14 +66,19 @@ jobs:
           reply = str(result.get('reply') or '')
           lower = reply.lower()
 
+          checked = int(execution.get('checked_count') or 0)
+          no_site = int(execution.get('no_site_count') or 0)
+          with_site = int(execution.get('with_site_count') or 0)
+          saved = int(execution.get('leads_saved') or 0)
+
           assert execution.get('prospecting') is True, execution
           assert execution.get('requested_maps') is True, execution
           assert execution.get('browser_used') is True, execution
           assert execution.get('niche') == 'barbearias', execution
           assert execution.get('qualification') == 'maps-visible-website-check', execution
-          assert int(execution.get('checked_count') or 0) >= 3, execution
-          assert int(execution.get('leads_saved') or 0) >= 1, execution
-          assert int(execution.get('no_site_count') or 0) >= 1, execution
+          assert checked >= 3, execution
+          assert checked == no_site + with_site, f'Dishonest stats: {execution}'
+          assert saved == no_site, f'Only no-site Maps prospects may be saved: {execution}'
           assert 'browser' in action_types and 'lead_discovery' in action_types, action_types
           assert elapsed < 58, f'Chat path is too slow for Vercel proxy: {elapsed:.1f}s'
 
@@ -84,14 +89,19 @@ jobs:
               'não tenho acesso ao navegador',
           ]:
               assert phrase not in lower, f'False refusal detected: {phrase}'
-          assert 'sem site próprio visível' in lower, reply
 
           junk = [
               'youtube.com', 'godaddy.com', 'iblead.com', 'cities.google',
-              'solidzai.com.br', 'eamidiadigital.com.br', '/reels/', '/popular/'
+              'solidzai.com.br', 'eamidiadigital.com.br', 'bing.com/ck/',
+              'consumo - toda matéria', 'consumo - mundo educação', '/reels/', '/popular/'
           ]
           for marker in junk:
               assert marker not in lower, f'Junk prospect leaked into response: {marker}'
+
+          if saved:
+              assert 'sem site próprio visível' in lower, reply
+          else:
+              assert 'não encontrei ficha sem site próprio' in lower, reply
 
           _, browser = request('/api/browser/state', timeout=45)
           browser_url = str(browser.get('url') or '')
@@ -101,17 +111,18 @@ jobs:
           assert bool(browser.get('screenshot')), 'Browser screenshot missing'
 
           _, leads = request('/api/leads', timeout=45)
-          recent = leads[:40]
-          recent_blob = json.dumps(recent, ensure_ascii=False).lower()
+          recent_blob = json.dumps(leads[:60], ensure_ascii=False).lower()
           for marker in junk:
               assert marker not in recent_blob, f'Junk CRM entry still present: {marker}'
+
           qualified = [
-              x for x in recent
+              x for x in leads[:60]
               if '/maps/place/' in str(x.get('url') or '').lower()
               and int(x.get('score') or 0) >= 90
               and 'nenhum site próprio visível' in str(x.get('notes') or '').lower()
           ]
-          assert qualified, 'No qualified no-site Maps prospect was persisted'
+          if saved:
+              assert len(qualified) >= saved, (saved, qualified)
 
           print('Health:', json.dumps({
               'version': health.get('version'),
@@ -125,5 +136,5 @@ jobs:
           print('Browser title:', browser_title)
           print('Qualified examples:', json.dumps(qualified[:3], ensure_ascii=False)[:1800])
           print('Reply:', reply[:2200].replace('\n', ' '))
-          print('VERIFY_V2_4_OK')
+          print('VERIFY_V2_5_OK')
           PY
