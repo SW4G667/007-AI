@@ -1,147 +1,279 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#090b10">
-<title>007 AI Agent — Command Center</title>
-<style>
-:root{--bg:#090b10;--side:#0d1118;--panel:#111722;--panel2:#151c29;--line:#273043;--text:#f4f7fb;--muted:#8e99ad;--accent:#7557ff;--accent2:#9e88ff;--green:#39d98a;--yellow:#f3c85f;--red:#ff667b;--blue:#6aa8ff;--shadow:0 18px 55px #0005}*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(circle at 88% -10%,#5138bb2b,transparent 32%),var(--bg);color:var(--text);font:13px Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}button,input,select,textarea{font:inherit}.app{min-height:100vh}.side{position:fixed;inset:0 auto 0 0;width:248px;background:linear-gradient(180deg,#0d1118,#0a0e14);border-right:1px solid var(--line);padding:15px 11px;overflow:auto;z-index:30}.brand{display:flex;gap:10px;align-items:center;padding:7px 7px 16px}.logo{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent2),var(--accent));box-shadow:0 12px 30px #7557ff35;font-weight:900}.brand b{display:block;letter-spacing:.08em}.brand small{color:var(--muted)}.grp{margin:8px 0 14px}.grp small{display:block;padding:5px 9px;color:#626d80;font-size:9px;font-weight:800;letter-spacing:.15em;text-transform:uppercase}.nav{display:flex;align-items:center;gap:9px;width:100%;border:0;background:transparent;color:#b9c3d4;padding:9px 10px;border-radius:10px;cursor:pointer;margin:2px 0;text-align:left}.nav:hover,.nav.on{background:#181f2c;color:#fff}.nav.on{box-shadow:inset 0 0 0 1px #7557ff55;background:linear-gradient(90deg,#7557ff25,#7557ff08)}.nav .count{margin-left:auto;min-width:20px;text-align:center;border-radius:99px;padding:2px 6px;font-size:9px;background:#252d3d;color:#ccd5e5}.runtime{margin:17px 4px 3px;padding:11px;border:1px solid var(--line);border-radius:13px;background:#101620}.statusrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;font-size:11px}.dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:6px;background:var(--yellow)}.dot.g{background:var(--green);box-shadow:0 0 12px #39d98a66}.dot.r{background:var(--red)}.main{margin-left:248px;padding:15px 20px 40px}.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:9px;padding:0 0 13px;background:linear-gradient(#090b10f4,#090b10c7,transparent);backdrop-filter:blur(12px)}.titleline{font-weight:800;letter-spacing:.02em}.spacer{flex:1}.btn{border:1px solid var(--line);background:#141b27;color:#dce4ef;padding:9px 11px;border-radius:10px;cursor:pointer}.btn:hover{background:#1b2433}.btn.a{border-color:transparent;background:linear-gradient(135deg,#8e73ff,var(--accent));color:#fff;font-weight:800}.btn.g{border-color:#39d98a44;background:#39d98a12;color:#75e9b1}.btn.r{border-color:#ff667b44;background:#ff667b12;color:#ff9aaa}.btn:disabled{opacity:.5;cursor:not-allowed}.menu{display:none}.page{display:none}.page.on{display:block}.head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin:4px 0 14px}.head h1{margin:0;font-size:24px}.head p{margin:5px 0 0;color:var(--muted)}.grid{display:grid;gap:11px}.kpis{grid-template-columns:repeat(6,1fr)}.card{background:linear-gradient(180deg,#151b26,#10151e);border:1px solid var(--line);border-radius:15px;box-shadow:0 8px 28px #0002}.pad{padding:14px}.kpi{padding:13px;min-height:92px}.kpi small{color:var(--muted)}.kpi strong{display:block;font-size:22px;margin:9px 0 3px}.green{color:var(--green)}.yellow{color:var(--yellow)}.red{color:var(--red)}.muted{color:var(--muted)}.split{grid-template-columns:1.45fr .85fr;margin-top:11px}.two{grid-template-columns:1fr 1fr}.three{grid-template-columns:repeat(3,1fr)}.title{display:flex;align-items:center;justify-content:space-between;gap:9px;margin-bottom:10px}.title h2{font-size:14px;margin:0}.pill{font-size:10px;padding:4px 7px;border-radius:99px;background:#252d3d;color:#cbd4e4}.pill.g{background:#39d98a16;color:#6de4aa}.pill.y{background:#f3c85f17;color:#f8d986}.pill.p{background:#7557ff22;color:#af9dff}.field{margin:10px 0}.field label{display:block;color:#c5cfdd;margin-bottom:5px;font-size:11px}.in,.sel,.txt{width:100%;border:1px solid var(--line);background:#0e141d;color:#edf2fa;border-radius:10px;padding:10px;outline:none}.in:focus,.sel:focus,.txt:focus{border-color:#7557ff}.txt{min-height:105px;resize:vertical}.row{display:flex;gap:8px;align-items:center}.wrap{flex-wrap:wrap}.tw{overflow:auto;border:1px solid var(--line);border-radius:12px}.table{width:100%;border-collapse:collapse;min-width:680px}.table th,.table td{padding:10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.table th{color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.09em;background:#101620}.table tr:last-child td{border-bottom:0}.table a{color:#a997ff;text-decoration:none}.table .actions{white-space:nowrap}.empty{padding:25px;text-align:center;color:var(--muted)}.chat{height:510px;display:flex;flex-direction:column}.chatlog{flex:1;overflow:auto;padding:4px 2px}.bubble{max-width:86%;padding:10px 12px;border-radius:13px;margin:8px 0;line-height:1.45;white-space:pre-wrap}.bubble.user{margin-left:auto;background:#5d46d8}.bubble.agent{background:#161e2a;border:1px solid var(--line)}.bubble.err{background:#ff667b10;border:1px solid #ff667b44;color:#ffacb8}.chatbar{display:flex;gap:8px;margin-top:9px}.chatbar textarea{min-height:48px;max-height:120px}.logs{background:#080a0e;border:1px solid var(--line);border-radius:12px;padding:10px;font:11px ui-monospace,SFMono-Regular,Consolas,monospace;max-height:430px;overflow:auto}.log{padding:4px 0;border-bottom:1px solid #151923}.log:last-child{border:0}.approval{padding:11px;border:1px solid var(--line);border-radius:12px;background:#111824;margin:8px 0}.approval pre{white-space:pre-wrap;word-break:break-word;color:#dce4ef;font:11px ui-monospace,monospace;background:#090d13;border-radius:8px;padding:9px}.notice{padding:10px;border:1px solid #f3c85f40;background:#f3c85f0c;color:#ead69b;border-radius:10px;line-height:1.45}.oknote{padding:10px;border:1px solid #39d98a38;background:#39d98a0b;color:#9becc7;border-radius:10px}.code{white-space:pre-wrap;word-break:break-word;background:#080b10;border:1px solid var(--line);padding:11px;border-radius:11px;font:11px ui-monospace,monospace;max-height:330px;overflow:auto}.loader{display:inline-block;width:13px;height:13px;border:2px solid #ffffff35;border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.toast{position:fixed;right:18px;bottom:18px;z-index:80;padding:11px 13px;border-radius:11px;border:1px solid var(--line);background:#171e29;box-shadow:var(--shadow);opacity:0;transform:translateY(12px);pointer-events:none;transition:.2s}.toast.on{opacity:1;transform:none}.toast.err{border-color:#ff667b55;color:#ffacb8}.modal{position:fixed;inset:0;background:#000b;z-index:70;display:none;place-items:center;padding:15px}.modal.on{display:grid}.modalbox{width:min(620px,100%);max-height:90vh;overflow:auto;background:#101620;border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow)}.modalbox h2{margin:0 0 12px}.badge{font-size:9px;padding:3px 6px;border-radius:99px;background:#242c3a;color:#cbd4e4}.badge.done,.badge.approved{background:#39d98a18;color:#75e9b1}.badge.error,.badge.rejected{background:#ff667b18;color:#ff9aaa}.badge.queued,.badge.pending{background:#f3c85f18;color:#f6da89}.badge.running{background:#6aa8ff18;color:#9bc6ff}@media(max-width:1180px){.kpis{grid-template-columns:repeat(3,1fr)}.three{grid-template-columns:1fr 1fr}}@media(max-width:820px){.side{transform:translateX(-100%);transition:.2s}.side.open{transform:none}.main{margin:0;padding:11px}.menu{display:inline-block}.top .titleline{display:none}.head h1{font-size:21px}.split,.two,.three{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}.chat{height:65vh}}@media(max-width:470px){.kpis{grid-template-columns:1fr 1fr}.kpi strong{font-size:19px}.top .btn:not(.menu):not(.a){display:none}.head{align-items:flex-start;flex-direction:column}.row.mobilecol{align-items:stretch;flex-direction:column}}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#070910">
+  <meta name="description" content="007 AI Agent — central de prospecção, CRM, automação e pesquisa web.">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+  <title>007 AI Agent — Command Center</title>
 </head>
 <body>
 <div class="app">
-<aside class="side" id="side">
-  <div class="brand"><div class="logo">007</div><div><b>007 AI AGENT</b><small>COMMAND CENTER</small></div></div>
-  <div class="grp"><small>Operação</small>
-    <button class="nav on" data-page="overview">⌂ Visão geral</button>
-    <button class="nav" data-page="agent">◉ Agente</button>
-    <button class="nav" data-page="tasks">▤ Tarefas <span class="count" id="navTasks">0</span></button>
-    <button class="nav" data-page="leads">⌕ Leads <span class="count" id="navLeads">0</span></button>
-    <button class="nav" data-page="approvals">✓ Aprovações <span class="count" id="navApprovals">0</span></button>
-  </div>
-  <div class="grp"><small>Ferramentas</small>
-    <button class="nav" data-page="memory">◆ Memória</button>
-    <button class="nav" data-page="browser">◫ Leitor Web</button>
-    <button class="nav" data-page="system">⚙ Sistema</button>
-  </div>
-  <div class="runtime">
-    <b>Runtime</b>
-    <div class="statusrow"><span><i class="dot" id="rtDot"></i>Hugging Face</span><span id="rtState">Verificando</span></div>
-    <div class="statusrow"><span>Modelo</span><span id="rtModel">—</span></div>
-    <div class="statusrow"><span>Navegação</span><span id="rtBrowser">—</span></div>
-  </div>
-</aside>
-<main class="main">
-  <div class="top"><button class="btn menu" id="menu">☰</button><span class="titleline">007 AI Agent</span><div class="spacer"></div><button class="btn" id="refresh">↻ Atualizar</button><button class="btn a" id="quickCommand">+ Comando</button></div>
-
-  <section class="page on" id="page-overview">
-    <div class="head"><div><h1>Visão geral</h1><p>Estado real do agente, CRM e fila de execução.</p></div><div class="pill g" id="overviewState">Conectando...</div></div>
-    <div class="grid kpis">
-      <div class="card kpi"><small>Runtime</small><strong id="kRuntime">—</strong><span class="muted" id="kVersion">—</span></div>
-      <div class="card kpi"><small>Tarefas</small><strong id="kTasks">0</strong><span class="muted">total</span></div>
-      <div class="card kpi"><small>Na fila</small><strong class="yellow" id="kQueued">0</strong><span class="muted">aguardando</span></div>
-      <div class="card kpi"><small>Leads</small><strong id="kLeads">0</strong><span class="muted">no CRM</span></div>
-      <div class="card kpi"><small>Aprovações</small><strong class="yellow" id="kApprovals">0</strong><span class="muted">pendentes</span></div>
-      <div class="card kpi"><small>Erros</small><strong class="red" id="kErrors">0</strong><span class="muted">tarefas</span></div>
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brandmark">007</div>
+      <div class="brandtext"><b>007 AI AGENT</b><span>COMMAND CENTER</span></div>
+      <button class="btn iconbtn sideclose" id="sideClose" aria-label="Fechar menu">×</button>
     </div>
-    <div class="grid split">
-      <div class="card pad">
-        <div class="title"><h2>Executar objetivo</h2><span class="pill p">Fila real</span></div>
-        <textarea class="txt" id="homeCommand" placeholder="Ex.: pesquise clientes públicos para criação de sites no Brasil e organize os melhores leads"></textarea>
-        <div class="row mobilecol" style="margin-top:8px"><select class="sel" id="homePriority" style="max-width:150px"><option value="normal">Normal</option><option value="high">Alta</option><option value="low">Baixa</option></select><div class="spacer"></div><button class="btn a" id="homeRun">▶ Adicionar à fila</button></div>
+    <div class="navscroll">
+      <div class="navgroup">
+        <div class="navlabel">Operação</div>
+        <button class="navitem active" data-page="overview"><span class="navicon">⌂</span>Visão geral</button>
+        <button class="navitem" data-page="agent"><span class="navicon">◉</span>Agente</button>
+        <button class="navitem" data-page="tasks"><span class="navicon">▤</span>Tarefas <span class="navcount" id="navTasks">0</span></button>
+        <button class="navitem" data-page="leads"><span class="navicon">⌕</span>Leads <span class="navcount" id="navLeads">0</span></button>
+        <button class="navitem" data-page="sales"><span class="navicon">↗</span>Vendas</button>
       </div>
-      <div class="card pad"><div class="title"><h2>Regras operacionais</h2><span class="pill y">Aprovação</span></div><div class="notice">Pesquisa pública, organização de leads e rascunhos podem ser automatizados. Envio externo, pagamentos, contratos, criação de contas e outras ações irreversíveis não são executados automaticamente.</div></div>
+      <div class="navgroup">
+        <div class="navlabel">Comunicação</div>
+        <button class="navitem" data-page="messages"><span class="navicon">✉</span>Mensagens <span class="navcount" id="navMessages">0</span></button>
+        <button class="navitem" data-page="email"><span class="navicon">@</span>E-mail</button>
+        <button class="navitem" data-page="browser"><span class="navicon">◫</span>Navegador</button>
+      </div>
+      <div class="navgroup">
+        <div class="navlabel">Negócio</div>
+        <button class="navitem" data-page="crm"><span class="navicon">◇</span>CRM</button>
+        <button class="navitem" data-page="services"><span class="navicon">▦</span>Produtos & Serviços</button>
+        <button class="navitem" data-page="integrations"><span class="navicon">∞</span>Integrações</button>
+        <button class="navitem" data-page="channels"><span class="navicon">⌁</span>Bots & Canais</button>
+      </div>
+      <div class="navgroup">
+        <div class="navlabel">Automação</div>
+        <button class="navitem" data-page="automations"><span class="navicon">⚡</span>Automações</button>
+        <button class="navitem" data-page="workflows"><span class="navicon">⌘</span>Workflows</button>
+        <button class="navitem" data-page="schedules"><span class="navicon">◷</span>Agendas <span class="navcount" id="navSchedules">0</span></button>
+      </div>
+      <div class="navgroup">
+        <div class="navlabel">Inteligência</div>
+        <button class="navitem" data-page="memory"><span class="navicon">◆</span>Memória</button>
+        <button class="navitem" data-page="prompts"><span class="navicon">✦</span>Prompts</button>
+        <button class="navitem" data-page="models"><span class="navicon">◈</span>Modelos</button>
+        <button class="navitem" data-page="approvals"><span class="navicon">✓</span>Aprovações <span class="navcount" id="navApprovals">0</span></button>
+        <button class="navitem" data-page="analytics"><span class="navicon">▥</span>Analytics</button>
+      </div>
+      <div class="navgroup">
+        <div class="navlabel">Sistema</div>
+        <button class="navitem" data-page="logs"><span class="navicon">≡</span>Logs</button>
+        <button class="navitem" data-page="security"><span class="navicon">⌾</span>Segurança</button>
+        <button class="navitem" data-page="appearance"><span class="navicon">◐</span>Aparência</button>
+        <button class="navitem" data-page="shortcuts"><span class="navicon">⌂+</span>Atalhos</button>
+        <button class="navitem" data-page="settings"><span class="navicon">⚙</span>Configurações</button>
+      </div>
     </div>
-    <div class="grid two" style="margin-top:11px">
-      <div class="card pad"><div class="title"><h2>Últimas tarefas</h2><button class="btn" data-goto="tasks">Ver todas</button></div><div id="recentTasks"></div></div>
-      <div class="card pad"><div class="title"><h2>Melhores leads</h2><button class="btn" data-goto="leads">Abrir CRM</button></div><div id="recentLeads"></div></div>
+    <div class="sidefoot">
+      <div class="runtimebox">
+        <div class="runtimehead"><b>Runtime</b><span id="rtBadge" class="chip yellow"><i class="statusdot" id="rtDot"></i><span id="rtState">Verificando</span></span></div>
+        <div class="runtimeline"><span>Modelo</span><span id="rtModel">—</span></div>
+        <div class="runtimeline"><span>Navegação</span><span id="rtBrowser">—</span></div>
+      </div>
     </div>
-  </section>
+  </aside>
+  <div class="scrim" id="scrim"></div>
 
-  <section class="page" id="page-agent">
-    <div class="head"><div><h1>Agente</h1><p>Converse diretamente com o modelo local do runtime.</p></div><span class="pill p" id="agentModel">Qwen</span></div>
-    <div class="card pad chat"><div class="chatlog" id="chatlog"><div class="bubble agent">Runtime conectado ao dashboard. Posso analisar, planejar, pesquisar oportunidades públicas e preparar materiais; ações externas importantes ficam para aprovação.</div></div><div class="chatbar"><textarea class="txt" id="chatInput" placeholder="Digite uma instrução..."></textarea><button class="btn a" id="chatSend">Enviar</button></div></div>
-  </section>
+  <main class="main">
+    <header class="topbar">
+      <button class="btn iconbtn menuBtn" id="menuBtn" aria-label="Abrir menu">☰</button>
+      <div class="crumb" id="pageCrumb">Visão geral</div>
+      <div class="spacer"></div>
+      <div class="topstatus hideMobile"><i class="statusdot" id="topDot"></i><span class="label" id="topRuntime">Runtime</span></div>
+      <button class="btn hideMobile" id="refreshBtn">↻ Atualizar</button>
+      <button class="btn primary" id="quickCommandBtn">+ Comando</button>
+    </header>
 
-  <section class="page" id="page-tasks">
-    <div class="head"><div><h1>Tarefas</h1><p>Fila, execução, resultados e retentativas.</p></div><button class="btn a" id="taskNew">+ Nova tarefa</button></div>
-    <div class="card pad"><div class="tw"><table class="table"><thead><tr><th>Tarefa</th><th>Status</th><th>Prioridade</th><th>Resultado</th><th>Ação</th></tr></thead><tbody id="tasksBody"></tbody></table></div></div>
-  </section>
+    <section class="page active" id="page-overview">
+      <div class="pagehead"><div><h1>Visão geral</h1><p>Central real do agente: modelo, fila, CRM, automações e integrações em um lugar só.</p></div><div class="pageactions"><span class="chip purple" id="overviewVersion">v—</span><span class="chip green" id="overviewState">Conectando…</span></div></div>
+      <div class="grid kpis">
+        <div class="card kpi"><span>Runtime</span><strong id="kRuntime">—</strong><small id="kUptime">—</small></div>
+        <div class="card kpi"><span>Modelo</span><strong id="kModel">—</strong><small>local</small></div>
+        <div class="card kpi"><span>Tarefas</span><strong id="kTasks">0</strong><small id="kRunning">0 executando</small></div>
+        <div class="card kpi"><span>Fila</span><strong class="yellow" id="kQueued">0</strong><small>aguardando</small></div>
+        <div class="card kpi"><span>Leads</span><strong id="kLeads">0</strong><small>CRM</small></div>
+        <div class="card kpi"><span>Qualificados</span><strong class="green" id="kQualified">0</strong><small>score ≥ 70</small></div>
+        <div class="card kpi"><span>Aprovações</span><strong class="yellow" id="kApprovals">0</strong><small>pendentes</small></div>
+        <div class="card kpi"><span>Agendas</span><strong id="kSchedules">0</strong><small>ativas</small></div>
+      </div>
+      <div class="grid splitHero">
+        <div class="card pad">
+          <div class="sectionTitle"><div><h2>Missão do agente</h2><p>Escreva um objetivo; o runtime organiza e executa o que for seguro.</p></div><span class="chip purple">Fila real</span></div>
+          <textarea class="textarea" id="homeCommand" placeholder="Ex.: encontre empresas brasileiras que poderiam precisar de um site, salve os melhores leads e prepare o próximo passo"></textarea>
+          <div class="row stackMobile" style="margin-top:8px"><select class="select" id="homePriority" style="max-width:160px"><option value="normal">Prioridade normal</option><option value="high">Prioridade alta</option><option value="low">Prioridade baixa</option></select><div class="spacer"></div><button class="btn primary" id="homeRun">▶ Executar missão</button></div>
+        </div>
+        <div class="card pad">
+          <div class="sectionTitle"><div><h2>Capacidades</h2><p>Status atual, sem esconder limitações.</p></div></div>
+          <div class="list" id="capabilityList"></div>
+        </div>
+      </div>
+      <div class="grid two" style="margin-top:11px">
+        <div class="card pad"><div class="sectionTitle"><div><h2>Pipeline</h2><p>Resumo dos leads por etapa.</p></div><button class="btn small" data-goto="sales">Abrir vendas</button></div><div id="overviewPipeline"></div></div>
+        <div class="card pad"><div class="sectionTitle"><div><h2>Atividade recente</h2><p>Eventos do runtime.</p></div><button class="btn small" data-goto="logs">Ver logs</button></div><div class="list" id="overviewActivity"></div></div>
+      </div>
+    </section>
 
-  <section class="page" id="page-leads">
-    <div class="head"><div><h1>Leads & Prospecção</h1><p>Pesquisa de negócios e páginas públicas, qualificação e CRM.</p></div><button class="btn" id="leadsRefresh">↻ CRM</button></div>
-    <div class="card pad">
-      <div class="grid three"><div class="field"><label>O que procurar</label><input class="in" id="leadQuery" placeholder="lojas pequenas com presença digital"></div><div class="field"><label>Nicho</label><input class="in" id="leadNiche" placeholder="e-commerce"></div><div class="field"><label>Local</label><input class="in" id="leadLocation" placeholder="Brasil"></div></div>
-      <div class="row mobilecol"><div class="field" style="margin:0;min-width:150px"><label>Limite</label><select class="sel" id="leadLimit"><option>4</option><option selected>6</option><option>8</option><option>10</option><option>12</option></select></div><div class="spacer"></div><button class="btn a" id="leadSearch">⌕ Pesquisar e salvar</button></div>
-    </div>
-    <div class="card pad" style="margin-top:11px"><div class="title"><h2>CRM</h2><span class="pill" id="leadCount">0 leads</span></div><div class="tw"><table class="table"><thead><tr><th>Lead</th><th>Nicho</th><th>Score</th><th>Etapa</th><th>Observações</th><th>Ação</th></tr></thead><tbody id="leadsBody"></tbody></table></div></div>
-  </section>
+    <section class="page" id="page-agent">
+      <div class="pagehead"><div><h1>Agente</h1><p>Chat persistente com contexto, memória e ações de pesquisa integradas.</p></div><div class="pageactions"><span class="chip purple" id="agentModel">Modelo</span><span class="chip green">Histórico salvo</span></div></div>
+      <div class="card chatShell">
+        <div class="chatTop"><b>Conversa principal</b><span class="muted hideMobile">o histórico não é apagado ao trocar de tela ou recarregar</span><div class="spacer"></div><span class="chip" id="chatCount">0 mensagens</span></div>
+        <div class="suggestions">
+          <button class="suggestion" data-chat-suggest="Encontre clientes públicos para criação de sites no Brasil e salve os melhores no CRM">Encontrar clientes</button>
+          <button class="suggestion" data-chat-suggest="Analise meus melhores leads e diga quais eu deveria priorizar agora">Priorizar leads</button>
+          <button class="suggestion" data-chat-suggest="Monte um plano de prospecção curto para hoje usando os leads que já estão no CRM">Plano de hoje</button>
+          <button class="suggestion" data-chat-suggest="Explique quais integrações faltam para você conseguir enviar uma abordagem aprovada por e-mail">Checar integrações</button>
+        </div>
+        <div class="chatLog" id="chatLog"></div>
+        <div class="chatComposer"><textarea class="textarea grow" id="chatInput" rows="1" placeholder="Diga o que você quer que o agente faça..."></textarea><button class="btn primary" id="chatSend">Enviar</button></div>
+      </div>
+    </section>
 
-  <section class="page" id="page-approvals">
-    <div class="head"><div><h1>Aprovações</h1><p>Revise decisões preparadas pelo agente antes de qualquer uso externo.</p></div><button class="btn" id="approvalsRefresh">↻ Atualizar</button></div>
-    <div class="oknote">Aprovar aqui registra sua decisão sobre o rascunho. O runtime não envia a mensagem automaticamente.</div><div id="approvalsList" style="margin-top:10px"></div>
-  </section>
+    <section class="page" id="page-tasks">
+      <div class="pagehead"><div><h1>Tarefas</h1><p>Fila, execução, resultados e retentativas.</p></div><div class="pageactions"><button class="btn primary" id="taskNew">+ Nova tarefa</button></div></div>
+      <div class="card pad"><div class="tableWrap"><table class="table"><thead><tr><th>Tarefa</th><th>Status</th><th>Prioridade</th><th>Resultado</th><th>Ação</th></tr></thead><tbody id="tasksBody"></tbody></table></div></div>
+    </section>
 
-  <section class="page" id="page-memory">
-    <div class="head"><div><h1>Memória operacional</h1><p>Preferências e contexto persistidos pelo runtime enquanto o armazenamento do Space existir.</p></div><button class="btn" id="memoryRefresh">↻ Atualizar</button></div>
-    <div class="grid two"><div class="card pad"><div class="field"><label>Chave</label><input class="in" id="memKey" placeholder="servico_principal"></div><div class="field"><label>Valor</label><textarea class="txt" id="memValue" placeholder="Criação de sites e automações para pequenos negócios"></textarea></div><button class="btn a" id="memSave">Salvar memória</button></div><div class="card pad"><div class="title"><h2>Itens</h2><span class="pill" id="memCount">0</span></div><div id="memoryList"></div></div></div>
-  </section>
+    <section class="page" id="page-leads">
+      <div class="pagehead"><div><h1>Leads & Prospecção</h1><p>Pesquisa pública, qualificação e entrada automática no CRM.</p></div><div class="pageactions"><button class="btn" id="leadsRefresh">↻ Atualizar CRM</button></div></div>
+      <div class="card pad">
+        <div class="grid three"><div class="field"><label>O que procurar</label><input class="input" id="leadQuery" placeholder="empresas pequenas que precisam de site"></div><div class="field"><label>Nicho</label><input class="input" id="leadNiche" placeholder="lojas, restaurantes, serviços..."></div><div class="field"><label>Local</label><input class="input" id="leadLocation" placeholder="Brasil"></div></div>
+        <div class="row stackMobile"><div class="field" style="margin:0;min-width:150px"><label>Quantidade</label><select class="select" id="leadLimit"><option>4</option><option selected>6</option><option>8</option><option>10</option><option>12</option></select></div><div class="spacer"></div><button class="btn primary" id="leadSearch">⌕ Pesquisar e salvar</button></div>
+      </div>
+      <div class="card pad" style="margin-top:11px"><div class="sectionTitle"><div><h2>CRM</h2><p id="leadCount">0 leads</p></div></div><div class="tableWrap"><table class="table"><thead><tr><th>Lead</th><th>Nicho</th><th>Score</th><th>Etapa</th><th>Contato</th><th>Ação</th></tr></thead><tbody id="leadsBody"></tbody></table></div></div>
+    </section>
 
-  <section class="page" id="page-browser">
-    <div class="head"><div><h1>Leitor Web</h1><p>Abre e extrai texto de páginas públicas com proteção contra endereços locais/privados.</p></div><span class="pill y">Somente leitura</span></div>
-    <div class="card pad"><div class="row mobilecol"><input class="in" id="webUrl" placeholder="https://example.com"><button class="btn a" id="webOpen">Abrir e extrair</button></div><div class="grid two" style="margin-top:11px"><div><div class="title"><h2>Estado</h2></div><div class="code" id="webState">Nenhuma página aberta.</div></div><div><div class="title"><h2>Texto extraído</h2></div><div class="code" id="webText">—</div></div></div></div>
-  </section>
+    <section class="page" id="page-sales">
+      <div class="pagehead"><div><h1>Vendas</h1><p>Pipeline visual para transformar pesquisa em abordagens revisadas.</p></div><div class="pageactions"><button class="btn primary" data-goto="leads">+ Buscar leads</button></div></div>
+      <div class="pipeline" id="salesPipeline"></div>
+      <div class="grid two" style="margin-top:11px"><div class="card pad"><div class="sectionTitle"><div><h2>Próximas ações</h2><p>Leads com maior prioridade.</p></div></div><div class="list" id="salesNext"></div></div><div class="card pad"><div class="sectionTitle"><div><h2>Regras de venda</h2></div></div><div class="notice">O agente pode pesquisar, qualificar e preparar a conversa. Envio externo só ocorre de forma individual, com canal conectado e aprovação explícita.</div></div></div>
+    </section>
 
-  <section class="page" id="page-system">
-    <div class="head"><div><h1>Sistema</h1><p>Diagnóstico do frontend, proxy e runtime.</p></div><button class="btn" id="systemTest">Executar diagnóstico</button></div>
-    <div class="grid two"><div class="card pad"><div class="title"><h2>Runtime</h2><span class="pill" id="sysRuntimePill">—</span></div><div class="code" id="systemInfo">Carregando...</div></div><div class="card pad"><div class="title"><h2>Atividade local</h2><button class="btn" id="clearLogs">Limpar</button></div><div class="logs" id="logs"></div></div></div>
-  </section>
-</main>
+    <section class="page" id="page-messages">
+      <div class="pagehead"><div><h1>Mensagens</h1><p>Rascunhos comerciais, decisões e envio individual quando o e-mail estiver conectado.</p></div><div class="pageactions"><button class="btn" id="messagesRefresh">↻ Atualizar</button></div></div>
+      <div id="messageList"></div>
+    </section>
+
+    <section class="page" id="page-email">
+      <div class="pagehead"><div><h1>E-mail</h1><p>Conector de saída para mensagens que já passaram pela aprovação.</p></div><div class="pageactions"><span class="chip" id="emailStatusChip">Verificando</span></div></div>
+      <div class="grid two">
+        <div class="card pad"><div class="sectionTitle"><div><h2>Estado do conector</h2><p>Nenhuma senha é exibida no dashboard.</p></div></div><div id="emailStatus"></div><div class="divider"></div><div class="notice">Para Gmail/SMTP, as credenciais ficam somente como secrets do runtime. O dashboard nunca grava senha de e-mail no navegador.</div></div>
+        <div class="card pad"><div class="sectionTitle"><div><h2>Preferências de envio</h2><p>Usadas na tela de Mensagens.</p></div></div><div class="field"><label>Assunto padrão</label><input class="input" id="emailSubject" placeholder="Uma ideia para sua empresa"></div><div class="field"><label>Assinatura</label><textarea class="textarea" id="emailSignature" placeholder="Seu nome / serviço"></textarea></div><button class="btn primary" id="saveEmailPrefs">Salvar preferências</button></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-browser">
+      <div class="pagehead"><div><h1>Navegador Web</h1><p>Pesquisa, abre páginas públicas, segue links e extrai conteúdo; um navegador remoto pode adicionar interação completa.</p></div><div class="pageactions"><span class="chip yellow" id="browserModeChip">public-web</span></div></div>
+      <div class="card browserShell">
+        <div class="browserBar"><button class="btn iconbtn" id="browserBack" title="Voltar">←</button><button class="btn iconbtn" id="browserForward" title="Avançar">→</button><input class="input browserAddress" id="browserAddress" placeholder="Digite uma URL ou pesquisa"><button class="btn primary" id="browserGo">Ir</button></div>
+        <div class="browserViewport"><div class="browserPage"><div class="row"><span class="chip" id="browserStatus">Pronto</span><div class="spacer"></div><a id="browserExternal" class="btn small hidden" target="_blank" rel="noopener noreferrer">Abrir original</a></div><h2 id="browserTitle" style="margin-top:13px">Navegador pronto</h2><div class="browserText" id="browserText">Pesquise um assunto ou abra uma URL pública. O agente pode usar esse conteúdo para análise e prospecção.</div></div><aside class="browserLinks"><div class="sectionTitle"><div><h2>Links da página</h2></div></div><div id="browserLinks"><div class="empty">Nenhum link ainda.</div></div></aside></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-crm">
+      <div class="pagehead"><div><h1>CRM</h1><p>Visão operacional dos prospects, contatos e etapas.</p></div><div class="pageactions"><button class="btn" id="crmRefresh">↻ Atualizar</button></div></div>
+      <div class="grid kpis" id="crmKpis"></div>
+      <div class="card pad" style="margin-top:11px"><div class="tableWrap"><table class="table"><thead><tr><th>Empresa</th><th>Score</th><th>Etapa</th><th>Contato</th><th>Última observação</th><th>Ação</th></tr></thead><tbody id="crmBody"></tbody></table></div></div>
+    </section>
+
+    <section class="page" id="page-services">
+      <div class="pagehead"><div><h1>Produtos & Serviços</h1><p>Catálogo usado pelo agente para propostas e abordagens.</p></div><div class="pageactions"><button class="btn primary" id="addService">+ Adicionar</button></div></div>
+      <div class="grid three" id="serviceGrid"></div>
+    </section>
+
+    <section class="page" id="page-integrations">
+      <div class="pagehead"><div><h1>Integrações</h1><p>Status dos conectores que ampliam as ações do agente.</p></div><div class="pageactions"><button class="btn" id="integrationsRefresh">↻ Verificar</button></div></div>
+      <div class="grid two" id="integrationGrid"></div>
+      <div class="card pad" style="margin-top:11px"><div class="sectionTitle"><div><h2>Como as integrações funcionam</h2></div></div><div class="notice">Segredos ficam no servidor, nunca no JavaScript do dashboard. Navegação interativa, envio de e-mail e bots só aparecem como conectados quando o respectivo secret/serviço está configurado.</div></div>
+    </section>
+
+    <section class="page" id="page-channels">
+      <div class="pagehead"><div><h1>Bots & Canais</h1><p>Metadados de Discord, Telegram e outros canais usados pelo fluxo comercial.</p></div></div>
+      <div class="grid two"><div class="card pad"><div class="field"><label>Canal principal do Discord</label><input class="input" id="discordChannel" placeholder="ID do canal"></div><div class="field"><label>Chat principal do Telegram</label><input class="input" id="telegramChat" placeholder="ID do chat"></div><button class="btn primary" id="saveChannels">Salvar</button></div><div class="card pad"><div class="sectionTitle"><div><h2>Status</h2></div></div><div id="channelStatus"></div></div></div>
+    </section>
+
+    <section class="page" id="page-automations">
+      <div class="pagehead"><div><h1>Automações</h1><p>Crie rotinas seguras que viram tarefas reais no runtime.</p></div></div>
+      <div class="quickGrid">
+        <button class="quick" data-auto-template="prospect"><b>Prospecção diária</b><span>Pesquisar novos leads públicos e salvar no CRM.</span></button>
+        <button class="quick" data-auto-template="review"><b>Revisão de pipeline</b><span>Gerar uma análise periódica dos melhores leads.</span></button>
+        <button class="quick" data-auto-template="research"><b>Pesquisa de nicho</b><span>Mapear oportunidades de um nicho em intervalos definidos.</span></button>
+      </div>
+      <div class="card pad" style="margin-top:11px"><div class="sectionTitle"><div><h2>Autonomia</h2><p>Define até onde o agente prepara trabalho sem pedir interação a cada etapa.</p></div></div><div class="settingRow"><div class="settingInfo"><b>Pesquisa e CRM automáticos</b><small>Permite pesquisas públicas e atualização do CRM.</small></div><label class="switch"><input type="checkbox" id="autoResearch" checked><span></span></label></div><div class="settingRow"><div class="settingInfo"><b>Gerar rascunhos automaticamente</b><small>Cria rascunhos, mas continua exigindo aprovação antes de qualquer envio.</small></div><label class="switch"><input type="checkbox" id="autoDraft"><span></span></label></div><button class="btn primary" id="saveAutomationPrefs" style="margin-top:10px">Salvar automações</button></div>
+    </section>
+
+    <section class="page" id="page-workflows">
+      <div class="pagehead"><div><h1>Workflows</h1><p>Fluxos claros para transformar uma pesquisa em oportunidade comercial.</p></div></div>
+      <div class="card pad"><div class="sectionTitle"><div><h2>Prospecção padrão</h2><p>Fluxo operacional ativo.</p></div><span class="chip green">Ativo</span></div><div class="workflow"><div class="step"><div class="stepNum">1</div><b>Pesquisar</b><p class="muted">Encontrar páginas e empresas públicas.</p></div><div class="arrow">→</div><div class="step"><div class="stepNum">2</div><b>Qualificar</b><p class="muted">Score, nicho e observações.</p></div><div class="arrow">→</div><div class="step"><div class="stepNum">3</div><b>Preparar</b><p class="muted">Rascunho individual.</p></div><div class="arrow">→</div><div class="step"><div class="stepNum">4</div><b>Aprovar</b><p class="muted">Decisão humana obrigatória.</p></div><div class="arrow">→</div><div class="step"><div class="stepNum">5</div><b>Enviar</b><p class="muted">Somente canal conectado e item aprovado.</p></div></div></div>
+    </section>
+
+    <section class="page" id="page-schedules">
+      <div class="pagehead"><div><h1>Agendas</h1><p>Execuções recorrentes. O Space precisa estar acordado para cumprir o horário.</p></div><div class="pageactions"><button class="btn primary" id="newSchedule">+ Nova agenda</button></div></div>
+      <div id="scheduleList"></div>
+    </section>
+
+    <section class="page" id="page-memory">
+      <div class="pagehead"><div><h1>Memória</h1><p>Contexto operacional usado pelo agente nas próximas respostas.</p></div><div class="pageactions"><button class="btn" id="memoryRefresh">↻ Atualizar</button></div></div>
+      <div class="grid two"><div class="card pad"><div class="field"><label>Chave</label><input class="input" id="memKey" placeholder="default_service"></div><div class="field"><label>Valor</label><textarea class="textarea" id="memValue" placeholder="Criação de sites profissionais"></textarea></div><button class="btn primary" id="memSave">Salvar memória</button></div><div class="card pad"><div class="sectionTitle"><div><h2>Itens persistidos</h2></div><span class="chip" id="memCount">0</span></div><div class="list" id="memoryList"></div></div></div>
+    </section>
+
+    <section class="page" id="page-prompts">
+      <div class="pagehead"><div><h1>Prompts</h1><p>Ajuste instruções permanentes sem alterar o código.</p></div></div>
+      <div class="card pad"><div class="field"><label>Instruções personalizadas do agente</label><textarea class="textarea" id="systemPrompt" style="min-height:220px" placeholder="Ex.: priorize empresas pequenas, escreva mensagens curtas, evite linguagem genérica..."></textarea><div class="hint">Essas instruções são anexadas ao prompt-base de segurança e operação.</div></div><button class="btn primary" id="savePrompt">Salvar prompt</button></div>
+    </section>
+
+    <section class="page" id="page-models">
+      <div class="pagehead"><div><h1>Modelos</h1><p>Modelo ativo e perfil de resposta.</p></div></div>
+      <div class="grid three"><div class="card pad"><div class="sectionTitle"><div><h2>Modelo ativo</h2></div><span class="chip green">Ativo</span></div><strong id="modelActive" style="font-size:18px">—</strong><p class="muted">Mais capaz que a versão 0.5B anterior, mantendo custo zero de API.</p></div><div class="card pad"><div class="sectionTitle"><div><h2>Perfil</h2></div></div><select class="select" id="responseStyle"><option value="objective">Objetivo</option><option value="balanced" selected>Equilibrado</option><option value="detailed">Detalhado</option></select><button class="btn primary" id="saveResponseStyle" style="margin-top:9px">Salvar</button></div><div class="card pad"><div class="sectionTitle"><div><h2>Contexto</h2></div></div><p class="muted">O chat usa histórico recente + memória persistida para reduzir respostas repetitivas e manter o fio da conversa.</p></div></div>
+    </section>
+
+    <section class="page" id="page-approvals">
+      <div class="pagehead"><div><h1>Aprovações</h1><p>Decisões humanas antes de uso externo.</p></div><div class="pageactions"><button class="btn" id="approvalsRefresh">↻ Atualizar</button></div></div>
+      <div class="successnote">Aprovar registra sua decisão. Mensagens só são enviadas quando você aciona explicitamente o envio individual em um canal conectado.</div>
+      <div id="approvalsList" style="margin-top:10px"></div>
+    </section>
+
+    <section class="page" id="page-analytics">
+      <div class="pagehead"><div><h1>Analytics</h1><p>Métricas reais do CRM e da fila.</p></div><div class="pageactions"><button class="btn" id="analyticsRefresh">↻ Atualizar</button></div></div>
+      <div class="grid four" id="analyticsKpis"></div>
+      <div class="grid two" style="margin-top:11px"><div class="card pad"><div class="sectionTitle"><div><h2>Tarefas por status</h2></div></div><div id="taskAnalytics"></div></div><div class="card pad"><div class="sectionTitle"><div><h2>Leads por etapa</h2></div></div><div id="leadAnalytics"></div></div></div>
+    </section>
+
+    <section class="page" id="page-logs">
+      <div class="pagehead"><div><h1>Logs</h1><p>Eventos reais do runtime e atividade desta sessão.</p></div><div class="pageactions"><button class="btn" id="logsRefresh">↻ Atualizar</button></div></div>
+      <div class="card pad"><div class="logs" id="runtimeLogs"></div></div>
+    </section>
+
+    <section class="page" id="page-security">
+      <div class="pagehead"><div><h1>Segurança</h1><p>Proteções do painel e do runtime.</p></div></div>
+      <div class="grid two" id="securityGrid"></div>
+    </section>
+
+    <section class="page" id="page-appearance">
+      <div class="pagehead"><div><h1>Aparência</h1><p>Personalização local do Command Center.</p></div></div>
+      <div class="grid two"><div class="card pad"><div class="sectionTitle"><div><h2>Cor principal</h2></div></div><div class="colorSwatches" id="colorSwatches"><button class="swatch" data-color="#7c5cff" style="background:#7c5cff"></button><button class="swatch" data-color="#4f8cff" style="background:#4f8cff"></button><button class="swatch" data-color="#24b78a" style="background:#24b78a"></button><button class="swatch" data-color="#c45cff" style="background:#c45cff"></button><button class="swatch" data-color="#ff6b78" style="background:#ff6b78"></button></div></div><div class="card pad"><div class="settingRow"><div class="settingInfo"><b>Modo compacto</b><small>Reduz espaçamentos sem perder os controles.</small></div><label class="switch"><input type="checkbox" id="compactMode"><span></span></label></div><div class="settingRow"><div class="settingInfo"><b>Animações</b><small>Respeita também a configuração do sistema.</small></div><label class="switch"><input type="checkbox" id="motionMode" checked><span></span></label></div></div></div>
+    </section>
+
+    <section class="page" id="page-shortcuts">
+      <div class="pagehead"><div><h1>Atalhos & Aplicativo</h1><p>Instale o 007 AI como aplicativo no Android e abra tarefas comuns em um toque.</p></div></div>
+      <div class="card pad installHero"><div><h2 style="margin-top:0">Instalar 007 AI</h2><p class="muted">Quando instalado, abre em modo aplicativo, sem a barra normal do navegador.</p><div class="row wrap"><button class="btn primary" id="installApp">Instalar aplicativo</button><span class="chip" id="installState">Verificando compatibilidade</span></div><div class="notice" id="installHelp" style="margin-top:12px">Se o botão não aparecer, abra o menu do navegador e escolha “Adicionar à tela inicial” ou “Instalar app”.</div></div><div class="phoneMock"><div class="miniLogo">007</div><b>Command Center</b><p class="muted">Agente<br>Leads<br>Navegador<br>Agendas</p></div></div>
+      <div class="quickGrid" style="margin-top:11px"><button class="quick" data-goto="agent"><b>Abrir agente</b><span>Continuar a conversa salva.</span></button><button class="quick" data-goto="leads"><b>Buscar clientes</b><span>Abrir prospecção pública.</span></button><button class="quick" data-goto="browser"><b>Navegar</b><span>Pesquisar e analisar páginas.</span></button></div>
+    </section>
+
+    <section class="page" id="page-settings">
+      <div class="pagehead"><div><h1>Configurações</h1><p>Preferências que mudam o comportamento diário do agente.</p></div></div>
+      <div class="grid two"><div class="card pad"><div class="field"><label>Serviço principal</label><input class="input" id="defaultService" placeholder="Criação de sites profissionais"></div><div class="field"><label>Local padrão de prospecção</label><input class="input" id="defaultLocation" placeholder="Brasil"></div><div class="field"><label>Objetivo comercial</label><textarea class="textarea" id="commercialGoal" placeholder="Conseguir clientes para criação de sites e automações"></textarea></div><button class="btn primary" id="saveSettings">Salvar configurações</button></div><div class="card pad"><div class="sectionTitle"><div><h2>Backup local</h2><p>Exporta preferências do dashboard; segredos nunca entram no arquivo.</p></div></div><button class="btn" id="exportSettings">Exportar configurações</button><div class="divider"></div><div class="notice">O histórico também é espelhado neste navegador para sobreviver a recarregamentos. Em outro aparelho, o histórico depende do armazenamento do runtime.</div></div></div>
+    </section>
+  </main>
 </div>
 
-<div class="modal" id="draftModal"><div class="modalbox"><h2>Gerar abordagem</h2><div id="draftLeadName" class="muted"></div><div class="field"><label>Serviço oferecido</label><textarea class="txt" id="draftService" placeholder="Ex.: criação de site profissional e otimização da presença digital"></textarea></div><div class="field"><label>Objetivo</label><input class="in" id="draftGoal" value="iniciar uma conversa comercial individual e sem pressão"></div><div class="row"><button class="btn" data-close="draftModal">Cancelar</button><div class="spacer"></div><button class="btn a" id="draftGenerate">Gerar rascunho</button></div><div class="code" id="draftResult" style="margin-top:10px;display:none"></div></div></div>
+<div class="modal" id="draftModal"><div class="modalBox"><div class="row"><div><h2>Gerar abordagem</h2><div class="muted" id="draftLeadName"></div></div><div class="spacer"></div><button class="btn iconbtn" data-close="draftModal">×</button></div><div class="field"><label>Serviço oferecido</label><textarea class="textarea" id="draftService" placeholder="Ex.: criação de site profissional e melhoria da presença digital"></textarea></div><div class="field"><label>Objetivo</label><input class="input" id="draftGoal" value="iniciar uma conversa comercial individual e sem pressão"></div><div class="row"><button class="btn" data-close="draftModal">Cancelar</button><div class="spacer"></div><button class="btn primary" id="draftGenerate">Gerar rascunho</button></div><div class="code hidden" id="draftResult" style="margin-top:10px"></div></div></div>
+
+<div class="modal" id="leadModal"><div class="modalBox"><div class="row"><div><h2>Editar lead</h2><div class="muted" id="leadEditName"></div></div><div class="spacer"></div><button class="btn iconbtn" data-close="leadModal">×</button></div><div class="field"><label>Etapa</label><select class="select" id="leadEditStage"><option>Novo</option><option>Qualificado</option><option>Contato preparado</option><option>Em conversa</option><option>Cliente</option><option>Arquivado</option></select></div><div class="field"><label>Contato</label><input class="input" id="leadEditContact" placeholder="e-mail ou contato público"></div><div class="field"><label>Score</label><input class="input" id="leadEditScore" type="number" min="0" max="100"></div><div class="field"><label>Observações</label><textarea class="textarea" id="leadEditNotes"></textarea></div><div class="row"><button class="btn" data-close="leadModal">Cancelar</button><div class="spacer"></div><button class="btn primary" id="leadEditSave">Salvar lead</button></div></div></div>
+
+<div class="modal" id="scheduleModal"><div class="modalBox"><div class="row"><div><h2>Nova agenda</h2><div class="muted">Rotinas recorrentes criam tarefas no runtime.</div></div><div class="spacer"></div><button class="btn iconbtn" data-close="scheduleModal">×</button></div><div class="field"><label>Nome</label><input class="input" id="scheduleName" placeholder="Prospecção diária"></div><div class="field"><label>Comando</label><textarea class="textarea" id="scheduleCommand" placeholder="Pesquise novos clientes públicos para criação de sites no Brasil e salve os melhores leads"></textarea></div><div class="grid two"><div class="field"><label>Intervalo</label><select class="select" id="scheduleInterval"><option value="60">A cada 1 hora</option><option value="360">A cada 6 horas</option><option value="720">A cada 12 horas</option><option value="1440" selected>Diariamente</option><option value="10080">Semanalmente</option></select></div><div class="field"><label>Prioridade</label><select class="select" id="schedulePriority"><option value="normal">Normal</option><option value="high">Alta</option><option value="low">Baixa</option></select></div></div><div class="row"><button class="btn" data-close="scheduleModal">Cancelar</button><div class="spacer"></div><button class="btn primary" id="scheduleSave">Criar agenda</button></div></div></div>
+
+<div class="modal" id="serviceModal"><div class="modalBox"><div class="row"><div><h2>Adicionar serviço</h2></div><div class="spacer"></div><button class="btn iconbtn" data-close="serviceModal">×</button></div><div class="field"><label>Nome</label><input class="input" id="serviceName" placeholder="Criação de site"></div><div class="field"><label>Preço / faixa</label><input class="input" id="servicePrice" placeholder="A partir de R$ ..."></div><div class="field"><label>Descrição</label><textarea class="textarea" id="serviceDescription" placeholder="O que o serviço resolve e o que está incluso"></textarea></div><div class="row"><button class="btn" data-close="serviceModal">Cancelar</button><div class="spacer"></div><button class="btn primary" id="serviceSave">Adicionar</button></div></div></div>
+
 <div class="toast" id="toast"></div>
-<script>
-const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)];
-const state={health:null,metrics:{},tasks:[],leads:[],approvals:[],memory:[],logs:[],draftLead:null,busy:0};
-const esc=v=>String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
-const short=(v,n=160)=>{v=String(v??'');return v.length>n?v.slice(0,n)+'…':v};
-const time=v=>v?new Date(Number(v)*1000).toLocaleString('pt-BR'):'—';
-function log(msg,kind='INFO'){state.logs.unshift(`[${new Date().toLocaleTimeString('pt-BR')}] [${kind}] ${msg}`);state.logs=state.logs.slice(0,100);renderLogs()}
-function toast(msg,error=false){const e=$('#toast');e.textContent=msg;e.className='toast on'+(error?' err':'');setTimeout(()=>e.className='toast',2500)}
-function setBusy(on){state.busy+=on?1:-1;state.busy=Math.max(0,state.busy);$('#refresh').disabled=state.busy>0}
-async function api(op,method='GET',body, retry=true){setBusy(true);try{const opts={method,headers:{'Accept':'application/json'}};if(body!==undefined){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(body)}const r=await fetch(`/api/agent?op=${encodeURIComponent(op)}`,opts);let data;try{data=await r.json()}catch{data={error:await r.text()}}if(!r.ok){if(retry&&[502,503,504].includes(r.status)){log(`Runtime indisponível (${r.status}), tentando novamente...`,'WAIT');await new Promise(x=>setTimeout(x,3500));return await api(op,method,body,false)}throw new Error(data?.detail||data?.error||`HTTP ${r.status}`)}return data}finally{setBusy(false)}}
-function badge(s){return `<span class="badge ${esc(String(s).toLowerCase())}">${esc(s)}</span>`}
-function gotoPage(id){$$('.page').forEach(x=>x.classList.toggle('on',x.id===`page-${id}`));$$('.nav').forEach(x=>x.classList.toggle('on',x.dataset.page===id));$('#side').classList.remove('open');window.scrollTo({top:0,behavior:'smooth'})}
-$$('.nav').forEach(b=>b.onclick=()=>gotoPage(b.dataset.page));$$('[data-goto]').forEach(b=>b.onclick=()=>gotoPage(b.dataset.goto));$('#menu').onclick=()=>$('#side').classList.toggle('open');
-async function loadHealth(){try{const h=await api('health');state.health=h;$('#rtDot').className='dot g';$('#rtState').textContent='Online';$('#rtModel').textContent=(h.model||'—').split('/').pop();$('#rtBrowser').textContent=h.browser_mode||'—';$('#kRuntime').textContent='Online';$('#kRuntime').className='green';$('#kVersion').textContent='v'+(h.version||'—');$('#overviewState').textContent='Runtime online';$('#overviewState').className='pill g';$('#agentModel').textContent=(h.model||'Qwen').split('/').pop();$('#sysRuntimePill').textContent='Online';$('#sysRuntimePill').className='pill g';return true}catch(e){state.health=null;$('#rtDot').className='dot r';$('#rtState').textContent='Offline';$('#kRuntime').textContent='Offline';$('#kRuntime').className='red';$('#overviewState').textContent='Runtime indisponível';$('#overviewState').className='pill y';$('#sysRuntimePill').textContent='Offline';$('#sysRuntimePill').className='pill y';log(e.message,'ERROR');return false}}
-async function loadMetrics(){try{state.metrics=await api('metrics');const m=state.metrics;$('#kTasks').textContent=m.tasks||0;$('#kQueued').textContent=m.queued||0;$('#kLeads').textContent=m.leads||0;$('#kApprovals').textContent=m.approvals_pending||0;$('#kErrors').textContent=m.errors||0;$('#navTasks').textContent=(m.queued||0)+(m.running||0);$('#navLeads').textContent=m.leads||0;$('#navApprovals').textContent=m.approvals_pending||0}catch(e){log(e.message,'ERROR')}}
-async function loadTasks(){try{state.tasks=await api('tasks');renderTasks()}catch(e){log(e.message,'ERROR')}}
-function renderTasks(){const body=$('#tasksBody');if(!state.tasks.length){body.innerHTML='<tr><td colspan="5" class="empty">Nenhuma tarefa.</td></tr>'}else body.innerHTML=state.tasks.map(t=>`<tr><td><b>${esc(short(t.title,90))}</b><br><small class="muted">${esc(time(t.created_at))}</small></td><td>${badge(t.status)}</td><td>${esc(t.priority)}</td><td>${esc(short(t.result||t.error||'—',220))}</td><td class="actions">${t.status==='error'?`<button class="btn" data-retry="${esc(t.id)}">Tentar novamente</button>`:`<button class="btn" data-viewtask="${esc(t.id)}">Ver</button>`}</td></tr>`).join('');$$('[data-retry]').forEach(b=>b.onclick=()=>retryTask(b.dataset.retry));$$('[data-viewtask]').forEach(b=>b.onclick=()=>viewTask(b.dataset.viewtask));const recent=state.tasks.slice(0,5);$('#recentTasks').innerHTML=recent.length?recent.map(t=>`<div class="statusrow"><span>${esc(short(t.title,52))}</span>${badge(t.status)}</div>`).join(''):'<div class="empty">Sem tarefas.</div>'}
-async function retryTask(id){try{await api('retryTask','POST',{id});toast('Tarefa recolocada na fila');log('Tarefa reenviada para a fila');await refreshCore()}catch(e){toast(e.message,true)}}
-async function viewTask(id){try{const t=await api('task','POST',{id});alert(`${t.title}\n\nStatus: ${t.status}\n\n${t.result||t.error||'Sem resultado ainda.'}`)}catch(e){toast(e.message,true)}}
-async function runCommand(text,priority='normal'){text=String(text||'').trim();if(text.length<2)return toast('Digite um objetivo.',true);try{const r=await api('command','POST',{command:text,priority});toast('Tarefa criada');log(`Tarefa criada: ${r.id}`);gotoPage('tasks');await refreshCore()}catch(e){toast(e.message,true)}}
-$('#homeRun').onclick=()=>runCommand($('#homeCommand').value,$('#homePriority').value);$('#taskNew').onclick=$('#quickCommand').onclick=()=>{gotoPage('overview');$('#homeCommand').focus()};
-async function chat(){const input=$('#chatInput'),msg=input.value.trim();if(!msg)return;input.value='';appendChat('user',msg);$('#chatSend').disabled=true;try{const r=await api('chat','POST',{message:msg});appendChat('agent',r.reply||'Sem resposta');log('Resposta do modelo recebida')}catch(e){appendChat('err',e.message);log(e.message,'ERROR')}finally{$('#chatSend').disabled=false}}
-function appendChat(type,text){const d=document.createElement('div');d.className='bubble '+type;d.textContent=text;$('#chatlog').appendChild(d);$('#chatlog').scrollTop=$('#chatlog').scrollHeight}$('#chatSend').onclick=chat;$('#chatInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();chat()}});
-async function loadLeads(){try{state.leads=await api('leads');renderLeads()}catch(e){log(e.message,'ERROR')}}
-function renderLeads(){const body=$('#leadsBody');$('#leadCount').textContent=`${state.leads.length} lead${state.leads.length===1?'':'s'}`;if(!state.leads.length)body.innerHTML='<tr><td colspan="6" class="empty">Nenhum lead salvo.</td></tr>';else body.innerHTML=state.leads.map(l=>`<tr><td><b>${esc(short(l.name,70))}</b><br>${l.url?`<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(short(l.url,55))}</a>`:'<span class="muted">sem URL</span>'}</td><td>${esc(short(l.niche,55))}</td><td><b>${esc(l.score)}</b>/100</td><td>${badge(l.stage)}</td><td>${esc(short(l.notes,180))}</td><td><button class="btn a" data-draft="${esc(l.id)}">Rascunho</button></td></tr>`).join('');$$('[data-draft]').forEach(b=>b.onclick=()=>openDraft(b.dataset.draft));const top=state.leads.slice(0,5);$('#recentLeads').innerHTML=top.length?top.map(l=>`<div class="statusrow"><span>${esc(short(l.name,45))}</span><span class="badge">${esc(l.score)}/100</span></div>`).join(''):'<div class="empty">Sem leads.</div>'}
-$('#leadSearch').onclick=async()=>{const query=$('#leadQuery').value.trim();if(query.length<2)return toast('Digite o que deseja pesquisar.',true);$('#leadSearch').disabled=true;try{const r=await api('discover','POST',{query,niche:$('#leadNiche').value.trim(),location:$('#leadLocation').value.trim(),limit:Number($('#leadLimit').value)});toast(`${r.count||0} lead(s) encontrado(s)`);log(`Pesquisa de leads concluída: ${r.count||0}`);await loadLeads();await loadMetrics()}catch(e){toast(e.message,true);log(e.message,'ERROR')}finally{$('#leadSearch').disabled=false}};$('#leadsRefresh').onclick=loadLeads;
-function openDraft(id){state.draftLead=state.leads.find(x=>x.id===id);if(!state.draftLead)return;$('#draftLeadName').textContent=state.draftLead.name;$('#draftResult').style.display='none';$('#draftResult').textContent='';$('#draftModal').classList.add('on')}$$('[data-close]').forEach(b=>b.onclick=()=>$('#'+b.dataset.close).classList.remove('on'));
-$('#draftGenerate').onclick=async()=>{if(!state.draftLead)return;const service=$('#draftService').value.trim();if(!service)return toast('Descreva o serviço.',true);$('#draftGenerate').disabled=true;try{const r=await api('draft','POST',{lead_id:state.draftLead.id,service,goal:$('#draftGoal').value.trim()});$('#draftResult').style.display='block';$('#draftResult').textContent=r.draft;toast('Rascunho criado e enviado para Aprovações');log('Rascunho comercial criado para revisão');await loadApprovals();await loadMetrics()}catch(e){toast(e.message,true)}finally{$('#draftGenerate').disabled=false}};
-async function loadApprovals(){try{state.approvals=await api('approvals');renderApprovals()}catch(e){log(e.message,'ERROR')}}
-function renderApprovals(){const root=$('#approvalsList');if(!state.approvals.length){root.innerHTML='<div class="card empty">Nenhuma aprovação.</div>';return}root.innerHTML=state.approvals.map(a=>{let payload=a.payload;try{payload=typeof payload==='string'?JSON.parse(payload):payload}catch{}const text=payload?.text||JSON.stringify(payload,null,2);return `<div class="approval"><div class="row"><b>${esc(a.kind)}</b><span class="spacer"></span>${badge(a.status)}</div><small class="muted">${esc(time(a.created_at))}</small><pre>${esc(text)}</pre>${a.status==='pending'?`<div class="row"><button class="btn r" data-decision="rejected" data-aid="${esc(a.id)}">Rejeitar</button><div class="spacer"></div><button class="btn g" data-decision="approved" data-aid="${esc(a.id)}">Aprovar rascunho</button></div>`:''}</div>`}).join('');$$('[data-decision]').forEach(b=>b.onclick=()=>decide(b.dataset.aid,b.dataset.decision))}
-async function decide(id,status){try{await api('approval','POST',{id,status});toast(status==='approved'?'Rascunho aprovado':'Rascunho rejeitado');log(`Aprovação atualizada: ${status}`);await loadApprovals();await loadMetrics()}catch(e){toast(e.message,true)}}$('#approvalsRefresh').onclick=loadApprovals;
-async function loadMemory(){try{state.memory=await api('memory');renderMemory()}catch(e){log(e.message,'ERROR')}}
-function renderMemory(){const root=$('#memoryList');$('#memCount').textContent=state.memory.length;root.innerHTML=state.memory.length?state.memory.map(m=>`<div class="approval"><b>${esc(m.key)}</b><small class="muted" style="display:block;margin:4px 0">${esc(time(m.updated_at))}</small><div>${esc(short(m.value,600))}</div></div>`).join(''):'<div class="empty">Nenhum item.</div>'}
-$('#memSave').onclick=async()=>{const key=$('#memKey').value.trim(),value=$('#memValue').value;if(!key)return toast('Digite uma chave.',true);try{await api('setMemory','POST',{key,value});toast('Memória salva');log(`Memória atualizada: ${key}`);await loadMemory();await loadMetrics()}catch(e){toast(e.message,true)}};$('#memoryRefresh').onclick=loadMemory;
-$('#webOpen').onclick=async()=>{const url=$('#webUrl').value.trim();if(!/^https?:\/\//i.test(url))return toast('Use uma URL http/https.',true);$('#webOpen').disabled=true;try{const s=await api('browserOpen','POST',{url});$('#webState').textContent=JSON.stringify(s,null,2);const x=await api('browserAction','POST',{action:'extract'});$('#webText').textContent=x.text||'Sem texto extraído.';toast('Página pública lida');log(`Leitor web abriu ${s.url||url}`)}catch(e){$('#webState').textContent='Erro: '+e.message;$('#webText').textContent='—';toast(e.message,true);log(e.message,'ERROR')}finally{$('#webOpen').disabled=false}};
-function renderLogs(){const root=$('#logs');root.innerHTML=state.logs.length?state.logs.map(x=>`<div class="log">${esc(x)}</div>`).join(''):'<div class="muted">Sem eventos nesta sessão.</div>'}$('#clearLogs').onclick=()=>{state.logs=[];renderLogs()};
-async function systemTest(){const out={time:new Date().toISOString(),frontend:'ok'};try{out.health=await api('health');out.metrics=await api('metrics');out.proxy='ok';out.auth='ok';log('Diagnóstico concluído com sucesso','OK')}catch(e){out.error=e.message;log(e.message,'ERROR')}$('#systemInfo').textContent=JSON.stringify(out,null,2)}$('#systemTest').onclick=systemTest;
-async function refreshCore(){const ok=await loadHealth();if(ok)await Promise.all([loadMetrics(),loadTasks(),loadLeads(),loadApprovals(),loadMemory()]);$('#systemInfo').textContent=JSON.stringify({health:state.health,metrics:state.metrics},null,2)}$('#refresh').onclick=async()=>{await refreshCore();toast('Atualizado')};
-async function boot(){log('Dashboard iniciado','OK');renderLogs();await refreshCore();setInterval(()=>{if(document.visibilityState==='visible')refreshCore()},20000)}
-boot();
-</script>
+<script src="/app.js" defer></script>
 </body>
 </html>
