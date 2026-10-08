@@ -4,7 +4,7 @@ emoji: 🤖
 colorFrom: purple
 colorTo: gray
 sdk: gradio
-app_file: main_v4.py
+app_file: main_v5.py
 pinned: false
 ---
 
@@ -12,14 +12,16 @@ pinned: false
 
 O dashboard público fica no Vercel. Este Space executa a API protegida do agente usando a infraestrutura Gradio/ZeroGPU disponível na conta.
 
-## Runtime atual — V2
+## Runtime atual — V2.1
 
-- FastAPI iniciado por `main_v4.py`;
+- FastAPI iniciado por `main_v5.py`;
 - chat persistente com múltiplas conversas;
 - memória e configurações do agente;
-- pesquisa pública, CRM e fila de tarefas;
-- Chromium/Playwright com preview por screenshot;
-- uso do navegador diretamente a partir do chat para pedidos explícitos de navegação/pesquisa;
+- orquestração de ferramentas com execução antes da resposta do modelo;
+- pesquisa pública de potenciais clientes com persistência no CRM;
+- pesquisa visual no navegador, incluindo Google Maps quando solicitado;
+- Chromium/Playwright com preview por screenshot durante a execução;
+- fallback determinístico para impedir respostas genéricas que contradigam uma pesquisa já executada;
 - preenchimento e envio de formulários somente quando aprovados;
 - handoff humano para CAPTCHA, idade, KYC/documentos, consentimento e outras verificações;
 - e-mail via senha de aplicativo armazenada criptografada, com teste SMTP + IMAP;
