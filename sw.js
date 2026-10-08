@@ -1,5 +1,5 @@
-const CACHE = '007-ai-shell-v3';
-const SHELL = ['/', '/index.html', '/app.css', '/app.js', '/manifest.webmanifest', '/icon.svg'];
+const CACHE = '007-ai-shell-v4';
+const SHELL = ['/', '/dashboard.html', '/dashboard.css', '/dashboard.js', '/extras.js', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -22,9 +22,9 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req).then((res) => {
         const copy = res.clone();
-        caches.open(CACHE).then((cache) => cache.put('/index.html', copy));
+        caches.open(CACHE).then((cache) => cache.put('/dashboard.html', copy));
         return res;
-      }).catch(() => caches.match('/index.html'))
+      }).catch(() => caches.match('/dashboard.html'))
     );
     return;
   }
