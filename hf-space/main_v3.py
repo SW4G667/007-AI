@@ -13,7 +13,7 @@ from starlette.routing import Mount
 import main_v2 as base
 
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 
 
 class FastProjectIn(BaseModel):
@@ -130,4 +130,7 @@ app = base.base.api
 
 if __name__ == "__main__":
     base.base.init_db()
-    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "7860")))
+    # Em Gradio/ZeroGPU, a variável PORT pode apontar para a porta do proxy
+    # interno do Space. O app público deve escutar na porta 7860.
+    # APP_PORT continua disponível como override explícito para testes.
+    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("APP_PORT", "7860")))
