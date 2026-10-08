@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import json
-import os
 import time
 import uuid
 
-import uvicorn
+import gradio as gr
+import spaces
 from fastapi import Header
 from pydantic import BaseModel, Field
 from starlette.routing import Mount
@@ -13,7 +13,7 @@ from starlette.routing import Mount
 import main_v2 as base
 
 
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 
 
 class FastProjectIn(BaseModel):
@@ -120,17 +120,60 @@ async def create_project_fast(body: FastProjectIn, x_agent_token: str | None = H
     }
 
 
-# O runtime legado montava Gradio em '/'. Como o dashboard está no Vercel,
-# removemos apenas mounts de UI e mantemos todas as rotas FastAPI diretamente.
-base.base.api.router.routes[:] = [
+# app.py ainda cria um mount Gradio legado quando é importado por main_v2.
+# O dashboard real está no Vercel, então mantemos somente as rotas HTTP do agente.
+legacy_routes = [
     route for route in base.base.api.router.routes if not isinstance(route, Mount)
 ]
-app = base.base.api
+
+# Gradio Server é um FastAPI completo e, diferente de iniciar uvicorn manualmente,
+# usa o launcher que o SDK Gradio/ZeroGPU espera dentro do Hugging Face Spaces.
+app = gr.Server(
+    title="007 AI Agent Runtime",
+    version=VERSION,
+    lifespan=base.base.lifespan,
+)
+
+# Evita duplicar as rotas internas de documentação que o Server já registra.
+_reserved = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
+for route in legacy_routes:
+    if getattr(route, "path", None) in _reserved:
+        continue
+    app.router.routes.append(route)
+
+
+@app.get("/")
+async def root_status():
+    return {
+        "ok": True,
+        "service": "007 AI Agent Runtime",
+        "version": VERSION,
+        "dashboard": "https://v0-aa-delta-puce.vercel.app",
+    }
+
+
+@spaces.GPU(duration=10)
+def gpu_diagnostic() -> dict:
+    """Diagnóstico curto para registrar corretamente o Space no ZeroGPU."""
+    import torch
+
+    return {
+        "cuda_available": bool(torch.cuda.is_available()),
+        "device": str(torch.cuda.get_device_name(0)) if torch.cuda.is_available() else "cpu",
+    }
+
+
+# Registrar o diagnóstico na API do Gradio também garante que o launcher ZeroGPU
+# veja uma função GPU válida, sem exigir GPU para health/CRM/browser.
+app.api(name="gpu-diagnostic")(gpu_diagnostic)
 
 
 if __name__ == "__main__":
-    base.base.init_db()
-    # Em Gradio/ZeroGPU, a variável PORT pode apontar para a porta do proxy
-    # interno do Space. O app público deve escutar na porta 7860.
-    # APP_PORT continua disponível como override explícito para testes.
-    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("APP_PORT", "7860")))
+    # Não use uvicorn.run() aqui: o SDK Gradio/ZeroGPU pode reexecutar o entrypoint
+    # e criar um segundo listener. Server.launch() é o entrypoint suportado.
+    app.launch(
+        server_name="0.0.0.0",
+        server_port=7860,
+        show_error=True,
+        quiet=False,
+    )
