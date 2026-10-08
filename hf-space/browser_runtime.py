@@ -3,7 +3,9 @@ from __future__ import annotations
 import asyncio
 import base64
 import ipaddress
+import os
 import re
+import shutil
 import socket
 from typing import Any
 from urllib.parse import quote_plus, urlsplit
@@ -24,12 +26,7 @@ ACCOUNT_OR_BYPASS = re.compile(
 
 
 class BrowserRuntime:
-    """Browser Chromium real dentro do Space, com preview por screenshot.
-
-    Navegação e pesquisa pública podem ser automáticas. Preenchimento/envio externo
-    exigem aprovação explícita. Criação automatizada de contas, CAPTCHA e fluxos de
-    verificação/idade/KYC são bloqueados pelo runtime.
-    """
+    """Chromium real no Space, com preview por screenshot e proteções de navegação."""
 
     def __init__(self):
         self._pw: Playwright | None = None
@@ -93,6 +90,16 @@ class BrowserRuntime:
             raise HTTPException(400, "O domínio resolve para endereço privado/local/reservado")
         return url
 
+    def _chromium_path(self) -> str | None:
+        configured = os.getenv("CHROMIUM_PATH", "").strip()
+        if configured and os.path.exists(configured):
+            return configured
+        for name in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable"):
+            found = shutil.which(name)
+            if found:
+                return found
+        return None
+
     async def _ensure(self) -> Page:
         if self._page and not self._page.is_closed():
             return self._page
@@ -100,10 +107,26 @@ class BrowserRuntime:
             if self._page and not self._page.is_closed():
                 return self._page
             self._pw = await async_playwright().start()
-            self._browser = await self._pw.chromium.launch(
-                headless=True,
-                args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
-            )
+            kwargs: dict[str, Any] = {
+                "headless": True,
+                "args": [
+                    "--no-sandbox",
+                    "--disable-setuid-sandbox",
+                    "--disable-dev-shm-usage",
+                    "--disable-gpu",
+                    "--disable-software-rasterizer",
+                ],
+            }
+            executable = self._chromium_path()
+            if executable:
+                kwargs["executable_path"] = executable
+            try:
+                self._browser = await self._pw.chromium.launch(**kwargs)
+            except Exception as exc:
+                raise HTTPException(
+                    503,
+                    f"Chromium não iniciou no runtime: {str(exc)[:260]}",
+                ) from exc
             self._context = await self._browser.new_context(
                 viewport={"width": 1280, "height": 720},
                 user_agent=(
