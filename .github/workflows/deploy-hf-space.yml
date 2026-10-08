@@ -57,3 +57,30 @@ jobs:
           )
           print(commit)
           PY
+
+      - name: Inspect Space state
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os, time
+          from huggingface_hub import HfApi
+
+          api = HfApi(token=os.environ['HF_TOKEN'])
+          repo_id = 'china12n/007-ai-agent-runtime'
+          terminal = {'RUNNING', 'BUILD_ERROR', 'RUNTIME_ERROR', 'PAUSED', 'STOPPED'}
+          last = None
+          for i in range(30):
+              info = api.space_info(repo_id=repo_id)
+              runtime = getattr(info, 'runtime', None)
+              stage = getattr(runtime, 'stage', None) if runtime is not None else None
+              hardware = getattr(runtime, 'hardware', None) if runtime is not None else None
+              sha = getattr(info, 'sha', None)
+              print(f'check={i+1} stage={stage} hardware={hardware} sha={sha}', flush=True)
+              last = stage
+              if stage in terminal:
+                  break
+              time.sleep(10)
+          if last in {'BUILD_ERROR', 'RUNTIME_ERROR'}:
+              raise SystemExit(f'Space failed with stage={last}')
+          PY
