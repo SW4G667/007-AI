@@ -14,6 +14,14 @@ const STATIC_OPS = {
   approvals: { method: "GET", path: "/api/approvals" },
   memory: { method: "GET", path: "/api/memory" },
   setMemory: { method: "POST", path: "/api/memory" },
+  getConfig: { method: "GET", path: "/api/config" },
+  setConfig: { method: "POST", path: "/api/config" },
+  schedules: { method: "GET", path: "/api/schedules" },
+  createSchedule: { method: "POST", path: "/api/schedules" },
+  analytics: { method: "GET", path: "/api/analytics" },
+  activity: { method: "GET", path: "/api/activity" },
+  integrations: { method: "GET", path: "/api/integrations/status" },
+  emailSend: { method: "POST", path: "/api/email/send-approved" },
   browserOpen: { method: "POST", path: "/api/browser/open" },
   browserAction: { method: "POST", path: "/api/browser/action" },
 };
@@ -29,11 +37,11 @@ function safeBody(req) {
   if (req.body == null) return undefined;
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body;
   const encoded = JSON.stringify(body);
-  if (encoded.length > 50000) throw new Error("BODY_TOO_LARGE");
+  if (encoded.length > 80000) throw new Error("BODY_TOO_LARGE");
   return body;
 }
 
-function dynamicOperation(op, body) {
+function dynamicOperation(op, body, query) {
   if (op === "task" || op === "retryTask") {
     const id = String(body?.id || "");
     if (!UUID.test(id)) throw new Error("INVALID_ID");
@@ -48,66 +56,80 @@ function dynamicOperation(op, body) {
     if (!UUID.test(id)) throw new Error("INVALID_ID");
     return { method: "POST", path: `/api/approvals/${id}`, stripId: true };
   }
+  if (op === "updateLead") {
+    const id = String(body?.id || "");
+    if (!UUID.test(id)) throw new Error("INVALID_ID");
+    return { method: "POST", path: `/api/leads/${id}`, stripId: true };
+  }
+  if (op === "updateSchedule") {
+    const id = String(body?.id || "");
+    if (!UUID.test(id)) throw new Error("INVALID_ID");
+    return { method: "POST", path: `/api/schedules/${id}`, stripId: true };
+  }
+  if (op === "chatHistory") {
+    const session = String(query?.session_id || "default").slice(0, 100);
+    return { method: "GET", path: `/api/chat/history?session_id=${encodeURIComponent(session)}&limit=300` };
+  }
   return null;
 }
 
 export default async function handler(req, res) {
-  if (!['GET', 'POST'].includes(req.method)) {
-    res.setHeader('Allow', 'GET, POST');
-    return json(res, 405, { error: 'Method not allowed' });
+  if (!["GET", "POST"].includes(req.method)) {
+    res.setHeader("Allow", "GET, POST");
+    return json(res, 405, { error: "Method not allowed" });
   }
 
-  const op = String(req.query?.op || '');
+  const op = String(req.query?.op || "");
   let body;
   try {
     body = safeBody(req);
   } catch (error) {
-    return json(res, error.message === 'BODY_TOO_LARGE' ? 413 : 400, { error: 'Invalid request body' });
+    return json(res, error.message === "BODY_TOO_LARGE" ? 413 : 400, { error: "Invalid request body" });
   }
 
   let spec = STATIC_OPS[op] || null;
   try {
-    spec ||= dynamicOperation(op, body);
+    spec ||= dynamicOperation(op, body, req.query || {});
   } catch {
-    return json(res, 400, { error: 'Invalid resource id' });
+    return json(res, 400, { error: "Invalid resource id" });
   }
-  if (!spec) return json(res, 400, { error: 'Unknown operation' });
-  if (req.method !== spec.method) return json(res, 405, { error: 'Wrong method for operation' });
+  if (!spec) return json(res, 400, { error: "Unknown operation" });
+  if (req.method !== spec.method) return json(res, 405, { error: "Wrong method for operation" });
 
-  const base = String(process.env.HF_SPACE_URL || BASE_DEFAULT).replace(/\/$/, '');
-  const controlToken = process.env.AGENT_CONTROL_TOKEN || '';
+  const base = String(process.env.HF_SPACE_URL || BASE_DEFAULT).replace(/\/$/, "");
+  const controlToken = process.env.AGENT_CONTROL_TOKEN || "";
   if (spec.auth !== false && !controlToken) {
-    return json(res, 503, { error: 'Dashboard proxy is not configured' });
+    return json(res, 503, { error: "Dashboard proxy is not configured" });
   }
 
-  const headers = { Accept: 'application/json' };
-  if (spec.auth !== false) headers['X-Agent-Token'] = controlToken;
+  const headers = { Accept: "application/json" };
+  if (spec.auth !== false) headers["X-Agent-Token"] = controlToken;
 
   let upstreamBody = body;
-  if (spec.stripId && upstreamBody && typeof upstreamBody === 'object') {
+  if (spec.stripId && upstreamBody && typeof upstreamBody === "object") {
     upstreamBody = { ...upstreamBody };
     delete upstreamBody.id;
   }
-  const hasBody = spec.method === 'POST';
-  if (hasBody) headers['Content-Type'] = 'application/json';
+  const hasBody = spec.method === "POST";
+  if (hasBody) headers["Content-Type"] = "application/json";
 
   try {
     const upstream = await fetch(base + spec.path, {
       method: spec.method,
       headers,
       body: hasBody ? JSON.stringify(upstreamBody || {}) : undefined,
-      redirect: 'follow',
-      signal: AbortSignal.timeout(55000),
+      redirect: "follow",
+      signal: AbortSignal.timeout(75000),
     });
     const text = await upstream.text();
     res.statusCode = upstream.status;
-    res.setHeader('Content-Type', upstream.headers.get('content-type') || 'application/json; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-store, max-age=0');
-    return res.end(text || '{}');
+    res.setHeader("Content-Type", upstream.headers.get("content-type") || "application/json; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store, max-age=0");
+    return res.end(text || "{}");
   } catch (error) {
-    const timeout = error?.name === 'TimeoutError' || error?.name === 'AbortError';
+    const timeout = error?.name === "TimeoutError" || error?.name === "AbortError";
     return json(res, timeout ? 504 : 502, {
-      error: timeout ? 'Agent runtime timed out or is waking up' : 'Agent runtime is temporarily unavailable',
+      error: timeout ? "Agent runtime timed out or is waking up" : "Agent runtime is temporarily unavailable",
     });
   }
 }
