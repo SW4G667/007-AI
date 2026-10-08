@@ -8,12 +8,15 @@ on:
       - '.github/workflows/check-hf-space.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -22,55 +25,70 @@ jobs:
       - name: Install clients
         run: pip install --upgrade huggingface_hub httpx
 
-      - name: Wait for Space runtime and probe health
+      - name: Inspect Space
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           python - <<'PY'
-          import os, time
+          import json, os, time
           import httpx
           from huggingface_hub import HfApi
 
           token = os.environ['HF_TOKEN']
           api = HfApi(token=token)
           repo_id = 'china12n/007-ai-agent-runtime'
-          terminal_bad = {'BUILD_ERROR','RUNTIME_ERROR','CONFIG_ERROR','NO_APP_FILE'}
-          stage = None
-          subdomain = None
-          for i in range(30):
-              info = api.space_info(repo_id, expand=['runtime','subdomain','sdk','private'])
+          terminal = {'RUNNING','BUILD_ERROR','RUNTIME_ERROR','CONFIG_ERROR','NO_APP_FILE','PAUSED','SLEEPING'}
+          info = None
+          runtime = None
+          for i in range(36):
+              info = api.space_info(repo_id, expand=['runtime','subdomain','sdk','private','sha'])
               runtime = getattr(info, 'runtime', None)
               stage = getattr(runtime, 'stage', None) if runtime else None
-              subdomain = getattr(info, 'subdomain', None)
-              print(f'check={i+1} stage={stage} subdomain={subdomain} private={getattr(info, "private", None)} sdk={getattr(info, "sdk", None)}')
-              if runtime is not None:
-                  print('runtime_raw=', getattr(runtime, 'raw', None))
-              if stage == 'RUNNING' or stage in terminal_bad:
+              print(f'check={i+1} stage={stage}')
+              if stage in terminal:
                   break
               time.sleep(10)
 
-          if stage in terminal_bad:
-              print('\n=== SPACE BUILD LOGS ===')
-              try:
-                  for line in api.fetch_space_logs(repo_id=repo_id, build=True):
-                      print(line, end='')
-              except Exception as exc:
-                  print('Could not fetch build logs:', repr(exc))
-              print('\n=== SPACE RUN LOGS ===')
-              try:
-                  for line in api.fetch_space_logs(repo_id=repo_id, build=False):
-                      print(line, end='')
-              except Exception as exc:
-                  print('Could not fetch run logs:', repr(exc))
-              raise SystemExit(f'Space failed with stage={stage}')
+          stage = getattr(runtime, 'stage', None) if runtime else None
+          status = {
+              'stage': stage,
+              'sdk': getattr(info, 'sdk', None) if info else None,
+              'private': getattr(info, 'private', None) if info else None,
+              'sha': getattr(info, 'sha', None) if info else None,
+              'subdomain': getattr(info, 'subdomain', None) if info else None,
+              'runtime': getattr(runtime, 'raw', None) if runtime else None,
+          }
 
-          if stage != 'RUNNING':
-              raise SystemExit(f'Space did not reach RUNNING, last stage={stage}')
+          if stage == 'RUNNING':
+              host = status['subdomain'] or 'china12n-007-ai-agent-runtime'
+              url = f'https://{host}.hf.space/health'
+              try:
+                  r = httpx.get(url, headers={'Authorization': f'Bearer {token}'}, follow_redirects=True, timeout=30)
+                  status['health_status'] = r.status_code
+                  status['health_body'] = r.text[:1500]
+              except Exception as exc:
+                  status['health_error'] = repr(exc)
 
-          host = subdomain or 'china12n-007-ai-agent-runtime'
-          url = f'https://{host}.hf.space/health'
-          headers = {'Authorization': f'Bearer {token}'}
-          r = httpx.get(url, headers=headers, follow_redirects=True, timeout=30)
-          print('health_status=', r.status_code)
-          print('health_body=', r.text[:1200])
+          with open('hf-space-status.json', 'w', encoding='utf-8') as f:
+              json.dump(status, f, ensure_ascii=False, indent=2, default=str)
+          print(json.dumps(status, ensure_ascii=False, indent=2, default=str))
+          PY
+
+      - name: Commit status snapshot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add hf-space-status.json
+          git diff --cached --quiet || git commit -m "Update Hugging Face Space status"
+          git push
+
+      - name: Require running Space
+        run: |
+          python - <<'PY'
+          import json
+          d=json.load(open('hf-space-status.json', encoding='utf-8'))
+          if d.get('stage') != 'RUNNING':
+              raise SystemExit(f"Space stage is {d.get('stage')}: {d.get('runtime')}")
+          if d.get('health_status') not in (200, 401, 403):
+              raise SystemExit(f"Unexpected health status: {d.get('health_status')}")
           PY
