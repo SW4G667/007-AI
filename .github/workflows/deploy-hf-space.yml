@@ -71,16 +71,25 @@ jobs:
           terminal = {'RUNNING', 'BUILD_ERROR', 'RUNTIME_ERROR', 'PAUSED', 'STOPPED'}
           last = None
           for i in range(30):
-              info = api.space_info(repo_id=repo_id)
-              runtime = getattr(info, 'runtime', None)
-              stage = getattr(runtime, 'stage', None) if runtime is not None else None
-              hardware = getattr(runtime, 'hardware', None) if runtime is not None else None
-              sha = getattr(info, 'sha', None)
-              print(f'check={i+1} stage={stage} hardware={hardware} sha={sha}', flush=True)
+              runtime = api.get_space_runtime(repo_id)
+              stage = getattr(runtime, 'stage', None)
+              hardware = getattr(runtime, 'hardware', None)
+              requested = getattr(runtime, 'requested_hardware', None)
+              print(f'check={i+1} stage={stage} hardware={hardware} requested={requested}', flush=True)
               last = stage
               if stage in terminal:
                   break
               time.sleep(10)
-          if last in {'BUILD_ERROR', 'RUNTIME_ERROR'}:
-              raise SystemExit(f'Space failed with stage={last}')
+
+          if last == 'BUILD_ERROR':
+              print('\n===== HUGGING FACE BUILD LOGS =====', flush=True)
+              for line in api.fetch_space_logs(repo_id=repo_id, build=True):
+                  print(line, end='')
+              raise SystemExit('Space failed with BUILD_ERROR')
+
+          if last == 'RUNTIME_ERROR':
+              print('\n===== HUGGING FACE RUNTIME LOGS =====', flush=True)
+              for line in api.fetch_space_logs(repo_id=repo_id, build=False):
+                  print(line, end='')
+              raise SystemExit('Space failed with RUNTIME_ERROR')
           PY
