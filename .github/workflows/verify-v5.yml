@@ -23,7 +23,7 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           python - <<'PY'
-          import hashlib, json, os, time, urllib.error, urllib.request
+          import hashlib, json, os, re, time, urllib.request
 
           token = os.environ.get('HF_TOKEN', '').strip()
           if not token:
@@ -46,7 +46,7 @@ jobs:
           while time.time() < deadline:
               try:
                   _, health = request('/health', timeout=25)
-                  if health.get('version') == '2.1.0' and health.get('browser_ready'):
+                  if health.get('version') == '2.2.0' and health.get('browser_ready'):
                       break
               except Exception as exc:
                   print('Waiting for Space:', type(exc).__name__)
@@ -70,12 +70,12 @@ jobs:
                   _, result = request('/api/chat', 'POST', {
                       'message': prompt,
                       'session_id': session,
-                  }, timeout=180)
+                  }, timeout=150)
                   break
               except Exception as exc:
                   last_error = exc
                   print(f'Chat attempt {attempt + 1} failed:', repr(exc))
-                  time.sleep(12)
+                  time.sleep(10)
           if result is None:
               raise SystemExit(f'Chat verification failed: {last_error!r}')
 
@@ -88,6 +88,8 @@ jobs:
           assert execution.get('prospecting') is True, execution
           assert execution.get('requested_maps') is True, execution
           assert execution.get('browser_used') is True, execution
+          assert execution.get('niche') == 'restaurantes', execution
+          assert int(execution.get('leads_saved') or 0) >= 1, execution
           assert 'browser' in action_types, action_types
           assert 'lead_discovery' in action_types, action_types
 
@@ -100,14 +102,28 @@ jobs:
           for phrase in bad_phrases:
               assert phrase not in lower, f'False refusal detected: {phrase}'
 
+          junk = ['youtube.com', 'godaddy.com', 'iblead.com', 'cities.google', 'solidzai.com.br', 'eamidiadigital.com.br']
+          for domain in junk:
+              assert domain not in lower, f'Junk prospect leaked into response: {domain}'
+
           _, browser = request('/api/browser/state', timeout=45)
           browser_url = str(browser.get('url') or '')
-          assert browser_url.startswith(('https://www.google.', 'https://google.', 'https://duckduckgo.com/')), browser_url
-          assert ('maps' in browser_url.lower()) or ('?q=' in browser_url.lower()) or ('/search' in browser_url.lower()), browser_url
+          browser_title = str(browser.get('title') or '')
+          assert 'google.' in browser_url.lower() and 'maps' in browser_url.lower(), browser_url
+          assert 'restaurante' in (browser_url + ' ' + browser_title).lower(), (browser_url, browser_title)
+          assert 'precisam+de+um+site' not in browser_url.lower(), browser_url
+          assert bool(browser.get('screenshot')), 'Browser screenshot missing'
+
+          # Confirm the saved CRM rows include the response prospects and not the old tutorial noise.
+          _, leads = request('/api/leads', timeout=45)
+          recent_blob = json.dumps(leads[:30], ensure_ascii=False).lower()
+          for domain in junk:
+              assert domain not in recent_blob, f'Junk CRM entry still present: {domain}'
 
           print('Execution:', json.dumps(execution, ensure_ascii=False))
           print('Action types:', action_types)
           print('Browser URL:', browser_url)
-          print('Reply preview:', reply[:1200].replace('\n', ' '))
-          print('VERIFY_V5_OK')
+          print('Browser title:', browser_title)
+          print('Reply:', reply[:1800].replace('\n', ' '))
+          print('VERIFY_V5_2_OK')
           PY
