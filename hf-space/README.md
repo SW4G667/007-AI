@@ -3,63 +3,55 @@ title: 007 AI Agent Runtime
 emoji: 🤖
 colorFrom: purple
 colorTo: gray
-sdk: gradio
-sdk_version: 5.49.1
-app_file: space_entry.py
+sdk: docker
+app_port: 7860
 pinned: false
 ---
 
 # 007 AI Agent Runtime
 
-Runtime do agente para Hugging Face Spaces usando o SDK Gradio gratuito. Ele oferece uma interface técnica e uma API FastAPI no mesmo processo.
+Runtime Docker do 007 AI. O dashboard público fica no Vercel; este Space executa somente a API protegida do agente.
 
-## O que já funciona
+## Runtime atual
 
-- chat com modelo local pequeno (`Qwen/Qwen2.5-0.5B-Instruct` por padrão);
-- fila de tarefas e worker em background;
-- CRM em SQLite;
-- prospecção e qualificação de leads a partir de páginas públicas;
-- criação de rascunhos comerciais;
-- fila de aprovações;
-- memória simples;
-- leitura de páginas públicas em modo seguro;
-- API para o dashboard externo.
+- FastAPI;
+- modelo local configurável (`Qwen/Qwen2.5-3B-Instruct` no deploy atual);
+- chat persistente e memória;
+- pesquisa pública e CRM;
+- fila de tarefas;
+- Chromium/Playwright com preview por screenshot;
+- configuração de e-mail via senha de aplicativo armazenada de forma criptografada;
+- construtor de projetos para sites, bots e sistemas com entrega em ZIP;
+- aprovações e logs;
+- proteção contra hosts privados/SSRF;
+- criação automatizada de contas, CAPTCHA, códigos de verificação, idade/KYC e documentos não é suportada.
 
-## Navegador
+## Secrets / Variables
 
-No Space gratuito o runtime usa `read-only-http`: consegue abrir e extrair texto de páginas públicas, mas não executa cliques, preenchimentos ou screenshots locais. Para navegação interativa, configure depois um serviço remoto usando:
+- `AGENT_CONTROL_TOKEN`: segredo obrigatório para APIs privadas.
+- `DASHBOARD_ORIGINS`: origem autorizada do dashboard.
+- `LOCAL_MODEL`: modelo local.
+- `MAX_NEW_TOKENS`: limite de resposta.
+- `TEMPERATURE`: temperatura do modelo.
+- `VAULT_SECRET`: opcional, chave usada para derivar a criptografia dos conectores.
 
-- `REMOTE_BROWSER_URL`
-- `REMOTE_BROWSER_TOKEN`
+## Endpoints principais
 
-## Secrets / Variables recomendados
-
-- `AGENT_CONTROL_TOKEN`: segredo obrigatório para o dashboard controlar a API externa.
-- `DASHBOARD_ORIGINS`: domínio do dashboard, por exemplo `https://seu-dashboard.vercel.app`.
-- `LOCAL_MODEL`: modelo local. Padrão: `Qwen/Qwen2.5-0.5B-Instruct`.
-- `MAX_NEW_TOKENS`: padrão `320`.
-- `TEMPERATURE`: padrão `0.65`.
-- `AGENT_DB_PATH`: caminho do SQLite. Sem storage persistente, dados podem ser perdidos quando o Space reiniciar.
-
-## Endpoints
-
-- `GET /health`
+- `GET /health-v2`
 - `POST /api/chat`
+- `GET /api/chat/history`
 - `POST /api/agent/command`
 - `GET /api/tasks`
 - `POST /api/leads/discover`
 - `GET /api/leads`
-- `POST /api/leads`
-- `POST /api/draft`
-- `GET /api/approvals`
-- `POST /api/approvals/{id}`
-- `POST /api/browser/open`
+- `GET /api/browser/state`
 - `POST /api/browser/action`
-- `GET /api/memory`
-- `POST /api/memory`
+- `GET /api/email/status`
+- `POST /api/email/config`
+- `POST /api/email/test`
+- `GET /api/projects`
+- `POST /api/projects/fast`
+- `GET /api/projects/{id}/bundle`
+- `GET /api/payments/status`
 
-Todas as rotas de controle exigem `X-Agent-Token` quando usadas externamente. O `/health` é público.
-
-## Segurança operacional
-
-O agente pesquisa, organiza e prepara trabalho. Mensagens externas, preço final, pagamentos, contratos e ações irreversíveis devem permanecer sujeitos à aprovação humana.
+As rotas privadas exigem `X-Agent-Token`. O navegador pode pesquisar e analisar páginas públicas; ações externas importantes permanecem sujeitas a aprovação.
