@@ -4,7 +4,7 @@ emoji: 🤖
 colorFrom: purple
 colorTo: gray
 sdk: gradio
-app_file: main_v7.py
+app_file: main_v8.py
 pinned: false
 ---
 
@@ -12,9 +12,9 @@ pinned: false
 
 O dashboard público fica no Vercel. Este Space executa a API protegida do agente usando a infraestrutura Gradio/ZeroGPU disponível na conta.
 
-## Runtime atual — V2.4
+## Runtime atual — V2.5
 
-- FastAPI iniciado por `main_v7.py`;
+- FastAPI iniciado por `main_v8.py`;
 - chat persistente com múltiplas conversas;
 - memória e configurações do agente;
 - orquestração de ferramentas com execução antes da resposta do modelo;
@@ -22,9 +22,11 @@ O dashboard público fica no Vercel. Este Space executa a API protegida do agent
 - pesquisa visual real no Google Maps;
 - captura de fichas de negócios após o carregamento dinâmico do Maps;
 - abertura automática das fichas encontradas para qualificação;
-- detecção de site próprio visível, telefone público e presença digital;
+- detecção semântica do controle Website da própria ficha do Maps, evitando confundir links de suporte/conta do Google com o site do negócio;
+- extração semântica de telefone público quando disponível;
 - priorização de negócios em que nenhum site próprio aparece na ficha;
-- persistência dos prospects priorizados no CRM;
+- persistência somente dos prospects qualificados no CRM;
+- nenhum fallback genérico de Bing/DDG para uma solicitação de Google Maps;
 - filtro contra tutoriais, artigos, diretórios, reels e coleções falsas;
 - localização configurável; sem configuração, a primeira varredura usa São Paulo, SP;
 - resposta determinística para resultados de prospecção, reduzindo latência e evitando recusas falsas;
