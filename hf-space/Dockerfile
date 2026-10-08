@@ -10,4 +10,4 @@ COPY . .
 RUN mkdir -p /data
 ENV PORT=7860
 EXPOSE 7860
-CMD ["sh", "-c", "uvicorn main_v3:app --host 0.0.0.0 --port ${PORT:-7860}"]
+CMD ["sh", "-c", "uvicorn main_v5:app --host 0.0.0.0 --port ${PORT:-7860}"]
