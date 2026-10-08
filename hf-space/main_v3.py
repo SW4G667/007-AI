@@ -1,8 +1,14 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 import uuid
+
+# Hugging Face Spaces ativa SSR do Gradio por padrão. Nesse modo um proxy Node
+# pode capturar /health e /api/* e devolver HTML. O dashboard precisa falar
+# diretamente com as rotas FastAPI do runtime.
+os.environ["GRADIO_SSR_MODE"] = "False"
 
 import gradio as gr
 import spaces
@@ -13,7 +19,7 @@ from starlette.routing import Mount
 import main_v2 as base
 
 
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 
 
 class FastProjectIn(BaseModel):
@@ -160,10 +166,11 @@ app.api(name="gpu-diagnostic")(gpu_diagnostic)
 
 if __name__ == "__main__":
     # Não usar uvicorn.run(): o SDK ZeroGPU pode reexecutar o entrypoint e criar
-    # listeners duplicados. Server.launch() é o launcher suportado pelo Gradio.
+    # listeners duplicados. SSR fica desligado para não esconder /health e /api/*.
     app.launch(
         server_name="0.0.0.0",
         server_port=7860,
         show_error=True,
         quiet=False,
+        ssr_mode=False,
     )
