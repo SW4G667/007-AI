@@ -24,31 +24,47 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install --upgrade huggingface_hub
-      - name: Upload runtime and set free CPU
+      - name: Create and deploy fresh Docker Space
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           python - <<'PY'
-          import os
+          import hashlib, os
           from huggingface_hub import HfApi
+
           token = os.environ.get('HF_TOKEN')
           if not token:
               raise SystemExit('HF_TOKEN secret is missing')
+
           api = HfApi(token=token)
-          repo_id = 'china12n/007-ai-agent-runtime'
+          repo_id = 'china12n/007-ai-agent-runtime-v2'
+          control = hashlib.sha256((token + '|007-ai-control-v1').encode()).hexdigest()
 
-          # Docker Spaces cannot use ZeroGPU. cpu-basic is the free CPU tier.
-          api.request_space_hardware(repo_id=repo_id, hardware='cpu-basic')
-
+          # A fresh Docker Space starts on the free CPU Basic tier, avoiding the
+          # legacy ZeroGPU hardware setting attached to the old Gradio Space.
+          api.create_repo(
+              repo_id=repo_id,
+              repo_type='space',
+              space_sdk='docker',
+              private=False,
+              exist_ok=True,
+          )
+          api.add_space_secret(
+              repo_id=repo_id,
+              key='AGENT_CONTROL_TOKEN',
+              value=control,
+              description='Private dashboard control token',
+          )
           api.add_space_variable(repo_id=repo_id, key='LOCAL_MODEL', value='Qwen/Qwen2.5-3B-Instruct')
           api.add_space_variable(repo_id=repo_id, key='MAX_NEW_TOKENS', value='560')
           api.add_space_variable(repo_id=repo_id, key='TEMPERATURE', value='0.32')
           api.add_space_variable(repo_id=repo_id, key='DASHBOARD_ORIGINS', value='https://v0-aa-delta-puce.vercel.app')
+
           print(api.upload_folder(
               repo_id=repo_id,
               repo_type='space',
               folder_path='hf-space',
               ignore_patterns=['__pycache__/**', '*.pyc', '.DS_Store', 'agent.db*'],
-              commit_message='Deploy 007 AI 1.0 runtime on free CPU',
+              commit_message='Deploy 007 AI Docker runtime on free CPU',
           ))
           PY
