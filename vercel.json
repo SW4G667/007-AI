@@ -2,6 +2,9 @@
   "version": 2,
   "cleanUrls": true,
   "trailingSlash": false,
+  "rewrites": [
+    {"source": "/", "destination": "/dashboard.html"}
+  ],
   "functions": {
     "api/agent.js": {
       "maxDuration": 60
