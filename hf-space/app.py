@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import os
 import sqlite3
@@ -18,14 +19,19 @@ from pydantic import BaseModel, Field
 from browser_runtime import BrowserRuntime
 from core import AgentCore
 
+VERSION = "0.5.0"
 DB_PATH = os.getenv("AGENT_DB_PATH", "/data/agent.db" if os.path.isdir("/data") else "agent.db")
-CONTROL_TOKEN = os.getenv("AGENT_CONTROL_TOKEN", "")
-DASHBOARD_ORIGINS = [x.strip() for x in os.getenv("DASHBOARD_ORIGINS", "*").split(",") if x.strip()]
+CONTROL_TOKEN = os.getenv("AGENT_CONTROL_TOKEN", "").strip()
+DASHBOARD_ORIGINS = [
+    x.strip() for x in os.getenv("DASHBOARD_ORIGINS", "").split(",") if x.strip()
+]
 
 
 def db() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=15)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=10000")
     return conn
 
 
@@ -40,7 +46,7 @@ def init_db() -> None:
                 result TEXT, error TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL
             );
             CREATE TABLE IF NOT EXISTS leads (
-                id TEXT PRIMARY KEY, name TEXT NOT NULL, url TEXT, niche TEXT,
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, url TEXT UNIQUE, niche TEXT,
                 contact TEXT, score INTEGER NOT NULL DEFAULT 50,
                 stage TEXT NOT NULL DEFAULT 'Novo', notes TEXT,
                 created_at REAL NOT NULL, updated_at REAL NOT NULL
@@ -52,24 +58,37 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS memory (
                 key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at REAL NOT NULL
             );
+            CREATE INDEX IF NOT EXISTS idx_tasks_status_created ON tasks(status, created_at);
+            CREATE INDEX IF NOT EXISTS idx_leads_score_updated ON leads(score DESC, updated_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_approvals_status_created ON approvals(status, created_at DESC);
             """
         )
+        conn.commit()
 
 
 def rowdict(row: sqlite3.Row) -> dict[str, Any]:
-    return {k: row[k] for k in row.keys()}
+    out = {key: row[key] for key in row.keys()}
+    for key in ("payload",):
+        value = out.get(key)
+        if isinstance(value, str):
+            try:
+                out[key] = json.loads(value)
+            except json.JSONDecodeError:
+                pass
+    return out
 
 
 def require_token(token: str | None) -> None:
     if not CONTROL_TOKEN:
-        raise HTTPException(status_code=503, detail="Set AGENT_CONTROL_TOKEN in Space Secrets before using external control API")
-    if token != CONTROL_TOKEN:
-        raise HTTPException(status_code=401, detail="Invalid agent token")
+        raise HTTPException(503, "Agent control token is not configured")
+    if not token or not hmac.compare_digest(token, CONTROL_TOKEN):
+        raise HTTPException(401, "Invalid agent token")
 
 
 core = AgentCore(DB_PATH)
 browser = BrowserRuntime()
 worker_task: asyncio.Task | None = None
+started_at = time.time()
 
 
 async def worker_loop() -> None:
@@ -77,25 +96,33 @@ async def worker_loop() -> None:
         try:
             with db() as conn:
                 row = conn.execute(
-                    "SELECT * FROM tasks WHERE status='queued' ORDER BY CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, created_at ASC LIMIT 1"
+                    "SELECT * FROM tasks WHERE status='queued' "
+                    "ORDER BY CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, created_at ASC LIMIT 1"
                 ).fetchone()
+                task = rowdict(row) if row else None
                 if row:
-                    conn.execute("UPDATE tasks SET status='running', updated_at=? WHERE id=?", (time.time(), row["id"]))
+                    conn.execute(
+                        "UPDATE tasks SET status='running', updated_at=? WHERE id=?",
+                        (time.time(), row["id"]),
+                    )
                     conn.commit()
-                    task = rowdict(row)
-                else:
-                    task = None
             if not task:
-                await asyncio.sleep(1.0)
+                await asyncio.sleep(1)
                 continue
             try:
                 result = await core.execute_task(task)
                 with db() as conn:
-                    conn.execute("UPDATE tasks SET status='done', result=?, updated_at=? WHERE id=?", (result, time.time(), task["id"]))
+                    conn.execute(
+                        "UPDATE tasks SET status='done', result=?, error=NULL, updated_at=? WHERE id=?",
+                        (result, time.time(), task["id"]),
+                    )
                     conn.commit()
             except Exception as exc:
                 with db() as conn:
-                    conn.execute("UPDATE tasks SET status='error', error=?, updated_at=? WHERE id=?", (str(exc)[:2500], time.time(), task["id"]))
+                    conn.execute(
+                        "UPDATE tasks SET status='error', error=?, updated_at=? WHERE id=?",
+                        (str(exc)[:2500], time.time(), task["id"]),
+                    )
                     conn.commit()
         except asyncio.CancelledError:
             break
@@ -107,21 +134,33 @@ async def worker_loop() -> None:
 async def lifespan(_: FastAPI):
     global worker_task
     init_db()
-    worker_task = asyncio.create_task(worker_loop())
+    # A restart must not leave work permanently marked as running.
+    with db() as conn:
+        conn.execute(
+            "UPDATE tasks SET status='queued', updated_at=? WHERE status='running'",
+            (time.time(),),
+        )
+        conn.commit()
+    worker_task = asyncio.create_task(worker_loop(), name="007-agent-worker")
     yield
     if worker_task:
         worker_task.cancel()
+        try:
+            await worker_task
+        except asyncio.CancelledError:
+            pass
     await browser.close()
 
 
-api = FastAPI(title="007 AI Agent Runtime", version="0.4.0", lifespan=lifespan)
-api.add_middleware(
-    CORSMiddleware,
-    allow_origins=DASHBOARD_ORIGINS,
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+api = FastAPI(title="007 AI Agent Runtime", version=VERSION, lifespan=lifespan)
+if DASHBOARD_ORIGINS:
+    api.add_middleware(
+        CORSMiddleware,
+        allow_origins=DASHBOARD_ORIGINS,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "X-Agent-Token"],
+    )
 
 
 class CommandIn(BaseModel):
@@ -152,7 +191,7 @@ class LeadIn(BaseModel):
 
 
 class DraftIn(BaseModel):
-    lead_id: str
+    lead_id: str = Field(min_length=10, max_length=100)
     service: str = Field(min_length=1, max_length=1000)
     goal: str = Field(default="iniciar uma conversa comercial sem spam", max_length=1000)
 
@@ -182,20 +221,36 @@ class MemoryIn(BaseModel):
 async def health():
     return {
         "ok": True,
-        "version": "0.4.0",
+        "version": VERSION,
         "model": core.model_name,
         "model_loaded": core.model_loaded,
         "browser_ready": browser.ready,
         "browser_mode": browser.mode,
         "control_token_configured": bool(CONTROL_TOKEN),
-        "db": DB_PATH,
+        "uptime_seconds": int(time.time() - started_at),
     }
+
+
+@api.get("/api/metrics")
+async def metrics(x_agent_token: str | None = Header(default=None)):
+    require_token(x_agent_token)
+    with db() as conn:
+        return {
+            "tasks": conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0],
+            "queued": conn.execute("SELECT COUNT(*) FROM tasks WHERE status='queued'").fetchone()[0],
+            "running": conn.execute("SELECT COUNT(*) FROM tasks WHERE status='running'").fetchone()[0],
+            "errors": conn.execute("SELECT COUNT(*) FROM tasks WHERE status='error'").fetchone()[0],
+            "leads": conn.execute("SELECT COUNT(*) FROM leads").fetchone()[0],
+            "approvals_pending": conn.execute("SELECT COUNT(*) FROM approvals WHERE status='pending'").fetchone()[0],
+            "memory_items": conn.execute("SELECT COUNT(*) FROM memory").fetchone()[0],
+        }
 
 
 @api.post("/api/chat")
 async def chat(body: ChatIn, x_agent_token: str | None = Header(default=None)):
     require_token(x_agent_token)
-    return {"reply": await core.chat(body.message, body.system)}
+    reply = await core.chat(body.message, body.system)
+    return {"reply": reply, "model": core.model_name}
 
 
 @api.post("/api/agent/command")
@@ -206,7 +261,16 @@ async def command(body: CommandIn, x_agent_token: str | None = Header(default=No
     with db() as conn:
         conn.execute(
             "INSERT INTO tasks(id,type,title,payload,status,priority,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
-            (task_id, "command", body.command[:180], json.dumps({"command": body.command}, ensure_ascii=False), "queued", body.priority, now, now),
+            (
+                task_id,
+                "command",
+                body.command[:180],
+                json.dumps({"command": body.command}, ensure_ascii=False),
+                "queued",
+                body.priority,
+                now,
+                now,
+            ),
         )
         conn.commit()
     return {"id": task_id, "status": "queued"}
@@ -216,19 +280,34 @@ async def command(body: CommandIn, x_agent_token: str | None = Header(default=No
 async def tasks(limit: int = 100, x_agent_token: str | None = Header(default=None)):
     require_token(x_agent_token)
     with db() as conn:
-        rows = conn.execute("SELECT * FROM tasks ORDER BY created_at DESC LIMIT ?", (max(1, min(limit, 250)),)).fetchall()
-    return [rowdict(x) for x in rows]
+        rows = conn.execute(
+            "SELECT * FROM tasks ORDER BY created_at DESC LIMIT ?", (max(1, min(limit, 250)),)
+        ).fetchall()
+    return [rowdict(row) for row in rows]
+
+
+@api.get("/api/tasks/{task_id}")
+async def get_task(task_id: str, x_agent_token: str | None = Header(default=None)):
+    require_token(x_agent_token)
+    with db() as conn:
+        row = conn.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Task not found")
+    return rowdict(row)
 
 
 @api.post("/api/tasks/{task_id}/retry")
 async def retry_task(task_id: str, x_agent_token: str | None = Header(default=None)):
     require_token(x_agent_token)
     with db() as conn:
-        cur = conn.execute("UPDATE tasks SET status='queued', error=NULL, updated_at=? WHERE id=?", (time.time(), task_id))
+        cur = conn.execute(
+            "UPDATE tasks SET status='queued', result=NULL, error=NULL, updated_at=? WHERE id=?",
+            (time.time(), task_id),
+        )
         conn.commit()
     if not cur.rowcount:
         raise HTTPException(404, "Task not found")
-    return {"ok": True}
+    return {"ok": True, "status": "queued"}
 
 
 @api.post("/api/leads/discover")
@@ -243,7 +322,7 @@ async def list_leads(x_agent_token: str | None = Header(default=None)):
     require_token(x_agent_token)
     with db() as conn:
         rows = conn.execute("SELECT * FROM leads ORDER BY score DESC, updated_at DESC").fetchall()
-    return [rowdict(x) for x in rows]
+    return [rowdict(row) for row in rows]
 
 
 @api.post("/api/leads")
@@ -252,12 +331,21 @@ async def add_lead(body: LeadIn, x_agent_token: str | None = Header(default=None
     lead_id = str(uuid.uuid4())
     now = time.time()
     with db() as conn:
+        if body.url:
+            existing = conn.execute("SELECT id FROM leads WHERE url=?", (body.url,)).fetchone()
+            if existing:
+                conn.execute(
+                    "UPDATE leads SET name=?, niche=?, contact=?, score=?, stage=?, notes=?, updated_at=? WHERE id=?",
+                    (body.name, body.niche, body.contact, body.score, body.stage, body.notes, now, existing["id"]),
+                )
+                conn.commit()
+                return {"id": existing["id"], "updated": True}
         conn.execute(
             "INSERT INTO leads(id,name,url,niche,contact,score,stage,notes,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
             (lead_id, body.name, body.url, body.niche, body.contact, body.score, body.stage, body.notes, now, now),
         )
         conn.commit()
-    return {"id": lead_id}
+    return {"id": lead_id, "updated": False}
 
 
 @api.post("/api/draft")
@@ -273,7 +361,14 @@ async def draft(body: DraftIn, x_agent_token: str | None = Header(default=None))
     with db() as conn:
         conn.execute(
             "INSERT INTO approvals(id,kind,payload,status,created_at,updated_at) VALUES(?,?,?,?,?,?)",
-            (approval_id, "outreach", json.dumps({"lead_id": body.lead_id, "text": text}, ensure_ascii=False), "pending", now, now),
+            (
+                approval_id,
+                "outreach",
+                json.dumps({"lead_id": body.lead_id, "text": text}, ensure_ascii=False),
+                "pending",
+                now,
+                now,
+            ),
         )
         conn.commit()
     return {"draft": text, "approval_id": approval_id, "status": "pending"}
@@ -284,17 +379,24 @@ async def approvals(x_agent_token: str | None = Header(default=None)):
     require_token(x_agent_token)
     with db() as conn:
         rows = conn.execute("SELECT * FROM approvals ORDER BY created_at DESC").fetchall()
-    return [rowdict(x) for x in rows]
+    return [rowdict(row) for row in rows]
 
 
 @api.post("/api/approvals/{approval_id}")
-async def set_approval(approval_id: str, body: ApprovalIn, x_agent_token: str | None = Header(default=None)):
+async def set_approval(
+    approval_id: str, body: ApprovalIn, x_agent_token: str | None = Header(default=None)
+):
     require_token(x_agent_token)
     with db() as conn:
-        cur = conn.execute("UPDATE approvals SET status=?, updated_at=? WHERE id=?", (body.status, time.time(), approval_id))
+        cur = conn.execute(
+            "UPDATE approvals SET status=?, updated_at=? WHERE id=?",
+            (body.status, time.time(), approval_id),
+        )
         conn.commit()
     if not cur.rowcount:
         raise HTTPException(404, "Approval not found")
+    # Approval records a human decision. It does not automatically send a message,
+    # perform a payment, sign a contract, or trigger another irreversible action.
     return {"ok": True, "status": body.status}
 
 
@@ -305,7 +407,9 @@ async def browser_open(body: BrowserOpenIn, x_agent_token: str | None = Header(d
 
 
 @api.post("/api/browser/action")
-async def browser_action(body: BrowserActionIn, x_agent_token: str | None = Header(default=None)):
+async def browser_action(
+    body: BrowserActionIn, x_agent_token: str | None = Header(default=None)
+):
     require_token(x_agent_token)
     return await browser.action(body.model_dump())
 
@@ -315,7 +419,7 @@ async def memory(x_agent_token: str | None = Header(default=None)):
     require_token(x_agent_token)
     with db() as conn:
         rows = conn.execute("SELECT key,value,updated_at FROM memory ORDER BY key").fetchall()
-    return [rowdict(x) for x in rows]
+    return [rowdict(row) for row in rows]
 
 
 @api.post("/api/memory")
@@ -323,118 +427,32 @@ async def set_memory(body: MemoryIn, x_agent_token: str | None = Header(default=
     require_token(x_agent_token)
     with db() as conn:
         conn.execute(
-            "INSERT INTO memory(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+            "INSERT INTO memory(key,value,updated_at) VALUES(?,?,?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
             (body.key, body.value, time.time()),
         )
         conn.commit()
     return {"ok": True}
 
 
-def enqueue_ui(command_text: str, priority: str):
-    text = (command_text or "").strip()
-    if not text:
-        return "Digite uma instrução."
-    task_id = str(uuid.uuid4())
-    now = time.time()
-    with db() as conn:
-        conn.execute(
-            "INSERT INTO tasks(id,type,title,payload,status,priority,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
-            (task_id, "command", text[:180], json.dumps({"command": text}, ensure_ascii=False), "queued", priority, now, now),
-        )
-        conn.commit()
-    return f"Tarefa criada: {task_id}"
-
-
-def task_rows():
-    init_db()
-    with db() as conn:
-        rows = conn.execute("SELECT title,status,priority,result,error FROM tasks ORDER BY created_at DESC LIMIT 50").fetchall()
-    return [[r["title"], r["status"], r["priority"], (r["result"] or r["error"] or "")[:500]] for r in rows]
-
-
-def lead_rows():
-    init_db()
-    with db() as conn:
-        rows = conn.execute("SELECT name,url,niche,score,stage,notes FROM leads ORDER BY score DESC, updated_at DESC LIMIT 100").fetchall()
-    return [[r["name"], r["url"] or "", r["niche"] or "", r["score"], r["stage"], (r["notes"] or "")[:400]] for r in rows]
-
-
-async def ui_chat(message: str, history):
-    text = (message or "").strip()
-    if not text:
-        return "Digite uma mensagem."
-    return await core.chat(text)
-
-
-async def ui_discover(query: str, niche: str, location: str, limit: int):
-    if not (query or "").strip():
-        return [], "Digite uma pesquisa."
-    found = await core.discover_leads(query.strip(), (niche or "").strip(), (location or "").strip(), int(limit))
-    rows = [[x["name"], x["url"], x["niche"], x["score"], x["stage"], x["notes"][:300]] for x in found]
-    return rows, f"{len(found)} lead(s) salvo(s)."
-
-
-async def ui_open_url(url: str):
-    try:
-        state = await browser.open((url or "").strip())
-        extracted = await browser.action({"action": "extract"})
-        return json.dumps(state, ensure_ascii=False, indent=2), extracted.get("text", "")[:12000]
-    except Exception as exc:
-        return f"Erro: {exc}", ""
-
-
-def status_md():
-    token_status = "configurado" if CONTROL_TOKEN else "não configurado"
+def public_status() -> str:
     return (
-        f"**Runtime:** online  \n"
-        f"**Modelo:** `{core.model_name}` ({'carregado' if core.model_loaded else 'carrega no primeiro uso'})  \n"
-        f"**Browser:** `{browser.mode}`  \n"
-        f"**Token da API:** {token_status}  \n"
-        f"**Banco:** `{DB_PATH}`"
+        "## 007 AI Agent Runtime\n"
+        f"**Estado:** online  \n"
+        f"**Versão:** `{VERSION}`  \n"
+        f"**Modelo:** `{core.model_name}`  \n"
+        f"**Navegação:** `{browser.mode}`  \n"
+        f"**API protegida:** {'sim' if CONTROL_TOKEN else 'não configurada'}\n\n"
+        "A interface pública é somente informativa. Chat, tarefas, CRM, memória e pesquisa "
+        "são controlados pelo dashboard autenticado. Ações externas importantes continuam "
+        "dependentes de aprovação humana."
     )
 
 
 with gr.Blocks(title="007 AI Agent Runtime", theme=gr.themes.Soft()) as demo:
-    gr.Markdown("# 007 AI Agent Runtime\nPainel técnico do cérebro do agente. O dashboard principal pode controlar este runtime pela API.")
-    with gr.Tab("Status"):
-        status = gr.Markdown(status_md())
-        refresh_status = gr.Button("Atualizar status")
-        refresh_status.click(status_md, outputs=status)
-        gr.Markdown("Ações externas importantes continuam dependentes de aprovação. O Space gratuito usa navegação HTTP somente leitura até um navegador remoto ser configurado.")
-    with gr.Tab("Chat"):
-        chat = gr.ChatInterface(fn=ui_chat, type="messages", title="Falar com o agente")
-    with gr.Tab("Comandos"):
-        cmd = gr.Textbox(label="Objetivo", lines=5, placeholder="Ex.: pesquise oportunidades legítimas e organize os melhores leads")
-        prio = gr.Dropdown(["low", "normal", "high"], value="normal", label="Prioridade")
-        cmd_out = gr.Textbox(label="Resultado")
-        cmd_btn = gr.Button("Adicionar à fila", variant="primary")
-        cmd_btn.click(enqueue_ui, [cmd, prio], cmd_out)
-        tasks_table = gr.Dataframe(headers=["Tarefa", "Status", "Prioridade", "Resultado"], interactive=False)
-        gr.Button("Atualizar tarefas").click(task_rows, outputs=tasks_table)
-    with gr.Tab("Prospecção"):
-        q = gr.Textbox(label="Pesquisa", placeholder="lojas pequenas com presença digital")
-        niche = gr.Textbox(label="Nicho", placeholder="e-commerce")
-        location = gr.Textbox(label="Local opcional", placeholder="Brasil")
-        lim = gr.Slider(1, 12, value=6, step=1, label="Máximo de leads")
-        research_btn = gr.Button("Pesquisar e qualificar", variant="primary")
-        research_status = gr.Textbox(label="Status")
-        research_table = gr.Dataframe(headers=["Nome", "URL", "Nicho", "Score", "Etapa", "Observações"], interactive=False)
-        research_btn.click(ui_discover, [q, niche, location, lim], [research_table, research_status])
-        all_leads = gr.Dataframe(headers=["Nome", "URL", "Nicho", "Score", "Etapa", "Observações"], interactive=False)
-        gr.Button("Atualizar CRM").click(lead_rows, outputs=all_leads)
-    with gr.Tab("Leitor Web"):
-        gr.Markdown("No plano gratuito, esta ferramenta lê páginas públicas sem clicar ou preencher formulários. Um navegador remoto poderá ser conectado depois.")
-        web_url = gr.Textbox(label="URL pública", placeholder="https://example.com")
-        web_btn = gr.Button("Abrir e ler")
-        web_state = gr.Code(label="Estado", language="json")
-        web_text = gr.Textbox(label="Texto extraído", lines=18)
-        web_btn.click(ui_open_url, web_url, [web_state, web_text])
-    with gr.Tab("API"):
-        gr.Markdown(
-            "Configure o Secret `AGENT_CONTROL_TOKEN` no Space antes de ligar o dashboard. "
-            "O dashboard envia esse valor no header `X-Agent-Token`. Endpoints principais: "
-            "`/health`, `/api/chat`, `/api/agent/command`, `/api/tasks`, `/api/leads/discover`, `/api/leads`, `/api/draft`, `/api/approvals`."
-        )
+    status_box = gr.Markdown(public_status())
+    refresh = gr.Button("Atualizar status")
+    refresh.click(public_status, outputs=status_box)
 
 app = gr.mount_gradio_app(api, demo, path="/")
 
