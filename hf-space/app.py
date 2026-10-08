@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from browser_runtime import BrowserRuntime
 from core import AgentCore
 
-VERSION = "0.5.0"
+VERSION = "0.5.1"
 DB_PATH = os.getenv("AGENT_DB_PATH", "/data/agent.db" if os.path.isdir("/data") else "agent.db")
 CONTROL_TOKEN = os.getenv("AGENT_CONTROL_TOKEN", "").strip()
 DASHBOARD_ORIGINS = [
@@ -89,6 +89,7 @@ core = AgentCore(DB_PATH)
 browser = BrowserRuntime()
 worker_task: asyncio.Task | None = None
 started_at = time.time()
+draft_lock = asyncio.Lock()
 
 
 async def worker_loop() -> None:
@@ -134,7 +135,6 @@ async def worker_loop() -> None:
 async def lifespan(_: FastAPI):
     global worker_task
     init_db()
-    # A restart must not leave work permanently marked as running.
     with db() as conn:
         conn.execute(
             "UPDATE tasks SET status='queued', updated_at=? WHERE status='running'",
@@ -256,16 +256,30 @@ async def chat(body: ChatIn, x_agent_token: str | None = Header(default=None)):
 @api.post("/api/agent/command")
 async def command(body: CommandIn, x_agent_token: str | None = Header(default=None)):
     require_token(x_agent_token)
-    task_id = str(uuid.uuid4())
     now = time.time()
+    payload_obj = {"command": body.command}
+    payload_json = json.dumps(payload_obj, ensure_ascii=False)
     with db() as conn:
+        recent = conn.execute(
+            "SELECT id,payload,status,priority FROM tasks WHERE type='command' AND created_at>? ORDER BY created_at DESC LIMIT 20",
+            (now - 12,),
+        ).fetchall()
+        for row in recent:
+            try:
+                old_payload = json.loads(row["payload"])
+            except (TypeError, json.JSONDecodeError):
+                old_payload = {}
+            if old_payload.get("command") == body.command and row["priority"] == body.priority:
+                return {"id": row["id"], "status": row["status"], "duplicate": True}
+
+        task_id = str(uuid.uuid4())
         conn.execute(
             "INSERT INTO tasks(id,type,title,payload,status,priority,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
             (
                 task_id,
                 "command",
                 body.command[:180],
-                json.dumps({"command": body.command}, ensure_ascii=False),
+                payload_json,
                 "queued",
                 body.priority,
                 now,
@@ -273,7 +287,7 @@ async def command(body: CommandIn, x_agent_token: str | None = Header(default=No
             ),
         )
         conn.commit()
-    return {"id": task_id, "status": "queued"}
+    return {"id": task_id, "status": "queued", "duplicate": False}
 
 
 @api.get("/api/tasks")
@@ -351,27 +365,57 @@ async def add_lead(body: LeadIn, x_agent_token: str | None = Header(default=None
 @api.post("/api/draft")
 async def draft(body: DraftIn, x_agent_token: str | None = Header(default=None)):
     require_token(x_agent_token)
-    with db() as conn:
-        lead = conn.execute("SELECT * FROM leads WHERE id=?", (body.lead_id,)).fetchone()
-    if not lead:
-        raise HTTPException(404, "Lead not found")
-    text = await core.draft_outreach(rowdict(lead), body.service, body.goal)
-    approval_id = str(uuid.uuid4())
-    now = time.time()
-    with db() as conn:
-        conn.execute(
-            "INSERT INTO approvals(id,kind,payload,status,created_at,updated_at) VALUES(?,?,?,?,?,?)",
-            (
-                approval_id,
-                "outreach",
-                json.dumps({"lead_id": body.lead_id, "text": text}, ensure_ascii=False),
-                "pending",
-                now,
-                now,
-            ),
-        )
-        conn.commit()
-    return {"draft": text, "approval_id": approval_id, "status": "pending"}
+    async with draft_lock:
+        now = time.time()
+        with db() as conn:
+            lead = conn.execute("SELECT * FROM leads WHERE id=?", (body.lead_id,)).fetchone()
+            recent = conn.execute(
+                "SELECT * FROM approvals WHERE kind='outreach' AND status='pending' AND created_at>? ORDER BY created_at DESC LIMIT 30",
+                (now - 180,),
+            ).fetchall()
+        if not lead:
+            raise HTTPException(404, "Lead not found")
+
+        for row in recent:
+            try:
+                old = json.loads(row["payload"])
+            except (TypeError, json.JSONDecodeError):
+                old = {}
+            if (
+                old.get("lead_id") == body.lead_id
+                and old.get("service") == body.service
+                and old.get("goal") == body.goal
+                and old.get("text")
+            ):
+                return {
+                    "draft": old["text"],
+                    "approval_id": row["id"],
+                    "status": "pending",
+                    "duplicate": True,
+                }
+
+        text = await core.draft_outreach(rowdict(lead), body.service, body.goal)
+        approval_id = str(uuid.uuid4())
+        payload = {
+            "lead_id": body.lead_id,
+            "service": body.service,
+            "goal": body.goal,
+            "text": text,
+        }
+        with db() as conn:
+            conn.execute(
+                "INSERT INTO approvals(id,kind,payload,status,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+                (
+                    approval_id,
+                    "outreach",
+                    json.dumps(payload, ensure_ascii=False),
+                    "pending",
+                    now,
+                    now,
+                ),
+            )
+            conn.commit()
+        return {"draft": text, "approval_id": approval_id, "status": "pending", "duplicate": False}
 
 
 @api.get("/api/approvals")
@@ -388,16 +432,19 @@ async def set_approval(
 ):
     require_token(x_agent_token)
     with db() as conn:
-        cur = conn.execute(
-            "UPDATE approvals SET status=?, updated_at=? WHERE id=?",
+        row = conn.execute("SELECT status FROM approvals WHERE id=?", (approval_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, "Approval not found")
+        if row["status"] == body.status:
+            return {"ok": True, "status": body.status, "duplicate": True}
+        if row["status"] != "pending":
+            raise HTTPException(409, f"Approval already finalized as {row['status']}")
+        conn.execute(
+            "UPDATE approvals SET status=?, updated_at=? WHERE id=? AND status='pending'",
             (body.status, time.time(), approval_id),
         )
         conn.commit()
-    if not cur.rowcount:
-        raise HTTPException(404, "Approval not found")
-    # Approval records a human decision. It does not automatically send a message,
-    # perform a payment, sign a contract, or trigger another irreversible action.
-    return {"ok": True, "status": body.status}
+    return {"ok": True, "status": body.status, "duplicate": False}
 
 
 @api.post("/api/browser/open")
