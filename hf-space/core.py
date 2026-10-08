@@ -14,14 +14,12 @@ import httpx
 from bs4 import BeautifulSoup
 
 
-# Only explicit search verbs trigger automatic public lead discovery. Merely mentioning
-# "leads" or "clientes" must not turn an unrelated planning/checklist task into a search.
 RESEARCH_INTENT = re.compile(
-    r"\b(?:pesquis\w*|procur\w*|encontr\w*|busc\w*|descobr\w*\s+(?:lead\w*|cliente\w*|oportunidade\w*|prospect\w*))",
+    r"\b(pesquis|procur|encontr|busc|achar|ache|lead|cliente|oportunidade|prospect|negócio|empresa)\w*\b",
     re.I,
 )
 EXTERNAL_ACTION = re.compile(
-    r"\b(enviar|mandar mensagem|publicar|postar|pagar|comprar|assinar|contrato|transferir|excluir)\b",
+    r"\b(enviar|mandar mensagem|publicar|postar|pagar|comprar|assinar|contrato|transferir|excluir|criar conta|cadastrar)\b",
     re.I,
 )
 
@@ -29,7 +27,8 @@ EXTERNAL_ACTION = re.compile(
 class AgentCore:
     def __init__(self, db_path: str):
         self.db_path = db_path
-        self.model_name = os.getenv("LOCAL_MODEL", "Qwen/Qwen2.5-0.5B-Instruct")
+        # 1.5B is materially better than the old 0.5B while remaining realistic for a free Space.
+        self.model_name = os.getenv("LOCAL_MODEL", "Qwen/Qwen2.5-1.5B-Instruct")
         self.model_loaded = False
         self._tokenizer = None
         self._model = None
@@ -58,47 +57,141 @@ class AgentCore:
         self._model = AutoModelForCausalLM.from_pretrained(
             self.model_name,
             torch_dtype="auto",
-            device_map="cpu",
+            device_map="auto",
             low_cpu_mem_usage=True,
             trust_remote_code=True,
         )
         self._model.eval()
         self.model_loaded = True
 
-    async def chat(self, message: str, system: str | None = None) -> str:
-        await self._ensure_model()
-        return await asyncio.to_thread(self._generate_sync, message, system)
+    def _memory_context(self) -> str:
+        try:
+            with self._db() as conn:
+                rows = conn.execute(
+                    "SELECT key,value FROM memory ORDER BY updated_at DESC LIMIT 18"
+                ).fetchall()
+        except sqlite3.Error:
+            return ""
+        if not rows:
+            return ""
+        clean: list[str] = []
+        for row in rows:
+            key = str(row["key"] or "").strip()
+            value = str(row["value"] or "").strip()
+            if key and value and key != "agent_system_prompt":
+                clean.append(f"- {key}: {value[:700]}")
+        return "\n".join(clean)
 
-    def _generate_sync(self, message: str, system: str | None = None) -> str:
-        system = system or (
-            "Você é o 007 AI Agent, um assistente comercial cuidadoso. "
-            "Ajude a pesquisar oportunidades legítimas, analisar páginas públicas, organizar leads, "
-            "criar propostas e rascunhos personalizados. Não invente dados. Evite spam e abordagens em massa. "
-            "Qualquer envio externo, pagamento, contrato, criação de conta ou ação irreversível depende de aprovação humana. "
-            "Responda em português do Brasil, de forma objetiva."
+    def _custom_system_prompt(self) -> str:
+        try:
+            with self._db() as conn:
+                row = conn.execute(
+                    "SELECT value FROM memory WHERE key='agent_system_prompt'"
+                ).fetchone()
+                if row and str(row["value"] or "").strip():
+                    return str(row["value"]).strip()[:8000]
+        except sqlite3.Error:
+            pass
+        return ""
+
+    def default_system(self) -> str:
+        custom = self._custom_system_prompt()
+        base = (
+            "Você é o 007 AI Agent, um operador comercial e de prospecção. "
+            "Seu trabalho é agir de forma útil: pesquisar oportunidades públicas, organizar leads, analisar sites, "
+            "qualificar prospects, criar propostas, rascunhos e follow-ups e manter o CRM organizado. "
+            "Quando uma ferramenta já está disponível, não diga genericamente que não consegue fazer a tarefa: "
+            "explique o que foi executado e o próximo passo. Não invente dados ou contatos. "
+            "O navegador local do Space lê páginas públicas; navegação interativa depende de um navegador remoto conectado. "
+            "E-mail e outros canais podem executar mensagens apenas quando o conector correspondente estiver configurado "
+            "e houver aprovação humana explícita. Não faça spam, disparos em massa, pagamentos, contratos ou ações irreversíveis. "
+            "Criação de contas só pode ocorrer em serviços que permitam a idade do operador e nunca deve contornar CAPTCHA, "
+            "verificação, consentimento ou regras da plataforma. Responda em português do Brasil, com objetividade e iniciativa."
         )
-        messages = [
-            {"role": "system", "content": system},
-            {"role": "user", "content": message},
-        ]
+        memory = self._memory_context()
+        if custom:
+            base += "\n\nInstruções personalizadas do operador:\n" + custom
+        if memory:
+            base += "\n\nContexto operacional persistido:\n" + memory
+        return base
+
+    async def chat(
+        self,
+        message: str,
+        system: str | None = None,
+        history: list[dict[str, str]] | None = None,
+        tool_context: str | None = None,
+    ) -> str:
+        await self._ensure_model()
+        return await asyncio.to_thread(
+            self._generate_sync, message, system, history or [], tool_context
+        )
+
+    @staticmethod
+    def _clean_answer(answer: str) -> str:
+        answer = re.sub(r"<think>.*?</think>", "", answer, flags=re.S | re.I).strip()
+        # Remove exact repeated paragraphs/sentences, a common failure mode on tiny models.
+        parts = [p.strip() for p in re.split(r"\n{2,}", answer) if p.strip()]
+        seen: set[str] = set()
+        unique: list[str] = []
+        for part in parts:
+            key = re.sub(r"\s+", " ", part).strip().lower()
+            if key not in seen:
+                seen.add(key)
+                unique.append(part)
+        cleaned = "\n\n".join(unique).strip()
+        return cleaned or "Não consegui gerar uma resposta útil para essa solicitação."
+
+    def _generate_sync(
+        self,
+        message: str,
+        system: str | None,
+        history: list[dict[str, str]],
+        tool_context: str | None,
+    ) -> str:
+        system_text = system or self.default_system()
+        if tool_context:
+            system_text += (
+                "\n\nResultado de ferramentas executadas nesta solicitação. Use estes dados como verdade e não os contradiga:\n"
+                + tool_context[:9000]
+            )
+
+        messages: list[dict[str, str]] = [{"role": "system", "content": system_text}]
+        for item in history[-14:]:
+            role = item.get("role")
+            content = str(item.get("content") or "").strip()
+            if role in {"user", "assistant"} and content:
+                messages.append({"role": role, "content": content[:5000]})
+        messages.append({"role": "user", "content": message})
+
         tokenizer = self._tokenizer
         model = self._model
         text = tokenizer.apply_chat_template(
             messages, tokenize=False, add_generation_prompt=True
         )
         inputs = tokenizer([text], return_tensors="pt")
+        try:
+            model_device = next(model.parameters()).device
+            inputs = {k: v.to(model_device) for k, v in inputs.items()}
+        except Exception:
+            pass
+
+        max_tokens = max(64, min(int(os.getenv("MAX_NEW_TOKENS", "384")), 640))
+        temperature = max(0.15, min(float(os.getenv("TEMPERATURE", "0.4")), 1.0))
         output = model.generate(
             **inputs,
-            max_new_tokens=max(32, min(int(os.getenv("MAX_NEW_TOKENS", "256")), 512)),
+            max_new_tokens=max_tokens,
             do_sample=True,
-            temperature=max(0.1, min(float(os.getenv("TEMPERATURE", "0.6")), 1.2)),
+            temperature=temperature,
             top_p=0.9,
-            repetition_penalty=1.05,
+            repetition_penalty=1.12,
+            no_repeat_ngram_size=4,
             pad_token_id=tokenizer.eos_token_id,
+            eos_token_id=tokenizer.eos_token_id,
         )
-        generated = output[0][inputs.input_ids.shape[1] :]
+        generated = output[0][inputs["input_ids"].shape[1] :]
         answer = tokenizer.decode(generated, skip_special_tokens=True).strip()
-        return answer or "Não consegui gerar uma resposta útil para essa solicitação."
+        return self._clean_answer(answer)
 
     async def execute_task(self, task: dict[str, Any]) -> str:
         raw_payload = task.get("payload") or {}
@@ -115,8 +208,13 @@ class AgentCore:
             return await self.chat("Execute logicamente esta tarefa e retorne um resumo: " + title)
 
         command = str(payload.get("command") or title).strip()
-        # Only explicit research requests execute public search automatically.
-        if RESEARCH_INTENT.search(command) and not EXTERNAL_ACTION.search(command):
+        # Only explicit research requests are routed to lead discovery. A normal planning
+        # prompt mentioning leads must remain a normal LLM task.
+        explicit_research = bool(
+            re.search(r"\b(pesquis|procur|encontr|busc|achar|ache)\w*\b", command, re.I)
+            and re.search(r"\b(cliente|lead|empresa|negócio|prospect|oportunidade)\w*\b", command, re.I)
+        )
+        if explicit_research and not EXTERNAL_ACTION.search(command):
             leads = await self.discover_leads(command, "", "", 6)
             if leads:
                 compact = [
@@ -128,16 +226,15 @@ class AgentCore:
                         "executed": "public_lead_research",
                         "count": len(compact),
                         "leads": compact,
-                        "next": "Revise os leads no dashboard e gere rascunhos individualizados para os relevantes.",
+                        "next": "Revise os leads no CRM e gere abordagens individualizadas para os relevantes.",
                     },
                     ensure_ascii=False,
                 )
 
         return await self.chat(
-            "Analise esta instrução do operador. Execute mentalmente e prepare tudo que for seguro, "
-            "mas não envie mensagens, não faça pagamentos, não assine contratos e não realize ações irreversíveis. "
-            "Se algo exigir uma dessas ações, marque claramente que precisa de aprovação. Instrução: "
-            + command
+            "Analise e execute mentalmente esta instrução do operador. Faça tudo que for seguro e possível com o contexto disponível. "
+            "Se a instrução pedir pesquisa pública, sugira usar a busca de leads; se pedir envio externo, prepare o material e indique "
+            "que o conector e a aprovação são necessários. Instrução: " + command
         )
 
     @staticmethod
@@ -195,7 +292,7 @@ class AgentCore:
 
     async def _ddg_search(self, query: str, limit: int) -> list[dict[str, str]]:
         headers = {
-            "User-Agent": "Mozilla/5.0 (compatible; 007AIAgent/0.5; +https://huggingface.co/)"
+            "User-Agent": "Mozilla/5.0 (compatible; 007AIAgent/0.7; +https://huggingface.co/)"
         }
         async with httpx.AsyncClient(
             timeout=20, headers=headers, follow_redirects=True
@@ -218,9 +315,7 @@ class AgentCore:
                 {
                     "title": anchor.get_text(" ", strip=True),
                     "url": href,
-                    "snippet": snippet_el.get_text(" ", strip=True)
-                    if snippet_el
-                    else "",
+                    "snippet": snippet_el.get_text(" ", strip=True) if snippet_el else "",
                 }
             )
             if len(out) >= limit:
@@ -284,14 +379,13 @@ class AgentCore:
         self, lead: dict[str, Any], service: str, goal: str
     ) -> str:
         prompt = f"""
-Crie uma abordagem comercial curta e personalizada, sem pressão, sem spam e para contato individual.
+Crie uma abordagem comercial curta, humana e personalizada para contato individual.
 Lead: {lead.get('name')}
 Site: {lead.get('url') or 'não informado'}
 Nicho: {lead.get('niche') or 'não informado'}
 Observações públicas: {lead.get('notes') or 'nenhuma'}
 Serviço oferecido: {service}
 Objetivo: {goal}
-Não afirme que viu algo que não esteja nas observações. Não invente nome de pessoa, faturamento ou problema.
-Não prometa resultados garantidos. Entregue apenas o texto da mensagem, em português do Brasil.
+Regras: não invente nome de pessoa, faturamento ou problema; não afirme ter visto algo que não esteja nas observações; não prometa resultado garantido; não use pressão ou spam. Entregue somente o texto da mensagem em português do Brasil.
 """.strip()
         return await self.chat(prompt)
