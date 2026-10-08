@@ -3,32 +3,63 @@ title: 007 AI Agent Runtime
 emoji: 🕵️
 colorFrom: purple
 colorTo: gray
-sdk: docker
+sdk: gradio
+sdk_version: 5.23.3
+app_file: app.py
 pinned: false
 ---
 
 # 007 AI Agent Runtime
 
-Backend do painel 007 AI Agent. Ele roda um modelo local pequeno por padrão (`Qwen/Qwen2.5-0.5B-Instruct`), mantém fila de tarefas/CRM em SQLite e disponibiliza um navegador Chromium headless controlável pela API.
+Runtime do agente para Hugging Face Spaces usando o SDK Gradio gratuito. Ele oferece uma interface técnica e uma API FastAPI no mesmo processo.
 
-## Variáveis recomendadas
+## O que já funciona
 
-- `AGENT_CONTROL_TOKEN`: segredo usado pelo dashboard no header `X-Agent-Token`.
-- `DASHBOARD_ORIGINS`: origem do dashboard Vercel, por exemplo `https://seu-projeto.vercel.app`.
-- `LOCAL_MODEL`: modelo local do Hugging Face. Padrão: `Qwen/Qwen2.5-0.5B-Instruct`.
-- `AGENT_DB_PATH`: use `/data/agent.db` quando houver storage persistente.
+- chat com modelo local pequeno (`Qwen/Qwen2.5-0.5B-Instruct` por padrão);
+- fila de tarefas e worker em background;
+- CRM em SQLite;
+- prospecção e qualificação de leads a partir de páginas públicas;
+- criação de rascunhos comerciais;
+- fila de aprovações;
+- memória simples;
+- leitura de páginas públicas em modo seguro;
+- API para o dashboard externo.
 
-## Endpoints principais
+## Navegador
+
+No Space gratuito o runtime usa `read-only-http`: consegue abrir e extrair texto de páginas públicas, mas não executa cliques, preenchimentos ou screenshots locais. Para navegação interativa, configure depois um serviço remoto usando:
+
+- `REMOTE_BROWSER_URL`
+- `REMOTE_BROWSER_TOKEN`
+
+## Secrets / Variables recomendados
+
+- `AGENT_CONTROL_TOKEN`: segredo obrigatório para o dashboard controlar a API externa.
+- `DASHBOARD_ORIGINS`: domínio do dashboard, por exemplo `https://seu-dashboard.vercel.app`.
+- `LOCAL_MODEL`: modelo local. Padrão: `Qwen/Qwen2.5-0.5B-Instruct`.
+- `MAX_NEW_TOKENS`: padrão `320`.
+- `TEMPERATURE`: padrão `0.65`.
+- `AGENT_DB_PATH`: caminho do SQLite. Sem storage persistente, dados podem ser perdidos quando o Space reiniciar.
+
+## Endpoints
 
 - `GET /health`
-- `POST /chat`
-- `POST /agent/command`
-- `GET /tasks`
-- `POST /leads/discover`
-- `GET /leads`
-- `POST /draft`
-- `GET /approvals`
-- `POST /browser/open`
-- `POST /browser/action`
+- `POST /api/chat`
+- `POST /api/agent/command`
+- `GET /api/tasks`
+- `POST /api/leads/discover`
+- `GET /api/leads`
+- `POST /api/leads`
+- `POST /api/draft`
+- `GET /api/approvals`
+- `POST /api/approvals/{id}`
+- `POST /api/browser/open`
+- `POST /api/browser/action`
+- `GET /api/memory`
+- `POST /api/memory`
 
-O runtime pesquisa, qualifica e prepara rascunhos. Mensagens externas, pagamentos, contratos e ações irreversíveis devem passar por aprovação.
+Todas as rotas de controle exigem `X-Agent-Token` quando usadas externamente. O `/health` é público.
+
+## Segurança operacional
+
+O agente pesquisa, organiza e prepara trabalho. Mensagens externas, preço final, pagamentos, contratos e ações irreversíveis devem permanecer sujeitos à aprovação humana.
