@@ -6,7 +6,7 @@ import os
 import re
 import socket
 from typing import Any
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote_plus, urljoin, urlsplit
 
 import httpx
 from bs4 import BeautifulSoup
@@ -14,7 +14,7 @@ from fastapi import HTTPException
 
 
 RISKY = re.compile(
-    r"(enviar|send|submit|comprar|buy|pagar|pay|delete|excluir|confirmar|confirm|publicar|post|transferir|transfer)",
+    r"(enviar|send|submit|comprar|buy|pagar|pay|delete|excluir|confirmar|confirm|publicar|post|transferir|transfer|sign.?up|criar.?conta|cadastrar)",
     re.I,
 )
 MAX_BODY_BYTES = int(os.getenv("WEB_MAX_BODY_BYTES", "2097152"))
@@ -23,10 +23,11 @@ BLOCKED_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".lan", ".home")
 
 
 class BrowserRuntime:
-    """Safe browser adapter for the free Gradio Space.
+    """Public-web navigator with optional remote interactive browser.
 
-    Without a remote browser provider it reads public HTTP(S) pages only. Interactive
-    click/fill/screenshot actions require a separately configured remote browser.
+    The free Space can search, open, follow and extract public HTTP(S) pages. A real
+    interactive browser (login/forms/clicks/screenshots) can be attached later through
+    REMOTE_BROWSER_URL. Sensitive actions remain approval-gated.
     """
 
     def __init__(self):
@@ -35,6 +36,9 @@ class BrowserRuntime:
         self.last_url = ""
         self.last_title = ""
         self.last_text = ""
+        self.last_links: list[dict[str, str]] = []
+        self.history: list[str] = []
+        self.history_index = -1
 
     @property
     def ready(self) -> bool:
@@ -42,13 +46,13 @@ class BrowserRuntime:
 
     @property
     def mode(self) -> str:
-        return "remote" if self.remote_url else "read-only-http"
+        return "remote-interactive" if self.remote_url else "public-web"
 
     async def _remote(self, endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
         headers = {"content-type": "application/json"}
         if self.remote_token:
             headers["authorization"] = f"Bearer {self.remote_token}"
-        async with httpx.AsyncClient(timeout=45, follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
             response = await client.post(
                 f"{self.remote_url}/{endpoint.lstrip('/')}", json=payload, headers=headers
             )
@@ -104,10 +108,21 @@ class BrowserRuntime:
             raise HTTPException(400, "Hostname resolves to a private, local or reserved address")
         return url
 
-    async def _read_page(self, url: str) -> dict[str, Any]:
+    def _push_history(self, url: str):
+        if self.history_index >= 0 and self.history[self.history_index] == url:
+            return
+        if self.history_index < len(self.history) - 1:
+            self.history = self.history[: self.history_index + 1]
+        self.history.append(url)
+        self.history = self.history[-40:]
+        self.history_index = len(self.history) - 1
+
+    async def _read_page(self, url: str, *, record_history: bool = True) -> dict[str, Any]:
         current = (url or "").strip()
+        if not current:
+            raise HTTPException(400, "URL is required")
         headers = {
-            "User-Agent": "Mozilla/5.0 (compatible; 007AIAgent/0.5; +https://huggingface.co/)"
+            "User-Agent": "Mozilla/5.0 (compatible; 007AIAgent/0.7; +https://huggingface.co/)"
         }
         body = b""
         status_code = 0
@@ -152,12 +167,35 @@ class BrowserRuntime:
 
         text = body.decode("utf-8", errors="replace")
         soup = BeautifulSoup(text, "html.parser")
+        title = soup.title.get_text(" ", strip=True)[:500] if soup.title else ""
+
+        links: list[dict[str, str]] = []
+        seen: set[str] = set()
+        for anchor in soup.find_all("a", href=True):
+            raw = str(anchor.get("href") or "").strip()
+            absolute = urljoin(current, raw)
+            parts = urlsplit(absolute)
+            if parts.scheme not in {"http", "https"} or not parts.hostname:
+                continue
+            absolute = absolute.split("#", 1)[0]
+            if absolute in seen:
+                continue
+            seen.add(absolute)
+            label = anchor.get_text(" ", strip=True) or parts.netloc
+            links.append({"text": label[:180], "url": absolute[:1800]})
+            if len(links) >= 80:
+                break
+
         for node in soup(["script", "style", "noscript", "svg", "template"]):
             node.decompose()
+        extracted = "\n".join(x.strip() for x in soup.stripped_strings if x.strip())[:40000]
 
         self.last_url = current
-        self.last_title = soup.title.get_text(" ", strip=True)[:500] if soup.title else ""
-        self.last_text = "\n".join(x.strip() for x in soup.stripped_strings if x.strip())[:30000]
+        self.last_title = title
+        self.last_text = extracted
+        self.last_links = links
+        if record_history:
+            self._push_history(current)
         return {
             "url": self.last_url,
             "title": self.last_title,
@@ -165,7 +203,22 @@ class BrowserRuntime:
             "mode": self.mode,
             "status_code": status_code,
             "content_type": content_type[:160],
+            "links": links[:30],
+            "can_back": self.history_index > 0,
+            "can_forward": 0 <= self.history_index < len(self.history) - 1,
         }
+
+    async def search(self, query: str) -> dict[str, Any]:
+        query = (query or "").strip()
+        if not query:
+            raise HTTPException(400, "Search query is required")
+        url = "https://html.duckduckgo.com/html/?q=" + quote_plus(query)
+        page = await self._read_page(url)
+        soup_text = self.last_text
+        # The extracted page text is useful, but explicit links make the UI much more browser-like.
+        page["query"] = query
+        page["text"] = soup_text
+        return page
 
     async def open(self, url: str) -> dict[str, Any]:
         if self.remote_url:
@@ -173,11 +226,11 @@ class BrowserRuntime:
         return await self._read_page(url)
 
     async def action(self, data: dict[str, Any]) -> dict[str, Any]:
-        action = data.get("action")
+        action = str(data.get("action") or "")
         approved = bool(data.get("approved"))
 
         if self.remote_url:
-            if action in {"click", "fill"} and not approved:
+            if action in {"click", "fill", "submit"} and not approved:
                 text = f"{data.get('selector', '')} {data.get('value', '')}"
                 if RISKY.search(text):
                     raise HTTPException(409, "This action requires approved=true")
@@ -185,6 +238,18 @@ class BrowserRuntime:
 
         if action == "goto":
             return await self._read_page(data.get("url") or "")
+        if action == "search":
+            return await self.search(data.get("value") or "")
+        if action == "back":
+            if self.history_index <= 0:
+                return await self._read_page(self.last_url, record_history=False)
+            self.history_index -= 1
+            return await self._read_page(self.history[self.history_index], record_history=False)
+        if action == "forward":
+            if self.history_index >= len(self.history) - 1:
+                return await self._read_page(self.last_url, record_history=False)
+            self.history_index += 1
+            return await self._read_page(self.history[self.history_index], record_history=False)
         if action == "extract":
             if not self.last_url:
                 raise HTTPException(400, "Open a page first")
@@ -194,11 +259,14 @@ class BrowserRuntime:
                 "ready": True,
                 "mode": self.mode,
                 "text": self.last_text,
+                "links": self.last_links,
+                "can_back": self.history_index > 0,
+                "can_forward": 0 <= self.history_index < len(self.history) - 1,
             }
-        if action in {"click", "fill", "screenshot"}:
+        if action in {"click", "fill", "submit", "screenshot"}:
             raise HTTPException(
                 409,
-                "Interactive browser actions need REMOTE_BROWSER_URL. The free Space stays in safe read-only mode.",
+                "Esta ação exige um navegador remoto interativo. O Space gratuito continua disponível para pesquisa, navegação por links e leitura de páginas públicas.",
             )
         raise HTTPException(400, "Unsupported action")
 
