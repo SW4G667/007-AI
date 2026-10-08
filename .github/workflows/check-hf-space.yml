@@ -59,6 +59,17 @@ jobs:
               'runtime': getattr(runtime, 'raw', None) if runtime else None,
           }
 
+          logs = []
+          try:
+              for line in api.fetch_space_logs(repo_id=repo_id, build=True):
+                  logs.append(str(line))
+                  if len(logs) >= 1200:
+                      break
+          except Exception as exc:
+              logs.append('BUILD LOG FETCH ERROR: ' + repr(exc))
+          with open('hf-space-build-log.txt', 'w', encoding='utf-8') as f:
+              f.write(''.join(logs)[-120000:])
+
           if stage == 'RUNNING':
               host = status['subdomain'] or 'china12n-007-ai-agent-runtime'
               url = f'https://{host}.hf.space/health'
@@ -78,8 +89,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add hf-space-status.json
-          git diff --cached --quiet || git commit -m "Update Hugging Face Space status"
+          git add hf-space-status.json hf-space-build-log.txt
+          git diff --cached --quiet || git commit -m "Update Hugging Face Space diagnostics"
           git push
 
       - name: Require running Space
