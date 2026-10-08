@@ -3,23 +3,23 @@ title: 007 AI Agent Runtime
 emoji: 🤖
 colorFrom: purple
 colorTo: gray
-sdk: docker
-app_port: 7860
+sdk: gradio
+app_file: main_v3.py
 pinned: false
 ---
 
 # 007 AI Agent Runtime
 
-Runtime Docker do 007 AI. O dashboard público fica no Vercel; este Space executa somente a API protegida do agente.
+O dashboard público fica no Vercel. Este Space executa a API protegida do agente usando a infraestrutura Gradio/ZeroGPU já disponível na conta, sem migrar para hardware pago.
 
 ## Runtime atual
 
-- FastAPI;
-- modelo local configurável (`Qwen/Qwen2.5-3B-Instruct` no deploy atual);
+- FastAPI iniciado por `main_v3.py`;
+- modelo local configurável;
 - chat persistente e memória;
 - pesquisa pública e CRM;
 - fila de tarefas;
-- Chromium/Playwright com preview por screenshot;
+- Chromium/Playwright com preview por screenshot usando Chromium do sistema;
 - configuração de e-mail via senha de aplicativo armazenada de forma criptografada;
 - construtor de projetos para sites, bots e sistemas com entrega em ZIP;
 - aprovações e logs;
@@ -53,5 +53,3 @@ Runtime Docker do 007 AI. O dashboard público fica no Vercel; este Space execut
 - `POST /api/projects/fast`
 - `GET /api/projects/{id}/bundle`
 - `GET /api/payments/status`
-
-As rotas privadas exigem `X-Agent-Token`. O navegador pode pesquisar e analisar páginas públicas; ações externas importantes permanecem sujeitas a aprovação.
