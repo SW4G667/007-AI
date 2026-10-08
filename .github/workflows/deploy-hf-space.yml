@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install --upgrade huggingface_hub
-      - name: Create and deploy fresh Docker Space
+      - name: Deploy runtime to existing Gradio Space
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
@@ -37,18 +37,11 @@ jobs:
               raise SystemExit('HF_TOKEN secret is missing')
 
           api = HfApi(token=token)
-          repo_id = 'china12n/007-ai-agent-runtime-v2'
+          repo_id = 'china12n/007-ai-agent-runtime'
           control = hashlib.sha256((token + '|007-ai-control-v1').encode()).hexdigest()
 
-          # A fresh Docker Space starts on the free CPU Basic tier, avoiding the
-          # legacy ZeroGPU hardware setting attached to the old Gradio Space.
-          api.create_repo(
-              repo_id=repo_id,
-              repo_type='space',
-              space_sdk='docker',
-              private=False,
-              exist_ok=True,
-          )
+          # The account's existing ZeroGPU Space remains on the Gradio SDK.
+          # No paid hardware request is made here.
           api.add_space_secret(
               repo_id=repo_id,
               key='AGENT_CONTROL_TOKEN',
@@ -65,6 +58,6 @@ jobs:
               repo_type='space',
               folder_path='hf-space',
               ignore_patterns=['__pycache__/**', '*.pyc', '.DS_Store', 'agent.db*'],
-              commit_message='Deploy 007 AI Docker runtime on free CPU',
+              commit_message='Deploy upgraded 007 AI runtime on existing ZeroGPU Space',
           ))
           PY
