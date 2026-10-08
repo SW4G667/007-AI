@@ -27,10 +27,10 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install Hugging Face Hub client
+      - name: Install deployment client
         run: pip install --upgrade huggingface_hub
 
-      - name: Validate token
+      - name: Validate Hugging Face token
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
@@ -38,6 +38,43 @@ jobs:
             echo "HF_TOKEN secret is missing."
             exit 1
           fi
+
+      - name: Derive stable agent control token
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python - <<'PY'
+          import hashlib, os
+          value = hashlib.sha256((os.environ['HF_TOKEN'] + '|007-ai-control-v1').encode()).hexdigest()
+          print(f'::add-mask::{value}')
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as fh:
+              fh.write(f'AGENT_CONTROL_TOKEN={value}\n')
+          with open('agent-control-token.txt', 'w', encoding='utf-8') as fh:
+              fh.write(value)
+          PY
+
+      - name: Configure Space security and visibility
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+
+          repo_id = 'china12n/007-ai-agent-runtime'
+          api = HfApi(token=os.environ['HF_TOKEN'])
+          api.add_space_secret(
+              repo_id=repo_id,
+              key='AGENT_CONTROL_TOKEN',
+              value=os.environ['AGENT_CONTROL_TOKEN'],
+              description='Private control token used only by the authenticated dashboard proxy',
+          )
+          try:
+              api.update_repo_settings(repo_id=repo_id, repo_type='space', private=False)
+          except (AttributeError, TypeError):
+              api.update_repo_visibility(repo_id=repo_id, repo_type='space', private=False)
+          print('Space configured for public transport with application-level control authentication.')
+          PY
 
       - name: Upload runtime to Space
         env:
@@ -52,13 +89,13 @@ jobs:
               repo_id='china12n/007-ai-agent-runtime',
               repo_type='space',
               folder_path='hf-space',
-              ignore_patterns=['__pycache__/**', '*.pyc', '.DS_Store'],
-              commit_message='Deploy 007 AI Agent runtime from GitHub',
+              ignore_patterns=['__pycache__/**', '*.pyc', '.DS_Store', 'agent.db*'],
+              commit_message='Deploy secured 007 AI Agent runtime from GitHub',
           )
           print(commit)
           PY
 
-      - name: Inspect Space state
+      - name: Wait for Space runtime
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
@@ -68,16 +105,17 @@ jobs:
 
           api = HfApi(token=os.environ['HF_TOKEN'])
           repo_id = 'china12n/007-ai-agent-runtime'
-          terminal = {'RUNNING', 'BUILD_ERROR', 'RUNTIME_ERROR', 'PAUSED', 'STOPPED'}
           last = None
-          for i in range(30):
+          for i in range(60):
               runtime = api.get_space_runtime(repo_id)
               stage = getattr(runtime, 'stage', None)
               hardware = getattr(runtime, 'hardware', None)
               requested = getattr(runtime, 'requested_hardware', None)
               print(f'check={i+1} stage={stage} hardware={hardware} requested={requested}', flush=True)
               last = stage
-              if stage in terminal:
+              if stage == 'RUNNING':
+                  break
+              if stage in {'BUILD_ERROR', 'RUNTIME_ERROR', 'PAUSED', 'STOPPED'}:
                   break
               time.sleep(10)
 
@@ -86,10 +124,95 @@ jobs:
               for line in api.fetch_space_logs(repo_id=repo_id, build=True):
                   print(line, end='')
               raise SystemExit('Space failed with BUILD_ERROR')
-
           if last == 'RUNTIME_ERROR':
               print('\n===== HUGGING FACE RUNTIME LOGS =====', flush=True)
               for line in api.fetch_space_logs(repo_id=repo_id, build=False):
                   print(line, end='')
               raise SystemExit('Space failed with RUNTIME_ERROR')
+          if last != 'RUNNING':
+              raise SystemExit(f'Space did not reach RUNNING state. Last stage: {last}')
           PY
+
+      - name: Smoke-test runtime and model
+        run: |
+          python - <<'PY'
+          import json, os, time, urllib.error, urllib.request
+
+          base = 'https://china12n-007-ai-agent-runtime.hf.space'
+          token = os.environ['AGENT_CONTROL_TOKEN']
+
+          def request(path, method='GET', body=None, timeout=240, token_header=True):
+              data = None if body is None else json.dumps(body).encode()
+              headers = {'Accept': 'application/json'}
+              if data is not None:
+                  headers['Content-Type'] = 'application/json'
+              if token_header:
+                  headers['X-Agent-Token'] = token
+              req = urllib.request.Request(base + path, data=data, headers=headers, method=method)
+              with urllib.request.urlopen(req, timeout=timeout) as response:
+                  raw = response.read().decode()
+                  return response.status, json.loads(raw) if raw else None
+
+          health = None
+          for attempt in range(30):
+              try:
+                  status, health = request('/health', token_header=False, timeout=30)
+                  if status == 200 and health.get('ok'):
+                      break
+              except Exception as exc:
+                  print(f'health attempt {attempt + 1}: {exc}')
+              time.sleep(5)
+          if not health or not health.get('ok'):
+              raise SystemExit('Health endpoint did not become ready')
+          if not health.get('control_token_configured'):
+              raise SystemExit('AGENT_CONTROL_TOKEN was not loaded by the Space')
+          print('health:', health)
+
+          status, chat = request('/api/chat', 'POST', {'message': 'Responda somente com a palavra OK.'})
+          if status != 200 or not str(chat.get('reply', '')).strip():
+              raise SystemExit(f'Chat/model smoke test failed: {chat}')
+          print('chat/model: OK')
+
+          status, memory_write = request('/api/memory', 'POST', {'key': 'smoke_test', 'value': 'ok'})
+          status, memory_items = request('/api/memory')
+          if not any(item.get('key') == 'smoke_test' and item.get('value') == 'ok' for item in memory_items):
+              raise SystemExit('Memory read/write smoke test failed')
+          print('memory: OK')
+
+          status, page = request('/api/browser/open', 'POST', {'url': 'https://example.com'})
+          status, extracted = request('/api/browser/action', 'POST', {'action': 'extract'})
+          if 'Example Domain' not in str(extracted.get('text', '')):
+              raise SystemExit('Public web reader smoke test failed')
+          print('public web reader: OK')
+
+          try:
+              request('/api/browser/open', 'POST', {'url': 'http://127.0.0.1'})
+              raise SystemExit('SSRF guard failed: private address was accepted')
+          except urllib.error.HTTPError as exc:
+              if exc.code not in {400, 403}:
+                  raise
+          print('SSRF guard: OK')
+
+          status, queued = request('/api/agent/command', 'POST', {'command': 'Organize um plano curto para revisar leads qualificados.', 'priority': 'high'})
+          task_id = queued.get('id')
+          if not task_id:
+              raise SystemExit('Task queue did not return an id')
+          final_task = None
+          for _ in range(60):
+              _, final_task = request('/api/tasks/' + task_id)
+              if final_task.get('status') in {'done', 'error'}:
+                  break
+              time.sleep(2)
+          if not final_task or final_task.get('status') != 'done' or not final_task.get('result'):
+              raise SystemExit(f'Task worker smoke test failed: {final_task}')
+          print('task worker: OK')
+          print('ALL_RUNTIME_SMOKE_TESTS_PASSED')
+          PY
+
+      - name: Upload dashboard control token handoff
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-control-token
+          path: agent-control-token.txt
+          retention-days: 1
+          if-no-files-found: error
