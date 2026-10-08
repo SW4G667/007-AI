@@ -5,6 +5,8 @@ const STATIC_OPS = {
   health: { method: "GET", path: "/health", auth: false },
   metrics: { method: "GET", path: "/api/metrics" },
   chat: { method: "POST", path: "/api/chat" },
+  chatSessions: { method: "GET", path: "/api/chat/sessions" },
+  createChat: { method: "POST", path: "/api/chat/sessions" },
   command: { method: "POST", path: "/api/agent/command" },
   tasks: { method: "GET", path: "/api/tasks" },
   discover: { method: "POST", path: "/api/leads/discover" },
@@ -52,11 +54,7 @@ function dynamicOperation(op, body, query) {
   if (op === "task" || op === "retryTask") {
     const id = String(body?.id || query?.id || "");
     if (!UUID.test(id)) throw new Error("INVALID_ID");
-    return {
-      method: op === "task" ? "GET" : "POST",
-      path: `/api/tasks/${id}${op === "retryTask" ? "/retry" : ""}`,
-      stripId: true,
-    };
+    return { method: op === "task" ? "GET" : "POST", path: `/api/tasks/${id}${op === "retryTask" ? "/retry" : ""}`, stripId: true };
   }
   if (op === "approval") {
     const id = String(body?.id || "");
@@ -72,6 +70,11 @@ function dynamicOperation(op, body, query) {
     const id = String(body?.id || "");
     if (!UUID.test(id)) throw new Error("INVALID_ID");
     return { method: "POST", path: `/api/schedules/${id}`, stripId: true };
+  }
+  if (op === "renameChat" || op === "deleteChat") {
+    const id = String(body?.id || query?.id || "");
+    if (!(id === "default" || UUID.test(id))) throw new Error("INVALID_ID");
+    return { method: "POST", path: `/api/chat/sessions/${encodeURIComponent(id)}${op === "deleteChat" ? "/delete" : ""}`, stripId: true };
   }
   if (op === "chatHistory") {
     const session = String(query?.session_id || "default").slice(0, 100);
@@ -90,49 +93,27 @@ export default async function handler(req, res) {
     res.setHeader("Allow", "GET, POST");
     return json(res, 405, { error: "Method not allowed" });
   }
-
   const op = String(req.query?.op || "");
   let body;
-  try {
-    body = safeBody(req);
-  } catch (error) {
-    return json(res, error.message === "BODY_TOO_LARGE" ? 413 : 400, { error: "Invalid request body" });
-  }
-
+  try { body = safeBody(req); }
+  catch (error) { return json(res, error.message === "BODY_TOO_LARGE" ? 413 : 400, { error: "Invalid request body" }); }
   let spec = STATIC_OPS[op] || null;
-  try {
-    spec ||= dynamicOperation(op, body, req.query || {});
-  } catch {
-    return json(res, 400, { error: "Invalid resource id" });
-  }
+  try { spec ||= dynamicOperation(op, body, req.query || {}); }
+  catch { return json(res, 400, { error: "Invalid resource id" }); }
   if (!spec) return json(res, 400, { error: "Unknown operation" });
   if (req.method !== spec.method) return json(res, 405, { error: "Wrong method for operation" });
 
   const base = String(process.env.HF_SPACE_URL || BASE_DEFAULT).replace(/\/$/, "");
   const controlToken = process.env.AGENT_CONTROL_TOKEN || "";
-  if (spec.auth !== false && !controlToken) {
-    return json(res, 503, { error: "Dashboard proxy is not configured" });
-  }
-
+  if (spec.auth !== false && !controlToken) return json(res, 503, { error: "Dashboard proxy is not configured" });
   const headers = { Accept: "application/json" };
   if (spec.auth !== false) headers["X-Agent-Token"] = controlToken;
-
   let upstreamBody = body;
-  if (spec.stripId && upstreamBody && typeof upstreamBody === "object") {
-    upstreamBody = { ...upstreamBody };
-    delete upstreamBody.id;
-  }
+  if (spec.stripId && upstreamBody && typeof upstreamBody === "object") { upstreamBody = { ...upstreamBody }; delete upstreamBody.id; }
   const hasBody = spec.method === "POST";
   if (hasBody) headers["Content-Type"] = "application/json";
-
   try {
-    const upstream = await fetch(base + spec.path, {
-      method: spec.method,
-      headers,
-      body: hasBody ? JSON.stringify(upstreamBody || {}) : undefined,
-      redirect: "follow",
-      signal: AbortSignal.timeout(120000),
-    });
+    const upstream = await fetch(base + spec.path, { method: spec.method, headers, body: hasBody ? JSON.stringify(upstreamBody || {}) : undefined, redirect: "follow", signal: AbortSignal.timeout(120000) });
     const text = await upstream.text();
     res.statusCode = upstream.status;
     res.setHeader("Content-Type", upstream.headers.get("content-type") || "application/json; charset=utf-8");
@@ -140,8 +121,6 @@ export default async function handler(req, res) {
     return res.end(text || "{}");
   } catch (error) {
     const timeout = error?.name === "TimeoutError" || error?.name === "AbortError";
-    return json(res, timeout ? 504 : 502, {
-      error: timeout ? "Agent runtime timed out or is waking up" : "Agent runtime is temporarily unavailable",
-    });
+    return json(res, timeout ? 504 : 502, { error: timeout ? "Agent runtime timed out or is waking up" : "Agent runtime is temporarily unavailable" });
   }
 }
