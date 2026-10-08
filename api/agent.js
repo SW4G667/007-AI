@@ -22,8 +22,15 @@ const STATIC_OPS = {
   activity: { method: "GET", path: "/api/activity" },
   integrations: { method: "GET", path: "/api/integrations/status" },
   emailSend: { method: "POST", path: "/api/email/send-approved" },
+  emailStatus: { method: "GET", path: "/api/email/status" },
+  emailConfig: { method: "POST", path: "/api/email/config" },
+  emailTest: { method: "POST", path: "/api/email/test" },
   browserOpen: { method: "POST", path: "/api/browser/open" },
   browserAction: { method: "POST", path: "/api/browser/action" },
+  browserState: { method: "GET", path: "/api/browser/state" },
+  projects: { method: "GET", path: "/api/projects" },
+  createProject: { method: "POST", path: "/api/projects" },
+  paymentsStatus: { method: "GET", path: "/api/payments/status" },
 };
 
 function json(res, status, body) {
@@ -37,13 +44,13 @@ function safeBody(req) {
   if (req.body == null) return undefined;
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body;
   const encoded = JSON.stringify(body);
-  if (encoded.length > 80000) throw new Error("BODY_TOO_LARGE");
+  if (encoded.length > 120000) throw new Error("BODY_TOO_LARGE");
   return body;
 }
 
 function dynamicOperation(op, body, query) {
   if (op === "task" || op === "retryTask") {
-    const id = String(body?.id || "");
+    const id = String(body?.id || query?.id || "");
     if (!UUID.test(id)) throw new Error("INVALID_ID");
     return {
       method: op === "task" ? "GET" : "POST",
@@ -69,6 +76,11 @@ function dynamicOperation(op, body, query) {
   if (op === "chatHistory") {
     const session = String(query?.session_id || "default").slice(0, 100);
     return { method: "GET", path: `/api/chat/history?session_id=${encodeURIComponent(session)}&limit=300` };
+  }
+  if (op === "projectBundle") {
+    const id = String(body?.id || query?.id || "");
+    if (!UUID.test(id)) throw new Error("INVALID_ID");
+    return { method: "GET", path: `/api/projects/${id}/bundle` };
   }
   return null;
 }
@@ -119,7 +131,7 @@ export default async function handler(req, res) {
       headers,
       body: hasBody ? JSON.stringify(upstreamBody || {}) : undefined,
       redirect: "follow",
-      signal: AbortSignal.timeout(75000),
+      signal: AbortSignal.timeout(120000),
     });
     const text = await upstream.text();
     res.statusCode = upstream.status;
