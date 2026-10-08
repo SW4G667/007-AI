@@ -1,0 +1,24 @@
+{
+  "name": "007 AI Agent Command Center",
+  "short_name": "007 AI",
+  "description": "Central de prospecção, CRM, automações e pesquisa web do 007 AI Agent.",
+  "start_url": "/?page=overview&source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#070910",
+  "theme_color": "#7c5cff",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {"name": "Agente", "short_name": "Agente", "url": "/?page=agent", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]},
+    {"name": "Buscar clientes", "short_name": "Leads", "url": "/?page=leads", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]},
+    {"name": "Navegador", "short_name": "Web", "url": "/?page=browser", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]}
+  ]
+}
