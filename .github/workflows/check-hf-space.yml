@@ -46,17 +46,29 @@ jobs:
               if stage == 'RUNNING' or stage in terminal_bad:
                   break
               time.sleep(10)
+
           if stage in terminal_bad:
+              print('\n=== SPACE BUILD LOGS ===')
+              try:
+                  for line in api.fetch_space_logs(repo_id=repo_id, build=True):
+                      print(line, end='')
+              except Exception as exc:
+                  print('Could not fetch build logs:', repr(exc))
+              print('\n=== SPACE RUN LOGS ===')
+              try:
+                  for line in api.fetch_space_logs(repo_id=repo_id, build=False):
+                      print(line, end='')
+              except Exception as exc:
+                  print('Could not fetch run logs:', repr(exc))
               raise SystemExit(f'Space failed with stage={stage}')
+
           if stage != 'RUNNING':
               raise SystemExit(f'Space did not reach RUNNING, last stage={stage}')
+
           host = subdomain or 'china12n-007-ai-agent-runtime'
           url = f'https://{host}.hf.space/health'
           headers = {'Authorization': f'Bearer {token}'}
-          try:
-              r = httpx.get(url, headers=headers, follow_redirects=True, timeout=30)
-              print('health_status=', r.status_code)
-              print('health_body=', r.text[:1200])
-          except Exception as exc:
-              print('health_probe_error=', repr(exc))
+          r = httpx.get(url, headers=headers, follow_redirects=True, timeout=30)
+          print('health_status=', r.status_code)
+          print('health_body=', r.text[:1200])
           PY
