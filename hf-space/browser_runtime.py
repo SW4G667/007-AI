@@ -1,95 +1,106 @@
 from __future__ import annotations
 
-import asyncio
-import base64
+import os
 import re
 from typing import Any
 
+import httpx
+from bs4 import BeautifulSoup
 from fastapi import HTTPException
 
 
-RISKY = re.compile(r"(enviar|send|submit|comprar|buy|pagar|pay|delete|excluir|confirmar|confirm|publicar|post|transferir|transfer)", re.I)
+RISKY = re.compile(
+    r"(enviar|send|submit|comprar|buy|pagar|pay|delete|excluir|confirmar|confirm|publicar|post|transferir|transfer)",
+    re.I,
+)
 
 
 class BrowserRuntime:
+    """Browser adapter for the free Gradio Space.
+
+    Without a remote browser provider it works in safe read-only mode using HTTP.
+    If REMOTE_BROWSER_URL is configured, requests are forwarded to that service.
+    """
+
     def __init__(self):
-        self._pw = None
-        self._browser = None
-        self._context = None
-        self._page = None
-        self._lock = asyncio.Lock()
+        self.remote_url = os.getenv("REMOTE_BROWSER_URL", "").rstrip("/")
+        self.remote_token = os.getenv("REMOTE_BROWSER_TOKEN", "")
+        self.last_url = ""
+        self.last_title = ""
+        self.last_text = ""
 
     @property
     def ready(self) -> bool:
-        return self._page is not None
+        return True
 
-    async def _ensure(self):
-        if self._page:
-            return
-        async with self._lock:
-            if self._page:
-                return
-            from playwright.async_api import async_playwright
-            self._pw = await async_playwright().start()
-            self._browser = await self._pw.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
-            self._context = await self._browser.new_context(viewport={"width": 1280, "height": 800})
-            self._page = await self._context.new_page()
+    @property
+    def mode(self) -> str:
+        return "remote" if self.remote_url else "read-only-http"
+
+    async def _remote(self, endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
+        headers = {"content-type": "application/json"}
+        if self.remote_token:
+            headers["authorization"] = f"Bearer {self.remote_token}"
+        async with httpx.AsyncClient(timeout=45, follow_redirects=True) as client:
+            r = await client.post(f"{self.remote_url}/{endpoint.lstrip('/')}", json=payload, headers=headers)
+            r.raise_for_status()
+            return r.json()
+
+    async def _read_page(self, url: str) -> dict[str, Any]:
+        if not re.match(r"^https?://", url, re.I):
+            raise HTTPException(400, "Only http/https URLs are allowed")
+        headers = {"User-Agent": "Mozilla/5.0 (compatible; 007AIAgent/0.4; +https://huggingface.co/)"}
+        async with httpx.AsyncClient(timeout=25, follow_redirects=True, headers=headers) as client:
+            r = await client.get(url)
+            r.raise_for_status()
+        soup = BeautifulSoup(r.text, "html.parser")
+        for node in soup(["script", "style", "noscript", "svg"]):
+            node.decompose()
+        self.last_url = str(r.url)
+        self.last_title = soup.title.get_text(" ", strip=True)[:500] if soup.title else ""
+        self.last_text = "\n".join(x.strip() for x in soup.stripped_strings if x.strip())[:30000]
+        return {
+            "url": self.last_url,
+            "title": self.last_title,
+            "ready": True,
+            "mode": self.mode,
+            "status_code": r.status_code,
+        }
 
     async def open(self, url: str) -> dict[str, Any]:
-        await self._ensure()
-        await self._page.goto(url, wait_until="domcontentloaded", timeout=30000)
-        return await self._state()
+        if self.remote_url:
+            return await self._remote("open", {"url": url})
+        return await self._read_page(url)
 
     async def action(self, data: dict[str, Any]) -> dict[str, Any]:
-        await self._ensure()
-        action = data["action"]
-        selector = data.get("selector")
+        action = data.get("action")
         approved = bool(data.get("approved"))
-        if action == "goto":
-            url = data.get("url")
-            if not url or not re.match(r"^https?://", url, re.I):
-                raise HTTPException(400, "A valid http/https URL is required")
-            await self._page.goto(url, wait_until="domcontentloaded", timeout=30000)
-        elif action == "fill":
-            if not selector:
-                raise HTTPException(400, "selector is required")
-            await self._page.locator(selector).first.fill(data.get("value") or "")
-        elif action == "click":
-            if not selector:
-                raise HTTPException(400, "selector is required")
-            loc = self._page.locator(selector).first
-            try:
-                text = (await loc.inner_text(timeout=2500))[:200]
-            except Exception:
-                text = ""
-            try:
-                typ = await loc.get_attribute("type") or ""
-            except Exception:
-                typ = ""
-            if not approved and (typ.lower() == "submit" or RISKY.search(text)):
-                raise HTTPException(409, "This click can cause an external or irreversible action and requires approved=true")
-            await loc.click(timeout=10000)
-            await self._page.wait_for_timeout(500)
-        elif action == "extract":
-            text = await self._page.locator(selector or "body").first.inner_text(timeout=10000)
-            return {**(await self._state()), "text": text[:20000]}
-        elif action == "screenshot":
-            raw = await self._page.screenshot(full_page=False)
-            return {**(await self._state()), "png_base64": base64.b64encode(raw).decode()}
-        else:
-            raise HTTPException(400, "Unsupported action")
-        return await self._state()
 
-    async def _state(self) -> dict[str, Any]:
-        return {"url": self._page.url, "title": await self._page.title(), "ready": True}
+        if self.remote_url:
+            if action in {"click", "fill"} and not approved:
+                text = f"{data.get('selector', '')} {data.get('value', '')}"
+                if RISKY.search(text):
+                    raise HTTPException(409, "This action requires approved=true")
+            return await self._remote("action", data)
+
+        if action == "goto":
+            return await self._read_page(data.get("url") or "")
+        if action == "extract":
+            if not self.last_url:
+                raise HTTPException(400, "Open a page first")
+            return {
+                "url": self.last_url,
+                "title": self.last_title,
+                "ready": True,
+                "mode": self.mode,
+                "text": self.last_text,
+            }
+        if action in {"click", "fill", "screenshot"}:
+            raise HTTPException(
+                409,
+                "Interactive browser actions need REMOTE_BROWSER_URL. Free Space stays in safe read-only mode.",
+            )
+        raise HTTPException(400, "Unsupported action")
 
     async def close(self):
-        try:
-            if self._context:
-                await self._context.close()
-            if self._browser:
-                await self._browser.close()
-            if self._pw:
-                await self._pw.stop()
-        finally:
-            self._page = self._context = self._browser = self._pw = None
+        return None
