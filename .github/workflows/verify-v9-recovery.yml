@@ -7,6 +7,7 @@ on:
       - main
     paths:
       - 'hf-space/main_v16.py'
+      - 'hf-space/main_v17.py'
       - 'hf-space/space_entry.py'
       - 'hf-space/ui-v9.js'
       - 'hf-space/ui-v9.css'
@@ -41,6 +42,7 @@ jobs:
             hf-space/main_v14.py \
             hf-space/main_v15.py \
             hf-space/main_v16.py \
+            hf-space/main_v17.py \
             hf-space/space_entry.py
 
       - name: Frontend and Vercel syntax
@@ -54,11 +56,14 @@ jobs:
 
       - name: Stability invariants
         run: |
-          grep -q 'import main_v16 as v16' hf-space/space_entry.py
+          grep -q 'import main_v17 as v17' hf-space/space_entry.py
           grep -q 'v12._execute_job = _execute_job_v9' hf-space/main_v16.py
           grep -q 'message_chunk' hf-space/main_v16.py
           grep -q 'complexity_router' hf-space/main_v16.py
           grep -q 'safe_message_stream' hf-space/main_v16.py
+          grep -q 'incremental-no-history-replay' hf-space/main_v17.py
+          grep -q 'MAX(created_at)' hf-space/main_v17.py
+          grep -q "'responding'" hf-space/main_v17.py
           grep -q 'setWorkTab.(.chat' hf-space/ui-v9.js
           if grep -q "setWorkTab('activity')" hf-space/ui-v9.js; then echo 'V9 must not force Activity after send'; exit 1; fi
           grep -q 'renderMarkdownSafe' hf-space/ui-v9.js
