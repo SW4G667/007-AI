@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - recovery-chat-office-2026-10-09
+      - rework/office-isometric-20261009
       - main
     paths:
       - 'hf-space/main_v16.py'
@@ -13,6 +14,8 @@ on:
       - 'hf-space/ui-v9-chat.js'
       - 'hf-space/ui-v9-office-state.js'
       - 'hf-space/ui-v9.css'
+      - 'hf-space/ui-v7.js'
+      - 'hf-space/ui-v7.css'
       - 'hf-space/sw.js'
       - 'api/frontend.js'
       - 'api/agent.js'
@@ -80,12 +83,15 @@ jobs:
           grep -Fq 'raw_chain_of_thought_exposed' hf-space/main_v16.py
           grep -Fq 'dataset.backendState' hf-space/ui-v9-office-state.js
           grep -Fq "status==='responding'||phase==='responding'" hf-space/ui-v9-office-state.js
+          grep -Fq 'officeIsometric' hf-space/ui-v9-office-state.js
+          grep -Fq 'MESA DE CAFÉ' hf-space/ui-v9-office-state.js
+          grep -Fq 'V10 Office' hf-space/ui-v9.css
           grep -Fq '/ui-v9-chat.js?v=' api/frontend.js
           grep -Fq '/ui-v9-office-state.js?v=' api/frontend.js
           grep -Fq '"destination": "/hf-space/ui-v9.js"' vercel.json
           grep -Fq '"destination": "/hf-space/ui-v9-chat.js"' vercel.json
           grep -Fq '"destination": "/hf-space/ui-v9-office-state.js"' vercel.json
-          grep -Fq '007-platform-v9-92' hf-space/sw.js
+          grep -Fq '007-platform-v9-93' hf-space/sw.js
           grep -Fq '/ui-v9-chat.js?v=92' hf-space/sw.js
           grep -Fq '/ui-v9-office-state.js?v=92' hf-space/sw.js
           echo V9_STABILITY_INVARIANTS_OK
