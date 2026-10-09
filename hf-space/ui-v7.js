@@ -1,170 +1,350 @@
-/* 007 Workspace V7 — real multi-model UI overlay. Loaded after ui-v6.js. */
+/* 007 Workspace V8.1 — production compatibility UI over the existing V6 proxy. */
 (function(){
-  const ROLE_FALLBACK={planner:'Qwen',researcher:'DeepSeek',builder:'Qwen Coder',reviewer:'SmolLM'};
-  const ROLE_SHORT={planner:'Q',researcher:'D',builder:'QC',reviewer:'S'};
-  const ROLE_PHASE={planner:'Planejamento',researcher:'Pesquisa',builder:'Construção',reviewer:'Verificação'};
-  const oldGroupedActivity=typeof groupedActivity==='function'?groupedActivity:null;
+  if(window.__workspaceV81Loaded)return;
+  window.__workspaceV81Loaded=true;
 
-  function modelForAgent(a){return a?.display_model||ROLE_FALLBACK[a?.role_key]||a?.model||'Modelo local'}
-  function agentForRole(role){return (S.agents||[]).find(a=>a.role_key===role&&a.enabled)}
-  function activeJob(){return (S.jobs||[]).find(j=>['planning','executing','verifying'].includes(j.status))}
-  function jobForAgent(a){
-    const active=activeJob();
-    if(!active||!a)return null;
-    if(active.phase==='planning'&&a.role_key==='planner')return active;
-    if(active.phase==='verifying'&&a.role_key==='reviewer')return active;
-    if(active.phase==='executing'&&active.agent_id===a.id)return active;
+  const ACTIVE=new Set(['queued','planning','executing','verifying','recovered','paused']);
+  const MODEL_BY_ROLE={planner:'Qwen',researcher:'DeepSeek',builder:'Qwen Coder',reviewer:'SmolLM'};
+  const SHORT={planner:'Q',researcher:'D',builder:'QC',reviewer:'S'};
+  const COLORS={planner:'#8b72ff',researcher:'#36c99a',builder:'#cf6de4',reviewer:'#dfb75d'};
+  const HOME={planner:{x:20,y:29},researcher:{x:80,y:29},builder:{x:20,y:75},reviewer:{x:80,y:75}};
+  const HUB={planner:{x:44,y:47},researcher:{x:56,y:47},builder:{x:45,y:59},reviewer:{x:55,y:59}};
+  const nowSec=()=>Date.now()/1000;
+  const uuid=()=>crypto.randomUUID?crypto.randomUUID():`r_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+  const arr=v=>Array.isArray(v)?v:[];
+  const modelName=a=>a?.display_model||MODEL_BY_ROLE[a?.role_key]||a?.name||a?.model||'Modelo local';
+  const jobConversation=j=>j?.conversation_id||j?.session_id||'default';
+  const currentConversation=()=>arr(S.conversations).find(c=>c.id===S.session)||null;
+  const conversationJobs=()=>arr(S.jobs).filter(j=>jobConversation(j)===S.session);
+  const currentJob=()=>conversationJobs().find(j=>ACTIVE.has(j.status))||null;
+
+  Object.assign(S,{
+    conversations:[],
+    agentRuns:[],
+    coordination:[],
+    jobEvents:[],
+    browserRevision:-1,
+    browserBusy:false,
+    realtimeReconnect:null,
+    compatReady:false,
+    internalOpen:false,
+    browserFallback:null,
+  });
+
+  function mergeById(target,rows){
+    for(const row of arr(rows)){
+      if(!row?.id)continue;
+      const i=target.findIndex(x=>x.id===row.id);
+      if(i>=0)target[i]={...target[i],...row};else target.push(row);
+    }
+    return target;
+  }
+  function sortAsc(a,b){return Number(a?.created_at||0)-Number(b?.created_at||0)}
+  function phaseLabel(j){
+    if(!j)return'Pronto';
+    return({queued:'Na fila',recovered:'Retomando',planning:'Planejando',executing:'Executando',verifying:'Verificando',paused:'Pausada',completed:'Concluído',failed:'Falhou',canceled:'Cancelado'})[j.status]||j.status||'Pronto';
+  }
+  function roleAgent(role){return arr(S.agents).find(a=>a.role_key===role&&a.enabled)!==undefined?arr(S.agents).find(a=>a.role_key===role&&a.enabled):arr(S.agents).find(a=>a.role_key===role)}
+  function agentById(id){return arr(S.agents).find(a=>a.id===id)}
+  function latestRunFor(agent){
+    if(!agent)return null;
+    return arr(S.agentRuns).filter(r=>r.agent_id===agent.id).sort((a,b)=>Number(b.updated_at||0)-Number(a.updated_at||0))[0]||null;
+  }
+  function latestCoordFor(agent){
+    if(!agent)return null;
+    return arr(S.coordination).filter(c=>c.from_agent_id===agent.id||c.to_agent_id===agent.id).sort((a,b)=>Number(b.created_at||0)-Number(a.created_at||0))[0]||null;
+  }
+  function relevantJobFor(agent){
+    if(!agent)return null;
+    const active=arr(S.jobs).filter(j=>ACTIVE.has(j.status)).sort((a,b)=>Number(b.updated_at||0)-Number(a.updated_at||0));
+    for(const j of active){
+      if(j.phase==='planning'&&agent.role_key==='planner')return j;
+      if(j.phase==='verifying'&&agent.role_key==='reviewer')return j;
+      if(j.agent_id===agent.id||j.role_key===agent.role_key)return j;
+      if(arr(j.agent_runs).some(r=>r.agent_id===agent.id&&r.status==='running'))return j;
+    }
     return null;
   }
-  function agentVisualMode(a){
-    const j=jobForAgent(a);if(!j)return'idle';
-    if((j.phase==='planning'&&a.role_key==='planner')||(j.phase==='verifying'&&a.role_key==='reviewer'))return'collab';
-    return'working';
-  }
-  function modelColor(a){return a?.model_accent||({planner:'#8b72ff',researcher:'#38c7a0',builder:'#cf6de4',reviewer:'#e5b95f'}[a?.role_key]||'#7c5cff')}
-  function normalizeActivityText(v){
-    return String(v??'')
-      .replace(/\bCore\b/gi,'Qwen')
-      .replace(/\bScout\b/gi,'DeepSeek')
-      .replace(/\bForge\b/gi,'Qwen Coder')
-      .replace(/\bAudit\b/gi,'SmolLM');
-  }
-
-  groupedActivity=function(){
-    const rows=(S.activity||[]).slice(0,40),out=[];
-    for(const x of rows){
-      const title=normalizeActivityText(x.event||x.title||x.action||'Evento');
-      const detail=normalizeActivityText(x.detail||x.message||'');
-      const key=title.replace(/\d+/g,'#');
-      const prev=out.at(-1);
-      if(prev&&prev.key===key){prev.count++;continue}
-      out.push({key,title,detail,count:1,at:x.created_at||x.timestamp,level:String(x.level||x.status||'').toLowerCase()});
+  function deriveAgentState(agent){
+    const run=latestRunFor(agent),job=relevantJobFor(agent),coord=latestCoordFor(agent);
+    const freshCoord=coord&&nowSec()-Number(coord.created_at||0)<4.5&&job&&coord.job_id===job.id;
+    if(freshCoord)return{mode:'syncing',job,run,coord,label:'Sincronizando'};
+    if(run&&run.status==='running'){
+      const tool=String(run.tool||'').toLowerCase(),activity=String(run.activity||'');
+      if(tool.includes('browser'))return{mode:'browsing',job,run,coord,label:activity||'Navegando'};
+      if(tool.includes('project')||tool.includes('file')||agent.role_key==='builder')return{mode:'coding',job,run,coord,label:activity||'Construindo'};
+      if(agent.role_key==='reviewer')return{mode:'reviewing',job,run,coord,label:activity||'Revisando'};
+      return{mode:'thinking',job,run,coord,label:activity||'Raciocinando'};
     }
-    return out.slice(0,14);
-  };
-
-  renderOffice=function(){
-    const h=$('#officeStations');if(!h)return;
-    const canvas=$('#officeCanvas');canvas?.classList.add('v7office');
-    const hub=$('.collabHub',canvas||document);const active=activeJob();hub?.classList.toggle('busy',!!active);
-    const agents=(S.agents||[]).filter(a=>a.enabled);
-    h.innerHTML=agents.map(a=>{
-      const j=jobForAgent(a),mode=agentVisualMode(a),model=modelForAgent(a),color=modelColor(a);
-      const state=j?statusLabel(j.status):'Pronto';
-      const task=j?cut(j.title,74):a.role_label;
-      const sub=j?`${Number(j.progress||0)}% · ${j.phase}`:`${(a.tools||[]).slice(0,3).join(' · ')||'Sem ferramenta'}`;
-      return `<article class="stationV7 ${mode==='working'?'working':''} ${mode==='collab'?'collab':''}" data-role="${esc(a.role_key)}" style="--model-accent:${esc(color)}">
-        <div class="deskV7">
-          <div class="monitorV7"><span>${esc(model)}</span><i></i></div>
-          <div class="deskInfoV7"><b>${esc(model)}</b><em>${esc(state)}</em></div>
-        </div>
-        <div class="agentFigure" aria-label="${esc(model)} ${esc(state)}">
-          <span class="hair"></span><span class="head"></span><span class="torso"></span><span class="arm l"></span><span class="arm r"></span><span class="leg l"></span><span class="leg r"></span><span class="badge"></span>
-        </div>
-        <div class="deskTaskV7"><b>${esc(task)}</b><small>${esc(sub)}</small></div>
-      </article>`;
-    }).join('');
-    $('#officeGlobalState').textContent=active?`${modelForAgent(jobForDisplay(active))} · ${statusLabel(active.status)} · ${Number(active.progress||0)}%`:'Equipe disponível';
-    const rail=$('#agentRail');rail?.closest('.officeRail')?.classList.add('v7rail');
-    if(rail)rail.innerHTML=agents.map(a=>{
-      const j=jobForAgent(a),model=modelForAgent(a),color=modelColor(a);
-      return `<div class="railAgentV7 ${j?'working':''}" style="--model-accent:${esc(color)}"><span class="miniModel">${esc(ROLE_SHORT[a.role_key]||model.slice(0,2))}</span><div><b>${esc(model)}</b><p>${esc(j?cut(j.title,72):a.role_label)}</p></div><em>${esc(j?statusLabel(j.status):'pronto')}</em></div>`;
-    }).join('');
-  };
-
-  function jobForDisplay(j){
-    if(!j)return null;
-    if(j.phase==='planning')return agentForRole('planner');
-    if(j.phase==='verifying')return agentForRole('reviewer');
-    return (S.agents||[]).find(a=>a.id===j.agent_id)||agentForRole(j.role_key);
+    if(job){
+      if(job.phase==='planning'&&agent.role_key==='planner')return{mode:'thinking',job,run,coord,label:'Planejando'};
+      if(job.phase==='verifying'&&agent.role_key==='reviewer')return{mode:'reviewing',job,run,coord,label:'Verificando'};
+      if(job.phase==='executing'&&(job.agent_id===agent.id||job.role_key===agent.role_key))return{mode:agent.role_key==='researcher'?'browsing':agent.role_key==='builder'?'coding':'thinking',job,run,coord,label:phaseLabel(job)};
+    }
+    if(run&&run.status==='failed')return{mode:'error',job,run,coord,label:'Falha'};
+    return{mode:'idle',job:null,run,coord,label:'Disponível'};
   }
 
-  renderAgents=function(){
-    const h=$('#agentGrid');if(!h)return;
-    const models=S.state?.models||[];
-    h.innerHTML=(S.agents||[]).map(a=>{
-      const model=modelForAgent(a),color=modelColor(a);
-      return `<article class="agentCard v7agent" style="--model-accent:${esc(color)}"><div class="agentCardTop"><span class="agentBadge">${esc(ROLE_SHORT[a.role_key]||model.slice(0,2))}</span><span class="statePill ${a.enabled?'on':''}">${a.enabled?'Ativo':'Desativado'}</span></div><h3>${esc(model)}</h3><p><b style="color:#d6d8df">${esc(a.name)}</b> · ${esc(a.role_label)}</p><span class="modelRepo">${esc(a.model_repo||a.engine||a.model||'')}</span><div class="modelStatusLine"><i class="${a.loaded?'loaded':''}"></i><span>${a.loaded?'Carregado agora':'Carrega sob demanda'} · local</span></div><div class="agentMeta">${(a.tools||[]).slice(0,6).map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div><div class="cardActions"><button data-edit-agent="${esc(a.id)}">Configurar</button></div></article>`;
-    }).join('');
-    $$('[data-edit-agent]').forEach(b=>b.onclick=()=>editAgent(b.dataset.editAgent));
-    const note=$('#engineNote');if(note)note.textContent=`${models.length||S.agents.length} modelos locais reais, carregados sob demanda para economizar memória. Nenhuma API de ChatGPT/Claude é usada.`;
-  };
+  function ensureChatChrome(){
+    const panel=$('#workPanel');if(!panel)return;
+    panel.classList.add('v81Panel');
+    const head=$('.workHead',panel);
+    if(head&&!$('#conversationButton')){
+      const left=head.firstElementChild;
+      if(left)left.innerHTML='<button id="conversationButton" class="conversationButton"><span class="convMark">✦</span><span><b id="conversationTitle">Conversa</b><small id="workPanelStatus">Pronto</small></span><i>⌄</i></button>';
+      const actions=head.lastElementChild;
+      if(actions){
+        const preview=document.createElement('button');preview.id='previewButton';preview.className='previewButton';preview.innerHTML='<span></span> Preview';preview.onclick=()=>{openChat(true);setWorkTab('browser');refreshBrowser(true)};actions.prepend(preview);
+      }
+    }
+    if(!$('#conversationDrawer')){
+      const drawer=document.createElement('aside');drawer.id='conversationDrawer';drawer.className='conversationDrawer';drawer.innerHTML=`
+        <div class="conversationDrawerHead"><div><b>Conversas</b><small>Persistidas no backend</small></div><button id="newConversation">＋ Nova</button></div>
+        <label class="conversationSearch"><span>⌕</span><input id="conversationSearch" autocomplete="off" placeholder="Buscar conversa"></label>
+        <div id="conversationList" class="conversationList"></div>`;
+      panel.appendChild(drawer);
+      $('#newConversation').onclick=createConversation;
+      $('#conversationSearch').oninput=renderConversationList;
+    }
+    $('#conversationButton')?.addEventListener('click',()=>$('#conversationDrawer')?.classList.toggle('open'));
+    const tabs=$('.workTabs',panel);
+    if(tabs&&!$('[data-work-tab="files"]',tabs)){
+      const btn=document.createElement('button');btn.dataset.workTab='files';btn.textContent='Arquivos';tabs.appendChild(btn);
+      const sec=document.createElement('section');sec.className='workTab';sec.dataset.workPanel='files';sec.innerHTML='<div class="panelList" id="workFiles"></div>';
+      const taskPanel=$('[data-work-panel="tasks"]',panel);if(taskPanel)taskPanel.after(sec);else panel.appendChild(sec);
+      btn.onclick=()=>{setWorkTab('files');renderWorkFiles()};
+    }
+    if(!$('#runStrip')){
+      const strip=document.createElement('div');strip.id='runStrip';strip.className='runStrip';strip.hidden=true;tabs?.after(strip);
+    }
+    const composer=$('.composer',panel);
+    if(composer&&!$('#composerAttach')){
+      const ta=$('#chatInput');
+      if(ta)ta.placeholder='Peça uma tarefa, faça uma pergunta ou continue um trabalho…';
+      const foot=$('.composerFoot',composer);
+      if(foot){
+        const tools=document.createElement('div');tools.className='composerTools';tools.innerHTML='<button id="composerAttach" type="button" title="Arquivos">＋</button><button id="composerPreview" type="button">Preview</button>';
+        foot.prepend(tools);
+        $('#composerPreview').onclick=()=>{setWorkTab('browser');refreshBrowser(true)};
+        $('#composerAttach').onclick=()=>{setWorkTab('files');toast('Use a área Arquivos/Projetos para anexos já disponíveis')};
+      }
+    }
+  }
 
-  editAgent=function(id){
-    const a=(S.agents||[]).find(x=>x.id===id);if(!a)return;
-    const models=S.state?.models||[];
-    const options=models.map(m=>`<option value="${esc(m.id)}" ${m.id===a.model?'selected':''}>${esc(m.name)} — ${esc(m.role||'')}</option>`).join('');
-    openModal('Configurar agente',`<form id="agentForm"><label>Nome do agente<input id="aName" value="${esc(a.name)}" required maxlength="100"></label><label>Função<input id="aRole" value="${esc(a.role_label)}" required maxlength="160"></label><label>Modelo local real<select id="aModel">${options}</select></label><label>Instruções<textarea id="aInstructions" maxlength="8000">${esc(a.instructions||'')}</textarea></label><label>Ferramentas<input id="aTools" value="${esc((a.tools||[]).join(', '))}" placeholder="browser, crm, projects"></label><label>Autonomia<select id="aAuto"><option value="assisted">Assistido</option><option value="balanced">Equilibrado</option><option value="autonomous">Autônomo</option></select></label><label><input type="checkbox" id="aEnabled" style="width:auto;margin-right:6px" ${a.enabled?'checked':''}>Ativo</label><p class="help">Os modelos são executados localmente no runtime e carregados um por vez para não estourar RAM. O nome do modelo exibido corresponde ao modelo realmente selecionado.</p><button class="accentBtn" type="submit">Salvar</button></form>`,()=>{
-      $('#aAuto').value=a.autonomy||'balanced';
-      $('#agentForm').onsubmit=async e=>{e.preventDefault();try{
-        await api('agentsSetV6','POST',{id:a.id,name:$('#aName').value.trim(),role_key:a.role_key,role_label:$('#aRole').value.trim(),model:$('#aModel').value,avatar:a.avatar||'',instructions:$('#aInstructions').value,tools:$('#aTools').value.split(',').map(x=>x.trim()).filter(Boolean),autonomy:$('#aAuto').value,memory_scope:a.memory_scope||'workspace',enabled:$('#aEnabled').checked});
-        closeModal();await refreshV7State();toast('Agente atualizado');
-      }catch(err){toast(err,true)}};
+  function renderConversationList(){
+    const h=$('#conversationList');if(!h)return;
+    const q=String($('#conversationSearch')?.value||'').trim().toLowerCase();
+    const rows=arr(S.conversations).filter(c=>!q||String(c.title||'').toLowerCase().includes(q));
+    h.innerHTML=rows.map(c=>`<article class="conversationRow ${c.id===S.session?'active':''}" data-conv="${esc(c.id)}">
+      <button class="conversationMain"><span>✦</span><div><b>${esc(c.title||'Nova conversa')}</b><small>${c.privacy==='shared'?'Equipe':'Privada'} · ${date(c.updated_at)}</small></div></button>
+      <button class="conversationMore" title="Opções">•••</button>
+    </article>`).join('')||'<div class="conversationEmpty">Nenhuma conversa encontrada</div>';
+    $$('.conversationRow',h).forEach(row=>{
+      $('.conversationMain',row).onclick=()=>selectConversation(row.dataset.conv);
+      $('.conversationMore',row).onclick=e=>{e.stopPropagation();conversationMenu(row.dataset.conv)};
     });
-  };
+  }
 
-  const oldRenderChat=renderChat;
+  async function createConversation(){
+    try{
+      const c=await api('createChat','POST',{title:'Nova conversa',privacy:'private'});
+      S.conversations.unshift(c);await selectConversation(c.id);$('#conversationDrawer')?.classList.remove('open');openChat(true);$('#chatInput')?.focus();
+    }catch(e){toast(e,true)}
+  }
+  async function selectConversation(id){
+    if(!id)return;S.session=id;localStorage.setItem('v6_session',id);localStorage.setItem('v8_conversation',id);
+    await loadHistory();renderConversationList();updateChatHeader();updateRunStrip();$('#conversationDrawer')?.classList.remove('open');
+  }
+  function conversationMenu(id){
+    const c=arr(S.conversations).find(x=>x.id===id);if(!c)return;
+    openModal('Conversa',`<form id="conversationForm"><label>Nome<input id="conversationName" maxlength="140" value="${esc(c.title||'Nova conversa')}"></label><div class="modalActionRow"><button class="accentBtn" type="submit">Renomear</button><button class="softBtn" type="button" id="archiveConversation">Arquivar</button><button class="dangerBtn" type="button" id="deleteConversation">Excluir</button></div></form>`,()=>{
+      $('#conversationForm').onsubmit=async e=>{e.preventDefault();try{await api('renameChat','POST',{id,title:$('#conversationName').value.trim(),action:'rename'});closeModal();await loadConversations()}catch(err){toast(err,true)}};
+      $('#archiveConversation').onclick=async()=>{try{await api('renameChat','POST',{id,action:'archive'});closeModal();if(S.session===id)S.session='';await loadConversations(true)}catch(err){toast(err,true)}};
+      $('#deleteConversation').onclick=async()=>{try{await api('deleteChat','POST',{id});closeModal();if(S.session===id)S.session='';await loadConversations(true)}catch(err){toast(err,true)}};
+    });
+  }
+  async function loadConversations(selectIfMissing=false){
+    try{
+      const rows=await api('chatSessions');S.conversations=arr(rows);
+      if(!S.conversations.length){const c=await api('createChat','POST',{title:'Nova conversa',privacy:'private'});S.conversations=[c]}
+      if(!S.session||!S.conversations.some(c=>c.id===S.session)||selectIfMissing){
+        const saved=localStorage.getItem('v8_conversation')||localStorage.getItem('v6_session');
+        S.session=S.conversations.some(c=>c.id===saved)?saved:S.conversations[0].id;
+      }
+      localStorage.setItem('v6_session',S.session);localStorage.setItem('v8_conversation',S.session);
+      renderConversationList();await loadHistory();updateChatHeader();
+    }catch(e){toast(e,true)}
+  }
+  async function loadHistory(){
+    if(!S.session)return;
+    try{const rows=await api('chatHistory','GET',undefined,{session_id:S.session});S.messages=arr(rows).sort(sortAsc);renderChat()}catch(e){toast(e,true)}
+  }
+  function updateChatHeader(){
+    const c=currentConversation(),j=currentJob();
+    if($('#conversationTitle'))$('#conversationTitle').textContent=c?.title||'Conversa';
+    if($('#workPanelStatus'))$('#workPanelStatus').textContent=j?`${phaseLabel(j)} · ${Number(j.progress||0)}%`:'Pronto';
+    if($('#chatLiveDot'))$('#chatLiveDot').classList.toggle('on',!!j);
+  }
+
   renderChat=function(){
     const h=$('#chatMessages');if(!h)return;
-    if(!S.messages.length){h.innerHTML='<div class="chatEmpty"><b>O que a equipe deve entregar?</b><p>Você descreve o resultado. AUTO escolhe o especialista; a tarefa continua no backend mesmo se você fechar a página.</p></div>';return}
-    h.innerHTML=S.messages.slice(-80).map(m=>{
-      if(m.role==='user')return `<div class="message user"><div class="msgBody">${esc(m.content)}</div></div>`;
-      const label=normalizeActivityText(m.model_name||m.name||'Equipe local');
-      return `<div class="message"><span class="msgAvatar">✦</span><div><div class="msgBody">${esc(m.content)}</div><div class="msgMeta">${esc(label)} · ${time(m.created_at)}</div></div></div>`;
+    const rows=arr(S.messages).filter(m=>m.role==='user'||m.role==='assistant').sort(sortAsc);
+    if(!rows.length){h.innerHTML='<div class="chatEmpty v81Empty"><span>✦</span><b>O que você quer entregar?</b><p>A conversa fica salva no backend e a tarefa continua mesmo se o app for fechado.</p></div>';updateChatHeader();return}
+    h.innerHTML=rows.slice(-180).map(m=>{
+      if(m.role==='user')return `<article class="message user v81Message"><div class="msgBody">${esc(m.content)}</div><small>${time(m.created_at)}</small></article>`;
+      const a=agentById(m.agent_id),name=a?modelName(a):m.model_id?String(m.model_id).split('/').pop():'Equipe local';
+      return `<article class="message v81Message"><span class="msgAvatar">✦</span><div><div class="msgBody">${esc(m.content)}</div><div class="msgMeta">${esc(name)} · ${time(m.created_at)}${m.status==='failed'?' · incompleta':''}</div></div></article>`;
     }).join('');
-    requestAnimationFrame(()=>h.scrollTop=h.scrollHeight);
+    requestAnimationFrame(()=>{h.scrollTop=h.scrollHeight});updateChatHeader();
   };
 
   sendChat=async function(textOverride){
-    const i=$('#chatInput'),text=String(textOverride??i.value).trim();if(!text||S.activeJob)return;
-    if(textOverride==null)i.value='';openChat(true);S.messages.push({role:'user',content:text,created_at:Date.now()/1000});renderChat();setChatBusy(true,'Criando tarefa…');
+    const input=$('#chatInput'),text=String(textOverride??input?.value??'').trim();if(!text)return;
+    if(!S.session)await loadConversations();
+    if(textOverride==null&&input)input.value='';openChat(true);
+    const temp={id:'tmp_'+uuid(),session_id:S.session,conversation_id:S.session,role:'user',content:text,status:'saving',created_at:nowSec()};
+    S.messages.push(temp);renderChat();setChatBusy(true,'Salvando…');
+    const idem='web_'+uuid();
     try{
       const selected=$('#chatModel')?.value||'auto';
-      const d=await api('createJobV6','POST',{message:text,session_id:S.session,agent_id:null,model:selected,autonomy:$('#chatAutonomy').value});
-      S.activeJob=d.id;setChatBusy(true,`${d.display_model||d.agent?.display_model||d.agent?.name||'Equipe'} · preparando`);setWorkTab('activity');startJobWatch(d.id);startBrowserPolling();await loadJobs();renderOffice();
-    }catch(e){S.activeJob=null;setChatBusy(false);toast(e,true)}
+      const j=await api('createJobV6','POST',{message:text,session_id:S.session,agent_id:null,model:selected,autonomy:$('#chatAutonomy')?.value||'balanced',idempotency_key:idem,client_request_id:idem});
+      S.messages=S.messages.filter(m=>m.id!==temp.id);if(j.message)S.messages.push(j.message);mergeById(S.jobs,[j]);S.activeJob=j.id;
+      setChatBusy(true,`${j.display_model||'Equipe'} · ${phaseLabel(j)}`);renderChat();renderJobs();ingestJobsMeta();renderOffice();updateRunStrip();setWorkTab('activity');await loadConversations();
+    }catch(e){temp.status='failed';setChatBusy(false);renderChat();toast(e,true)}
   };
 
-  const oldRenderJobs=renderJobs;
-  renderJobs=function(){
-    oldRenderJobs();
-    $$('.taskItem').forEach(row=>{
-      const id=row.dataset.jobRow,j=(S.jobs||[]).find(x=>x.id===id);if(!j)return;
-      const a=(S.agents||[]).find(x=>x.id===j.agent_id),model=modelForAgent(a||{role_key:j.role_key});
-      const p=$('.taskHead p',row);if(p)p.textContent=`${a?.name||j.role_key} · ${model} · ${j.autonomy||'balanced'} · ${j.correlation_id||''}`;
+  function ingestJobsMeta(){
+    const runs=[],coord=[],events=[];
+    for(const j of arr(S.jobs)){runs.push(...arr(j.agent_runs));coord.push(...arr(j.coordination));events.push(...arr(j.events))}
+    mergeById(S.agentRuns,runs);mergeById(S.coordination,coord);mergeById(S.jobEvents,events);
+  }
+  loadJobs=async function(){
+    try{
+      S.jobs=arr(await api('jobsV6','GET',undefined,{limit:'120'}));ingestJobsMeta();renderJobs();renderHomeJobs();renderWorkTasks();updateRunStrip();renderOffice();renderInternal();renderWorkActivityCompat();
+      if(S.state?.counts){S.state.counts.jobs_running=S.jobs.filter(j=>['planning','executing','verifying'].includes(j.status)).length;S.state.counts.jobs_waiting=S.jobs.filter(j=>['queued','recovered','paused'].includes(j.status)).length;renderHomeStats?.()}
+    }catch(e){if(S.route==='tasks')toast(e,true)}
+  };
+
+  function updateRunStrip(){
+    const strip=$('#runStrip');if(!strip)return;const j=currentJob();
+    if(!j){strip.hidden=true;strip.innerHTML='';setChatBusy(false);updateChatHeader();return}
+    const a=agentById(j.agent_id)||roleAgent(j.role_key);strip.hidden=false;strip.innerHTML=`<div class="runStripMain"><span class="runPulse"></span><div><b>${esc(modelName(a))}</b><small>${esc(phaseLabel(j))} · ${Number(j.progress||0)}%</small></div></div><div class="runStripProgress"><i style="width:${Math.max(2,Number(j.progress||0))}%"></i></div><button data-stop-run="${esc(j.id)}">Parar</button>`;
+    $('[data-stop-run]',strip).onclick=()=>controlJob(j.id,'cancel');setChatBusy(true,`${phaseLabel(j)} · ${Number(j.progress||0)}%`);updateChatHeader();
+  }
+
+  function renderWorkActivityCompat(){
+    const h=$('#workActivity');if(!h)return;
+    const events=arr(S.jobEvents).filter(e=>!e.job_id||conversationJobs().some(j=>j.id===e.job_id)).sort((a,b)=>Number(b.created_at||0)-Number(a.created_at||0));
+    const out=[];
+    for(const e of events){
+      let title='Atividade';
+      if(e.event_type==='job_created')title='Tarefa criada';
+      else if(e.event_type==='job_state')title=String(e.stage||'Execução');
+      else if(e.event_type==='agent_started')title='Agente iniciou';
+      else if(e.event_type==='agent_finished')title='Etapa concluída';
+      else if(e.event_type==='coordination')title='Coordenação da equipe';
+      else if(e.event_type==='error')title='Erro recuperável';
+      else if(e.event_type==='step')title=String(e.stage||'Etapa');
+      const agent=agentById(e.agent_id);let detail=e.detail||'';try{const d=typeof detail==='string'?JSON.parse(detail):detail;if(d&&typeof d==='object')detail=d.summary||d.label||d.detail||d.message||''}catch{}
+      const key=`${e.event_type}|${e.stage}|${e.agent_id}`;const prev=out.at(-1);if(prev&&prev.key===key){prev.count++;continue}
+      out.push({key,title,detail:String(detail||''),count:1,agent:modelName(agent),created_at:e.created_at});
+    }
+    h.innerHTML=out.slice(0,40).map(x=>`<div class="activitySummary"><span></span><div><b>${esc(x.agent||'Sistema')} · ${esc(x.title)}${x.count>1?' ×'+x.count:''}</b><p>${esc(cut(x.detail,280))}</p></div><small>${time(x.created_at)}</small></div>`).join('')||'<div class="panelCard"><b>Sem atividade nesta conversa</b><p>Os passos reais da execução aparecerão aqui.</p></div>';
+  }
+
+  function renderInternal(){
+    const h=$('#internalLog');if(!h)return;
+    h.classList.toggle('collapsed',!S.internalOpen);
+    const rows=arr(S.coordination).filter(c=>conversationJobs().some(j=>j.id===c.job_id)).sort((a,b)=>Number(b.created_at||0)-Number(a.created_at||0));
+    h.innerHTML=rows.slice(0,30).map(c=>{const from=agentById(c.from_agent_id),to=agentById(c.to_agent_id);return `<div class="internalRow"><div><b>${esc(modelName(from))} → ${esc(modelName(to))}</b><p>${esc(cut(c.summary,420))}</p></div><small>${time(c.created_at)}</small></div>`}).join('')||'<div class="internalRow"><div><b>Sem coordenação registrada</b><p>Aparece apenas quando existe um evento real entre agentes.</p></div></div>';
+    const btn=$('#toggleInternal');if(btn)btn.textContent=S.internalOpen?'Ocultar':'Mostrar';
+  }
+
+  function monitorContent(agent,state){
+    if(state.mode==='browsing'&&S.browser?.screenshot){const src=String(S.browser.screenshot).startsWith('data:')?S.browser.screenshot:`data:${S.browser.screenshot_mime||'image/jpeg'};base64,${S.browser.screenshot}`;return `<img src="${src}" alt="Preview do navegador">`}
+    if(state.mode==='coding')return '<div class="codeMini"><i></i><i></i><i></i><i></i></div>';
+    if(state.mode==='reviewing')return '<div class="reviewMini"><i>✓</i><i>✓</i><i>•</i></div>';
+    if(state.mode==='thinking')return '<div class="thinkMini"><i></i><i></i><i></i></div>';
+    return `<div class="modelMini">${esc(SHORT[agent.role_key]||modelName(agent).slice(0,2))}</div>`;
+  }
+  renderOffice=function(){
+    const h=$('#officeStations');if(!h)return;const canvas=$('#officeCanvas');canvas?.classList.add('officeV81');
+    const agents=arr(S.agents).filter(a=>a.enabled!==false);const active=arr(S.jobs).filter(j=>ACTIVE.has(j.status));
+    h.innerHTML=agents.map(agent=>{
+      const state=deriveAgentState(agent),home=HOME[agent.role_key]||{x:50,y:50},dest=state.mode==='syncing'?(HUB[agent.role_key]||home):home,color=agent.model_accent||COLORS[agent.role_key]||'#7c5cff',job=state.job;
+      const task=job?job.title:agent.role_label||'Disponível';const progress=job?Number(job.progress||0):0;
+      return `<article class="officeAgent ${esc(state.mode)}" data-agent="${esc(agent.id)}" data-role="${esc(agent.role_key)}" style="--agent-x:${dest.x}%;--agent-y:${dest.y}%;--agent-color:${esc(color)}">
+        <div class="workStation"><div class="stationGlow"></div><div class="stationDesk"><div class="stationMonitor"><div class="monitorScreen">${monitorContent(agent,state)}</div><span>${esc(modelName(agent))}</span></div><div class="deskEdge"></div><div class="chair"></div></div></div>
+        <div class="worker" aria-label="${esc(modelName(agent))} ${esc(state.label)}"><span class="workerShadow"></span><span class="workerHair"></span><span class="workerHead"></span><span class="workerBody"></span><span class="workerArm left"></span><span class="workerArm right"></span><span class="workerLeg left"></span><span class="workerLeg right"></span><span class="workerBadge"></span></div>
+        <div class="agentLabel"><div><b>${esc(agent.name||modelName(agent))}</b><small>${esc(modelName(agent))}</small></div><em>${esc(state.label)}</em></div>
+        <div class="agentTask"><span>${esc(cut(task,70))}</span>${job?`<small>${progress}%</small>`:''}</div>
+      </article>`;
+    }).join('');
+    const hub=$('.collabHub',canvas||document);if(hub){hub.classList.add('hubV81');hub.classList.toggle('busy',agents.some(a=>deriveAgentState(a).mode==='syncing'));hub.innerHTML='<span>SYNC</span><small>'+esc(active.length?`${active.length} execução(ões) ativa(s)`:'Equipe disponível')+'</small>'}
+    const rail=$('#agentRail');if(rail)rail.innerHTML=agents.map(a=>{const s=deriveAgentState(a),j=s.job;return `<button class="officeRailAgent" data-open-agent="${esc(a.id)}" style="--agent-color:${esc(a.model_accent||COLORS[a.role_key]||'#7c5cff')}"><span>${esc(SHORT[a.role_key]||'AI')}</span><div><b>${esc(a.name||modelName(a))}</b><p>${esc(modelName(a))} · ${esc(s.label)}</p></div><em>${j?Number(j.progress||0)+'%':'pronto'}</em></button>`}).join('');
+    $$('[data-agent]',h).forEach(el=>el.onclick=()=>openAgentPanel(el.dataset.agent));$$('[data-open-agent]').forEach(el=>el.onclick=()=>openAgentPanel(el.dataset.openAgent));
+    renderInternal();
+  };
+
+  function openAgentPanel(id){
+    const a=agentById(id);if(!a)return;const s=deriveAgentState(a),j=s.job,run=s.run;
+    openModal(a.name||modelName(a),`<div class="agentLivePanel"><div class="agentLiveIdentity"><span style="--agent-color:${esc(a.model_accent||COLORS[a.role_key]||'#7c5cff')}">${esc(SHORT[a.role_key]||'AI')}</span><div><b>${esc(modelName(a))}</b><p>${esc(a.role_label||'Agente')}</p></div></div><div class="agentLiveGrid"><div><span>Estado</span><b>${esc(s.label)}</b></div><div><span>Tarefa</span><b>${esc(j?cut(j.title,80):'Nenhuma ativa')}</b></div><div><span>Ferramenta</span><b>${esc(run?.tool||'—')}</b></div><div><span>Progresso</span><b>${j?Number(j.progress||0)+'%':'—'}</b></div></div><p class="agentLiveSummary">${esc(run?.summary||run?.activity||'Aguardando uma tarefa real.')}</p><div class="modalActionRow"><button class="accentBtn" id="agentBrowser">Ver Browser</button><button class="softBtn" id="agentTask">Ver tarefa</button><button class="softBtn" id="agentConfigure">Configurar</button></div></div>`,()=>{
+      $('#agentBrowser').onclick=()=>{closeModal();setRoute('browser');refreshBrowser(true)};$('#agentTask').onclick=()=>{closeModal();setRoute('tasks')};$('#agentConfigure').onclick=()=>{closeModal();setRoute('agents')};
     });
-  };
+  }
 
-  async function refreshV7State(){
+  async function refreshBrowser(force=false){
+    if(S.browserBusy)return;S.browserBusy=true;
+    try{const b=await api('browserState');S.browser=b;if(typeof renderBrowser==='function')renderBrowser(b);if(typeof renderWorkBrowser==='function')renderWorkBrowser();renderOffice()}catch(e){if(force||S.route==='browser')toast(e,true)}finally{S.browserBusy=false}
+  }
+  const baseSetWorkTab=typeof setWorkTab==='function'?setWorkTab:null;
+  setWorkTab=function(name){baseSetWorkTab?.(name);if(name==='browser')refreshBrowser(true);if(name==='activity')renderWorkActivityCompat();if(name==='files')renderWorkFiles()};
+  function renderWorkFiles(){
+    const h=$('#workFiles');if(!h)return;const rows=[];for(const p of arr(S.projects))for(const f of arr(p.files))rows.push({path:f.path||f.name,project:p.name,size:f.size||0});
+    h.innerHTML=rows.slice(0,80).map(f=>`<div class="fileWorkRow"><span>▱</span><div><b>${esc(f.path)}</b><p>${esc(f.project||'Projeto')}${f.size?' · '+Math.ceil(f.size/1024)+' KB':''}</p></div></div>`).join('')||'<div class="panelCard"><b>Nenhum arquivo nesta conversa ainda</b><p>Arquivos gerados pelos projetos aparecem aqui.</p></div>';
+  }
+
+  function connectRealtime(){
+    try{S.eventSource?.close()}catch{};clearTimeout(S.realtimeReconnect);
+    const es=new EventSource('/api/events');S.eventSource=es;
+    es.addEventListener('update',ev=>{
+      let d;try{d=JSON.parse(ev.data)}catch{return}
+      if(d.jobs?.length){mergeById(S.jobs,d.jobs);renderJobs();renderHomeJobs();updateRunStrip()}
+      if(d.messages?.length){for(const m of d.messages)if((m.conversation_id||m.session_id)===S.session&&!S.messages.some(x=>x.id===m.id))S.messages.push(m);renderChat();loadConversations().catch(()=>{})}
+      if(d.events?.length){mergeById(S.jobEvents,d.events);renderWorkActivityCompat()}
+      if(d.coordination?.length){mergeById(S.coordination,d.coordination);renderInternal();renderOffice();setTimeout(renderOffice,1500)}
+      if(d.browser){const rev=Number(d.browser.revision||0);if(rev!==S.browserRevision){S.browserRevision=rev;refreshBrowser(false)}}
+      renderOffice();updateChatHeader();
+    });
+    es.onopen=()=>setRuntime(true,'V8.1 · realtime');
+    es.onerror=()=>{try{es.close()}catch{};S.realtimeReconnect=setTimeout(connectRealtime,1800)};
+  }
+
+  async function refreshState(){
     try{
       const d=await api('stateV6');S.state=d;S.workspace=d.workspace;S.agents=d.agents||[];S.browserControl=d.browser_control||S.browserControl;applyState();
-      const models=d.models||[];S.state.models=models;populateModelSelector(models);renderOffice();renderAgents();renderJobs();
-      setRuntime(true,`V${d.version||''} · ${models.length} modelos`);
-      const note=$('#engineNote');if(note)note.textContent=`${models.length} modelos locais reais: ${models.map(m=>m.name).join(', ')}. Carregamento sob demanda; sem APIs externas de IA.`;
+      const models=d.models||[];const sel=$('#chatModel');if(sel){const val=sel.value||'auto';sel.innerHTML='<option value="auto">AUTO · equipe</option>'+models.filter(m=>m.available!==false&&m.id!=='auto').map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');sel.value=[...sel.options].some(o=>o.value===val)?val:'auto'}
+      const note=$('#engineNote');if(note)note.textContent=`${models.filter(m=>m.id!=='auto').length||4} modelos locais reais, carregados sob demanda. Sem APIs externas de ChatGPT/Claude.`;
+      renderOffice();
     }catch(e){toast(e,true)}
   }
 
-  function populateModelSelector(models){
-    const sel=$('#chatModel');if(!sel)return;
-    const value=sel.value||'auto';
-    sel.innerHTML='<option value="auto">AUTO · equipe</option>'+models.filter(m=>m.available!==false).map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
-    sel.value=[...sel.options].some(o=>o.value===value)?value:'auto';
+  async function bootCompat(){
+    ensureChatChrome();
+    document.title='007 Workspace V8';
+    const brandMode=$('#brandMode');if(brandMode)brandMode.textContent='V8.1 · Local models';
+    const internalBtn=$('#toggleInternal');if(internalBtn)internalBtn.onclick=()=>{S.internalOpen=!S.internalOpen;renderInternal()};
+    await refreshState();await loadConversations();await loadJobs();await refreshBrowser(false);connectRealtime();
+    const route=new URLSearchParams(location.search).get('view');if(route==='office')setRoute('office',false);
+    S.compatReady=true;
+    clearInterval(S.browserFallback);S.browserFallback=setInterval(()=>{const j=currentJob();const browserTab=$('[data-work-tab="browser"]')?.classList.contains('active');if(j&&(S.route==='browser'||browserTab))refreshBrowser(false)},3500);
+    renderOffice();renderChat();updateRunStrip();
   }
 
-  function upgradeChatChrome(){
-    const head=$('.workHead');if(!head)return;
-    const first=head.firstElementChild;if(first){const b=$('b',first);if(b)b.textContent='Equipe';const s=$('small',first);if(s)s.textContent='AUTO · execução persistente';}
-    const foot=$('.composerFoot');if(foot&&!$('.v7ChatModelHint',foot)){const hint=document.createElement('span');hint.className='v7ChatModelHint';hint.innerHTML='<i></i><span>Modelos locais</span>';foot.insertBefore(hint,foot.lastElementChild)}
-  }
+  renderAgents=function(){
+    const h=$('#agentGrid');if(!h)return;h.innerHTML=arr(S.agents).map(a=>`<article class="agentCard v81AgentCard" style="--agent-color:${esc(a.model_accent||COLORS[a.role_key]||'#7c5cff')}"><div class="agentCardTop"><span class="agentBadge">${esc(SHORT[a.role_key]||'AI')}</span><span class="statePill ${a.enabled!==false?'on':''}">${a.enabled!==false?'Ativo':'Desativado'}</span></div><h3>${esc(a.name||modelName(a))}</h3><p>${esc(modelName(a))} · ${esc(a.role_label||'')}</p><span class="modelRepo">${esc(a.model_repo||a.engine||a.model||'')}</span><div class="modelStatusLine"><i class="${a.loaded?'loaded':''}"></i><span>${a.loaded?'Carregado agora':'Disponível sob demanda'} · local</span></div><div class="agentMeta">${arr(a.tools).slice(0,7).map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div><div class="cardActions"><button data-config-agent="${esc(a.id)}">Configurar</button></div></article>`).join('');$$('[data-config-agent]').forEach(b=>b.onclick=()=>{if(typeof editAgent==='function')editAgent(b.dataset.configAgent)})
+  };
 
-  // Replace hard-coded Qwen labels left by the previous UI layer.
-  const oldApplyState=applyState;
-  applyState=function(){oldApplyState();const count=S.state?.models?.length||0;const note=$('#engineNote');if(note&&count)note.textContent=`${count} modelos locais reais disponíveis. AUTO roteia por tarefa.`;renderOffice();renderAgents()};
-
-  // Make the office shortcut the natural entry point when PWA shortcut asks for it.
-  function honorRoute(){const q=new URLSearchParams(location.search).get('view');if(q==='office')setRoute('office',false)}
-
-  upgradeChatChrome();
-  refreshV7State().then(()=>{honorRoute();loadJobs().then(renderOffice);});
-  setTimeout(()=>{upgradeChatChrome();renderOffice();renderAgents();},800);
+  ensureChatChrome();
+  setTimeout(()=>bootCompat().catch(e=>toast(e,true)),80);
 })();
