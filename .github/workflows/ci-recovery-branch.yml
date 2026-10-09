@@ -59,9 +59,18 @@ jobs:
   runtime-smoke:
     needs: validate-recovery
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 25
     env:
-      PREVIEW_SPACE: china12n/007-ai-agent-runtime-recovery-ci
+      AGENT_CONTROL_TOKEN: ci-control-token
+      AGENT_DB_PATH: /tmp/007-recovery-ci.db
+      BROWSER_DATA_DIR: /tmp/007-recovery-browser
+      MODEL_QWEN_PLANNER: sshleifer/tiny-gpt2
+      MODEL_DEEPSEEK_RESEARCH: sshleifer/tiny-gpt2
+      MODEL_QWEN_CODER: sshleifer/tiny-gpt2
+      MODEL_SMOLLM_REVIEW: sshleifer/tiny-gpt2
+      MODEL_MAX_SECONDS: '15'
+      TOOL_STEP_TIMEOUT_SECONDS: '20'
+      MAX_NEW_TOKENS: '120'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,134 +78,109 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install --quiet --upgrade huggingface_hub requests
-      - name: Deploy ephemeral runtime preview
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      - name: Install CPU runtime dependencies
+        run: |
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --quiet fastapi uvicorn requests -r hf-space/requirements.txt
+      - name: Start recovery runtime
+        working-directory: hf-space
+        run: |
+          uvicorn main_v16:app --host 127.0.0.1 --port 7860 > /tmp/007-runtime.log 2>&1 &
+          echo $! > /tmp/007-runtime.pid
+          for i in $(seq 1 90); do
+            if curl -fsS -H 'X-Agent-Token: ci-control-token' http://127.0.0.1:7860/health > /tmp/health.json; then
+              cat /tmp/health.json
+              exit 0
+            fi
+            if ! kill -0 "$(cat /tmp/007-runtime.pid)" 2>/dev/null; then
+              cat /tmp/007-runtime.log
+              exit 1
+            fi
+            sleep 2
+          done
+          cat /tmp/007-runtime.log
+          exit 1
+      - name: Smoke simple route, persisted chunks and no team fan-out
         run: |
           python - <<'PY'
-          import hashlib, os, time
-          from huggingface_hub import HfApi
+          import json, time, uuid, requests
 
-          token = os.environ.get('HF_TOKEN')
-          if not token:
-              raise SystemExit('HF_TOKEN secret is missing')
-          repo_id = os.environ['PREVIEW_SPACE']
-          api = HfApi(token=token)
-          api.create_repo(repo_id=repo_id, repo_type='space', space_sdk='docker', private=True, exist_ok=True)
-          control = hashlib.sha256((token + '|007-ai-recovery-ci-v1').encode()).hexdigest()
-          api.add_space_secret(repo_id=repo_id, key='AGENT_CONTROL_TOKEN', value=control)
-          api.add_space_variable(repo_id=repo_id, key='LOCAL_MODEL', value='Qwen/Qwen2.5-3B-Instruct')
-          api.add_space_variable(repo_id=repo_id, key='MAX_NEW_TOKENS', value='360')
-          api.add_space_variable(repo_id=repo_id, key='MODEL_MAX_SECONDS', value='45')
-          api.add_space_variable(repo_id=repo_id, key='TOOL_STEP_TIMEOUT_SECONDS', value='45')
-          api.upload_folder(
-              repo_id=repo_id,
-              repo_type='space',
-              folder_path='hf-space',
-              ignore_patterns=['__pycache__/**', '*.pyc', '.DS_Store', 'agent.db*', 'browser-data/**'],
-              commit_message='CI recovery runtime preview',
-          )
-          terminal = {'RUNNING','RUNTIME_ERROR','BUILD_ERROR','CONFIG_ERROR','PAUSED','SLEEPING'}
-          runtime = None
-          for _ in range(120):
-              runtime = api.get_space_runtime(repo_id=repo_id)
-              print('HF_STAGE', runtime.stage)
-              if runtime.stage in terminal:
-                  break
-              time.sleep(5)
-          stage = getattr(runtime, 'stage', 'UNKNOWN')
-          if stage != 'RUNNING':
-              raise SystemExit(f'Preview Space did not become RUNNING: {stage}')
-          print('PREVIEW_RUNTIME_RUNNING')
-          PY
-      - name: Smoke test simple chat route and streaming
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-        run: |
-          python - <<'PY'
-          import hashlib, os, time, uuid, requests
-
-          hf_token = os.environ['HF_TOKEN']
-          control = hashlib.sha256((hf_token + '|007-ai-recovery-ci-v1').encode()).hexdigest()
-          base = 'https://china12n-007-ai-agent-runtime-recovery-ci.hf.space'
-          headers = {'Authorization': f'Bearer {hf_token}', 'X-Agent-Token': control, 'Accept': 'application/json'}
-
-          health = requests.get(base + '/health', headers=headers, timeout=30)
+          base = 'http://127.0.0.1:7860'
+          headers = {'X-Agent-Token':'ci-control-token','Accept':'application/json'}
+          health = requests.get(base + '/health', headers=headers, timeout=10)
           health.raise_for_status()
           info = health.json()
           assert info.get('version') == '6.2.0', info
           assert info.get('complexity_router') is True, info
           assert info.get('safe_message_stream') is True, info
 
-          created = requests.post(base + '/api/chat/sessions', headers={**headers, 'Content-Type':'application/json'}, json={'title':'CI simple chat','privacy':'private'}, timeout=30)
+          created = requests.post(
+              base + '/api/chat/sessions',
+              headers={**headers,'Content-Type':'application/json'},
+              json={'title':'CI simple chat','privacy':'private'},
+              timeout=10,
+          )
           created.raise_for_status()
           sid = created.json()['id']
-
+          key = 'ci_' + uuid.uuid4().hex
           payload = {
               'message':'Oi',
               'session_id':sid,
               'model':'auto',
               'autonomy':'balanced',
-              'idempotency_key':'ci_' + uuid.uuid4().hex,
-              'client_request_id':'ci_' + uuid.uuid4().hex,
+              'idempotency_key':key,
+              'client_request_id':key,
           }
           t0 = time.monotonic()
-          ack = requests.post(base + '/api/v6/jobs', headers={**headers, 'Content-Type':'application/json'}, json=payload, timeout=30)
+          ack = requests.post(base + '/api/v6/jobs', headers={**headers,'Content-Type':'application/json'}, json=payload, timeout=10)
           ack.raise_for_status()
           ack_ms = int((time.monotonic()-t0)*1000)
           job = ack.json()
           jid = job['id']
           print('ACK_MS', ack_ms)
-          assert ack_ms < 10000, f'ACK too slow in preview: {ack_ms}ms'
+          assert ack_ms < 3000, f'ACK too slow on local runtime: {ack_ms}ms'
 
-          terminal = {'completed','failed','canceled','cancelled'}
           final = None
-          for _ in range(100):
-              res = requests.get(base + f'/api/v6/jobs/{jid}', headers=headers, timeout=30)
+          for _ in range(90):
+              res = requests.get(base + f'/api/v6/jobs/{jid}', headers=headers, timeout=10)
               res.raise_for_status()
               final = res.json()
               print('JOB_STATUS', final.get('status'), final.get('phase'))
-              if final.get('status') in terminal:
+              if final.get('status') in {'completed','failed','canceled','cancelled'}:
                   break
-              time.sleep(2)
+              time.sleep(1)
           assert final and final.get('status') == 'completed', final
           execution = final.get('execution') or {}
           assert execution.get('complexity') == 'simple', execution
+          assert execution.get('orchestrator') == 'single-agent-router', execution
           assert execution.get('tools_used') in ([], None), execution
 
-          events_res = requests.get(base + f'/api/v8/jobs/{jid}/events', headers=headers, timeout=30)
+          events_res = requests.get(base + f'/api/v8/jobs/{jid}/events', headers=headers, timeout=10)
           events_res.raise_for_status()
-          events = events_res.json()
-          if isinstance(events, dict):
-              events = events.get('events', [])
+          events_body = events_res.json()
+          events = events_body.get('events', events_body) if isinstance(events_body, dict) else events_body
           types = [e.get('event_type') for e in events if isinstance(e, dict)]
           print('EVENT_TYPES', types)
           assert 'route_selected' in types, types
           assert 'message_chunk' in types, types
+          assert 'agent_started' not in types, 'Simple greeting should not fan out to tool specialist/team'
 
-          hist = requests.get(base + '/api/chat/history', headers=headers, params={'session_id':sid,'limit':50}, timeout=30)
-          hist.raise_for_status()
-          messages = hist.json()
+          messages_res = requests.get(base + f'/api/v8/conversations/{sid}/messages', headers=headers, timeout=10)
+          messages_res.raise_for_status()
+          messages_body = messages_res.json()
+          messages = messages_body.get('messages', messages_body) if isinstance(messages_body, dict) else messages_body
           assistants = [m for m in messages if m.get('role') == 'assistant']
           assert assistants and assistants[-1].get('content','').strip(), messages
           assert '<think>' not in assistants[-1].get('content','').lower(), assistants[-1]
+          assert assistants[-1].get('status') == 'completed', assistants[-1]
           print('TOTAL_MS', int((time.monotonic()-t0)*1000))
           print('SIMPLE_CHAT_STREAM_SMOKE_OK')
           PY
-      - name: Cleanup ephemeral preview
+      - name: Runtime log on failure
+        if: failure()
+        run: cat /tmp/007-runtime.log || true
+      - name: Stop local runtime
         if: always()
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
-          python - <<'PY'
-          import os
-          from huggingface_hub import HfApi
-          token = os.environ.get('HF_TOKEN')
-          if token:
-              try:
-                  HfApi(token=token).delete_repo(repo_id=os.environ['PREVIEW_SPACE'], repo_type='space', missing_ok=True)
-                  print('PREVIEW_SPACE_REMOVED')
-              except Exception as exc:
-                  print('cleanup warning:', type(exc).__name__)
-          PY
+          if [ -f /tmp/007-runtime.pid ]; then kill "$(cat /tmp/007-runtime.pid)" 2>/dev/null || true; fi
