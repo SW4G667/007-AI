@@ -278,7 +278,7 @@
         <svg class="worker" role="img" aria-label="${esc(agent.name||modelName(agent))} · ${esc(state.label)}" viewBox="0 0 54 82" focusable="false">
  <ellipse class="avatarGround" cx="27" cy="76" rx="21" ry="5"/>
  <path class="avatarChair" d="M11 48Q11 43 16 43H39Q44 43 44 48V58H39V50H16V58H11ZM15 58H40L44 64H11Z"/>
- <path class="avatarLegs avatarClothesShade" d="M19 53H27V69L23 75L18 72L21 65ZM29 53H36L37 66L42 72L38 76L30 70Z"/>
+ <path class="avatarLegs avatarClothesShade" d="M18 49H26L34 55Q38 58 35 61H29L23 57L22 69H17L18 56ZM28 50H35L41 55Q44 58 41 61H35L31 57L33 69H28L27 56Z"/><path class="avatarShoes" d="M16 68H23L23 72Q20 76 15 74L15 71ZM28 68H34L39 73Q38 76 32 75L28 72Z"/>
  <path class="avatarTorso avatarClothes" d="M15 30Q19 25 25 24H32Q38 25 41 31L39 51Q28 57 16 51Z"/>
  <path class="avatarClothesShade" d="M28 26L40 31L38 50L29 53Z" opacity=".6"/>
  <path class="avatarNeck avatarSkin" d="M23 21H33V29Q28 33 23 29Z"/>
