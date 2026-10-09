@@ -7,7 +7,7 @@
   const MODEL_BY_ROLE={planner:'Qwen',researcher:'DeepSeek',builder:'Qwen Coder',reviewer:'SmolLM'};
   const SHORT={planner:'Q',researcher:'D',builder:'QC',reviewer:'S'};
   const COLORS={planner:'#8b72ff',researcher:'#36c99a',builder:'#cf6de4',reviewer:'#dfb75d'};
-  const HOME={planner:{x:20,y:34},researcher:{x:50,y:27},builder:{x:80,y:34},reviewer:{x:50,y:78}};
+  const HOME={planner:{x:18,y:38},researcher:{x:50,y:38},builder:{x:82,y:38},reviewer:{x:50,y:78}};
   const HUB={planner:{x:44,y:47},researcher:{x:56,y:47},builder:{x:45,y:59},reviewer:{x:55,y:59}};
   const nowSec=()=>Date.now()/1000;
   const uuid=()=>crypto.randomUUID?crypto.randomUUID():`r_${Date.now()}_${Math.random().toString(16).slice(2)}`;
@@ -290,11 +290,13 @@
   <path class="avatarSkin" d="M36 31Q40 30 43 34L47 41Q49 45 45 47Q42 48 40 44L35 38Z"/>
   <path class="avatarSleeve avatarClothes" d="M34 30L40 32L43 38L37 41Z"/>
  </g>
- <path class="avatarFace avatarSkin" d="M20 10Q20 4 27 4Q35 4 35 12V19Q33 25 27 25Q21 23 20 17Z"/>
- <path class="avatarSkinLight" d="M27 6Q33 7 33 13L32 19Q30 22 27 22Z" opacity=".62"/>
- <path class="avatarHair" d="M19 13Q17 6 23 3Q31-1 36 6L36 12L32 10L30 14L26 10L23 15L21 13Z"/>
- <path class="avatarEye" d="M23 16h2M30 16h2" stroke="#332d29" stroke-width="1.8" stroke-linecap="round"/>
- <path d="M26 20Q28 21 30 20" fill="none" stroke="#8c5d4c" stroke-width="1.2" stroke-linecap="round"/>
+ <g class="avatarHead">
+  <path class="avatarFace avatarSkin" d="M20 10Q20 4 27 4Q35 4 35 12V19Q33 25 27 25Q21 23 20 17Z"/>
+  <path class="avatarSkinLight" d="M27 6Q33 7 33 13L32 19Q30 22 27 22Z" opacity=".62"/>
+  <path class="avatarHair" d="M19 13Q17 6 23 3Q31-1 36 6L36 12L32 10L30 14L26 10L23 15L21 13Z"/>
+  <path class="avatarEye" d="M23 16h2M30 16h2" stroke="#332d29" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M26 20Q28 21 30 20" fill="none" stroke="#8c5d4c" stroke-width="1.2" stroke-linecap="round"/>
+ </g>
  <circle class="avatarBadge" cx="38" cy="31" r="3"/>
 </svg>
         <div class="agentLabel"><div><b>${esc(agent.name||modelName(agent))}</b><small>${esc(modelName(agent))}</small></div><em>${esc(state.label)}</em></div>
