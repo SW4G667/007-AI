@@ -7,7 +7,7 @@
   const MODEL_BY_ROLE={planner:'Qwen',researcher:'DeepSeek',builder:'Qwen Coder',reviewer:'SmolLM'};
   const SHORT={planner:'Q',researcher:'D',builder:'QC',reviewer:'S'};
   const COLORS={planner:'#8b72ff',researcher:'#36c99a',builder:'#cf6de4',reviewer:'#dfb75d'};
-  const HOME={planner:{x:18,y:38},researcher:{x:50,y:38},builder:{x:82,y:38},reviewer:{x:50,y:78}};
+  const HOME={planner:{x:25,y:38},researcher:{x:75,y:38},builder:{x:30,y:78},reviewer:{x:70,y:78}};
   const HUB={planner:{x:44,y:47},researcher:{x:56,y:47},builder:{x:45,y:59},reviewer:{x:55,y:59}};
   const nowSec=()=>Date.now()/1000;
   const uuid=()=>crypto.randomUUID?crypto.randomUUID():`r_${Date.now()}_${Math.random().toString(16).slice(2)}`;
