@@ -168,8 +168,8 @@ button,input,textarea,select{font-size:13px}
 .officeCanvas.officeIsometric .officeTop{z-index:10;left:14px;right:14px;top:12px;min-height:42px;padding:8px 12px;border:1px solid rgba(84,104,85,.22);border-radius:13px;background:rgba(244,247,238,.9);color:#36483a;box-shadow:0 6px 18px rgba(39,58,41,.1);backdrop-filter:blur(8px)}
 .officeCanvas.officeIsometric .officeTop .statusDot{background:#4caa77;box-shadow:0 0 0 4px rgba(76,170,119,.12)}
 .officeCanvas.officeIsometric .stations{position:absolute;inset:13% 1.5% 4%;z-index:4}
-.officeCanvas.officeIsometric .officeAgent{width:184px;height:132px;z-index:5;filter:drop-shadow(0 12px 10px rgba(47,62,45,.2));transition:left .7s cubic-bezier(.22,.75,.2,1),top .7s cubic-bezier(.22,.75,.2,1),filter .25s}
-.officeCanvas.officeIsometric .officeAgent:hover{z-index:9;filter:drop-shadow(0 16px 12px rgba(47,62,45,.27))}
+.officeCanvas.officeIsometric .officeAgent{width:184px;height:132px;z-index:5;transform:translate(-50%,-32%);filter:drop-shadow(0 12px 10px rgba(47,62,45,.2));transition:left .7s cubic-bezier(.22,.75,.2,1),top .7s cubic-bezier(.22,.75,.2,1),filter .25s}
+.officeCanvas.officeIsometric .officeAgent:focus-visible{outline:3px solid #705a9d;outline-offset:5px;border-radius:12px}.officeCanvas.officeIsometric .officeAgent:hover{z-index:9;filter:drop-shadow(0 16px 12px rgba(47,62,45,.27))}
 .officeCanvas.officeIsometric .stationGlow{top:32px;width:142px;height:66px;background:radial-gradient(ellipse,rgba(247,229,179,.28),transparent 72%);filter:blur(11px)}
 .officeCanvas.officeIsometric .stationDesk{
   top:0;height:71px;
@@ -243,7 +243,7 @@ button,input,textarea,select{font-size:13px}
  .officeCanvas.officeIsometric{min-height:590px;border-radius:17px}
  .officeCanvas.officeIsometric .officeTop{left:8px;right:8px;top:8px;min-height:38px;padding:7px 9px}
  .officeCanvas.officeIsometric .stations{inset:15% 0 4%}
- .officeCanvas.officeIsometric .officeAgent{width:146px;height:124px}
+ .officeCanvas.officeIsometric .officeAgent{width:146px;height:124px;transform:translate(-50%,-30%)}
  .officeCanvas.officeIsometric .stationDesk{height:62px}
  .officeCanvas.officeIsometric .stationMonitor{top:-18px;width:78px;height:49px}
  .officeCanvas.officeIsometric .monitorScreen{bottom:11px}
