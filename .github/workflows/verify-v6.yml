@@ -3,11 +3,13 @@ name: Verify 007 Platform V6
 on:
   workflow_dispatch:
   push:
-    branches: [platform-v6-rework]
+    branches: [main, platform-v6-final]
     paths:
       - 'index.html'
       - 'ui-v6.css'
       - 'ui-v6.js'
+      - 'manifest.webmanifest'
+      - 'sw.js'
       - 'api/**'
       - 'hf-space/main_v12.py'
       - 'hf-space/browser_runtime.py'
@@ -26,15 +28,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Python syntax
         run: |
           python -m py_compile hf-space/main_v12.py hf-space/browser_runtime.py
-      - name: JavaScript syntax
+      - name: JavaScript and manifest syntax
         run: |
           node --check ui-v6.js
           node --check api/agent.js
           node --check api/events.js
           node --check api/magnus-webhook.js
+          node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest','utf8')); console.log('manifest ok')"
       - name: V6 UI contract
         run: |
           grep -q 'ui-v6.css' index.html
@@ -57,3 +63,5 @@ jobs:
           grep -q 'PRIVATE' supabase/migrations/001_platform_v6.sql
           grep -q 'SHARED_WITH_TEAM' supabase/migrations/001_platform_v6.sql
           grep -q 'is_workspace_member' supabase/migrations/001_platform_v6.sql
+      - name: V6 verification passed
+        run: echo VERIFY_V6_OK
