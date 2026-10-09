@@ -72,7 +72,41 @@
       const decor=document.createElement('div');
       decor.className='officeRoomDecor';
       decor.setAttribute('aria-hidden','true');
-      decor.innerHTML="<svg class=\"roomIllustration\" viewBox=\"0 0 1000 760\" preserveAspectRatio=\"none\" aria-hidden=\"true\">\n<defs>\n <linearGradient id=\"officeWall\" x2=\"0\" y2=\"1\"><stop stop-color=\"#e6ebdf\"/><stop offset=\"1\" stop-color=\"#c5d1c2\"/></linearGradient>\n <linearGradient id=\"officeFloor\" x2=\".2\" y2=\"1\"><stop stop-color=\"#b8c8ae\"/><stop offset=\"1\" stop-color=\"#859b83\"/></linearGradient>\n <linearGradient id=\"officeWindow\" x2=\"0\" y2=\"1\"><stop stop-color=\"#b8d8ca\"/><stop offset=\"1\" stop-color=\"#91b5a0\"/></linearGradient>\n <linearGradient id=\"officeWood\" x2=\"0\" y2=\"1\"><stop stop-color=\"#bd9972\"/><stop offset=\"1\" stop-color=\"#8d6c4e\"/></linearGradient>\n <linearGradient id=\"officeMachine\" x2=\"0\" y2=\"1\"><stop stop-color=\"#cbd5c5\"/><stop offset=\"1\" stop-color=\"#9ba994\"/></linearGradient>\n <filter id=\"roomShadow\" x=\"-30%\" y=\"-30%\" width=\"160%\" height=\"180%\"><feGaussianBlur stdDeviation=\"12\"/></filter>\n</defs>\n<rect width=\"1000\" height=\"760\" fill=\"#aebda9\"/>\n<path d=\"M42 42H958V380H42Z\" fill=\"url(#officeWall)\"/>\n<path d=\"M42 42H958V380H42Z\" fill=\"none\" stroke=\"#9eae9d\" stroke-width=\"5\"/>\n<path d=\"M42 78H958M42 344H958\" stroke=\"#b2c0af\" stroke-width=\"3\"/>\n<g stroke=\"#a8b6a4\" stroke-width=\"3\" opacity=\".65\"><path d=\"M94 42V344M184 42V344M274 42V344M364 42V344M454 42V344M544 42V344M634 42V344M724 42V344M814 42V344M904 42V344\"/></g>\n<path d=\"M24 354H976V382H24Z\" fill=\"#887c68\"/>\n<path d=\"M25 380L975 380L1090 730L-90 730Z\" fill=\"url(#officeFloor)\"/>\n<path d=\"M25 380L975 380L1090 730L-90 730Z\" fill=\"none\" stroke=\"#758a75\" stroke-width=\"5\"/>\n<g stroke=\"#738873\" stroke-width=\"2\" opacity=\".24\"><path d=\"M60 432H940M24 492H976M-15 560H1015M-50 634H1050\"/><path d=\"M168 381L82 730M310 381L272 730M452 381L462 730M594 381L652 730M736 381L842 730M878 381L1032 730\"/></g>\n<g>\n <rect x=\"348\" y=\"104\" width=\"280\" height=\"190\" rx=\"8\" fill=\"#869987\" stroke=\"#687d6e\" stroke-width=\"8\"/>\n <rect x=\"362\" y=\"118\" width=\"252\" height=\"162\" rx=\"3\" fill=\"url(#officeWindow)\"/>\n <path d=\"M488 118V280M362 198H614\" stroke=\"#e5eadf\" stroke-width=\"9\"/>\n <path d=\"M363 252L428 190L481 238L538 170L613 238V280H363Z\" fill=\"#799a80\" opacity=\".4\"/>\n <path d=\"M372 273L449 221L500 261L568 208L608 245V280H372Z\" fill=\"#66866d\" opacity=\".48\"/>\n</g>\n<g>\n <circle cx=\"835\" cy=\"160\" r=\"40\" fill=\"#f3f0e3\" stroke=\"#879681\" stroke-width=\"8\"/>\n <circle cx=\"835\" cy=\"160\" r=\"3.5\" fill=\"#59695a\"/>\n <path d=\"M835 160V132M835 160L855 174\" stroke=\"#59695a\" stroke-width=\"5\" stroke-linecap=\"round\"/>\n <path d=\"M835 120V126M875 160H869M835 200V194M795 160H801\" stroke=\"#879681\" stroke-width=\"3\"/>\n</g>\n<g>\n <path d=\"M83 281H270\" stroke=\"#796b58\" stroke-width=\"13\" stroke-linecap=\"round\"/>\n <path d=\"M96 292V330M258 292V330\" stroke=\"#796b58\" stroke-width=\"7\"/>\n <rect x=\"104\" y=\"230\" width=\"34\" height=\"48\" rx=\"3\" fill=\"#7c9478\"/>\n <rect x=\"151\" y=\"246\" width=\"29\" height=\"32\" rx=\"3\" fill=\"#c3986d\"/>\n <rect x=\"194\" y=\"235\" width=\"43\" height=\"43\" rx=\"3\" fill=\"#9ba98b\"/>\n <path d=\"M108 239H134M155 255H176M199 244H230\" stroke=\"#e8e5d8\" stroke-width=\"3\" opacity=\".8\"/>\n</g>\n<g>\n <ellipse cx=\"165\" cy=\"638\" rx=\"54\" ry=\"16\" fill=\"#344a38\" opacity=\".18\" filter=\"url(#roomShadow)\"/>\n <path d=\"M143 596H190L183 651H150Z\" fill=\"#8d7457\"/><path d=\"M143 596H190L186 608H146Z\" fill=\"#b29470\"/>\n <path d=\"M163 601C140 569 133 551 146 526C166 538 173 564 168 596Z\" fill=\"#54775a\"/>\n <path d=\"M161 599C176 562 193 548 210 552C207 579 186 597 166 606Z\" fill=\"#72946d\"/>\n <path d=\"M157 596C142 573 114 570 106 580C120 599 140 605 161 603Z\" fill=\"#698a64\"/>\n <path d=\"M164 585C164 548 177 528 194 524C201 550 186 578 168 594Z\" fill=\"#456d53\"/>\n <path d=\"M158 602C157 572 163 550 170 532\" stroke=\"#d8ddc8\" stroke-width=\"3\" opacity=\".4\"/>\n</g>\n<g>\n <ellipse cx=\"880\" cy=\"640\" rx=\"68\" ry=\"16\" fill=\"#344a38\" opacity=\".2\" filter=\"url(#roomShadow)\"/>\n <path d=\"M822 500H926V647H822Z\" fill=\"#9b805e\" stroke=\"#766147\" stroke-width=\"6\"/>\n <path d=\"M822 546H926M822 594H926\" stroke=\"#766147\" stroke-width=\"5\"/>\n <circle cx=\"908\" cy=\"523\" r=\"4\" fill=\"#e0c99f\"/><circle cx=\"908\" cy=\"570\" r=\"4\" fill=\"#e0c99f\"/><circle cx=\"908\" cy=\"617\" r=\"4\" fill=\"#e0c99f\"/>\n <path d=\"M839 514H886V536H839ZM839 561H886V583H839ZM839 609H886V632H839Z\" fill=\"#b79a73\"/>\n</g>\n<g>\n <ellipse cx=\"932\" cy=\"420\" rx=\"45\" ry=\"12\" fill=\"#344a38\" opacity=\".16\" filter=\"url(#roomShadow)\"/>\n <path d=\"M890 249H970V428H890Z\" fill=\"url(#officeMachine)\" stroke=\"#748678\" stroke-width=\"7\"/>\n <rect x=\"902\" y=\"264\" width=\"56\" height=\"83\" rx=\"4\" fill=\"#31453c\"/>\n <rect x=\"908\" y=\"270\" width=\"44\" height=\"71\" rx=\"2\" fill=\"#91ac91\"/>\n <path d=\"M908 291H952M908 314H952\" stroke=\"#dae0d0\" stroke-width=\"4\" opacity=\".6\"/>\n <circle cx=\"962\" cy=\"365\" r=\"4\" fill=\"#596c59\"/><rect x=\"904\" y=\"379\" width=\"53\" height=\"22\" rx=\"3\" fill=\"#748a75\"/>\n <path d=\"M918 385H943\" stroke=\"#e8eadf\" stroke-width=\"3\"/>\n</g>\n<g opacity=\".92\">\n <path d=\"M431 692H569\" stroke=\"#6f5e4a\" stroke-width=\"10\" stroke-linecap=\"round\"/>\n <path d=\"M445 700V729M555 700V729\" stroke=\"#6f5e4a\" stroke-width=\"7\"/>\n <path d=\"M432 684L500 652L568 684L500 714Z\" fill=\"#bd9b72\" stroke=\"#7d674d\" stroke-width=\"4\"/>\n <path d=\"M449 676L500 654L551 676L500 697Z\" fill=\"#d2b58e\"/>\n <path d=\"M401 688L429 674L448 686L421 701Z\" fill=\"#a98965\" stroke=\"#6f5e4a\" stroke-width=\"4\"/>\n <path d=\"M552 686L571 674L599 688L579 701Z\" fill=\"#a98965\" stroke=\"#6f5e4a\" stroke-width=\"4\"/>\n</g>\n<path d=\"M86 102H260V144H86Z\" rx=\"7\" fill=\"#f0f1e7\" stroke=\"#aab7a5\" stroke-width=\"3\"/>\n<text x=\"173\" y=\"129\" text-anchor=\"middle\" fill=\"#596d5b\" font-family=\"system-ui,sans-serif\" font-size=\"17\" font-weight=\"800\" letter-spacing=\"3\">007 STUDIO</text>\n</svg>";
+      decor.innerHTML=`<svg class="roomIllustration" viewBox="0 0 1000 760" preserveAspectRatio="none" aria-hidden="true">
+<defs>
+ <linearGradient id="subFloor" x1="0" y1="0" x2="0.85" y2="1"><stop stop-color="#819780"/><stop offset=".52" stop-color="#607b70"/><stop offset="1" stop-color="#405a55"/></linearGradient>
+ <linearGradient id="subWallL" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#3c4d4c"/><stop offset="1" stop-color="#202e30"/></linearGradient>
+ <linearGradient id="subWallR" x1="1" y1="0" x2="0" y2="1"><stop stop-color="#475958"/><stop offset="1" stop-color="#273637"/></linearGradient>
+ <linearGradient id="subMachine" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#405551"/><stop offset="1" stop-color="#1e302f"/></linearGradient>
+ <radialGradient id="subLamp"><stop stop-color="#ffd995" stop-opacity=".55"/><stop offset="1" stop-color="#ffd995" stop-opacity="0"/></radialGradient>
+ <filter id="subShadow" x="-.4" y="-.4" width="1.8" height="1.9"><feGaussianBlur stdDeviation="13"/></filter>
+</defs>
+<rect width="1000" height="760" fill="#111a1b"/>
+<path d="M0 0H1000V760H0Z" fill="#0e1718"/>
+<path d="M500 84 920 330 920 472 500 225 80 472 80 330Z" fill="#182425" opacity=".6"/>
+<polygon points="80,330 500,84 500,225 80,472" fill="url(#subWallL)"/>
+<polygon points="500,84 920,330 920,472 500,225" fill="url(#subWallR)"/>
+<path d="M80 330 500 84 920 330" fill="none" stroke="#73807a" stroke-width="12" stroke-linecap="round"/>
+<path d="M80 472 500 225 920 472" fill="none" stroke="#101819" stroke-width="18"/>
+<path d="M80 463 500 216 920 463" fill="none" stroke="#839083" stroke-width="5" opacity=".58"/>
+<g stroke="#75817a" stroke-width="3" opacity=".34"><path d="M150 428V289M225 385V245M300 340V202M375 296V158M450 252V112"/><path d="M550 112V252M625 158V296M700 202V340M775 245V385M850 289V428"/></g>
+<g fill="#172122" stroke="#66756d" stroke-width="4"><path d="M130 355 254 282 254 342 130 415Z"/><path d="M150 354 234 305 234 344 150 394Z"/><path d="M744 282 867 355 867 414 744 342Z"/><path d="M765 305 848 354 848 393 765 345Z"/></g>
+<g stroke="#c28e59" stroke-width="7" fill="none" opacity=".85"><path d="M116 281 459 80 493 100"/><path d="M884 281 541 80 507 100"/></g>
+<g fill="url(#subLamp)"><ellipse cx="276" cy="277" rx="98" ry="78"/><ellipse cx="724" cy="277" rx="98" ry="78"/><ellipse cx="500" cy="128" rx="95" ry="72"/></g>
+<g fill="#ffd68d"><circle cx="276" cy="277" r="5"/><circle cx="724" cy="277" r="5"/><circle cx="500" cy="128" r="5"/></g>
+<polygon points="80,472 500,225 920,472 500,711" fill="url(#subFloor)"/>
+<polygon points="80,472 500,225 920,472 500,711" fill="none" stroke="#9aad92" stroke-width="6" opacity=".72"/>
+<path d="M500 236 500 704M120 495 880 495M206 546 794 546M300 600 700 600M393 654 607 654" stroke="#bfd0ad" stroke-width="2" opacity=".13"/>
+<path d="M205 400 500 572 795 400M319 333 500 438 681 333M135 443 500 656 865 443" fill="none" stroke="#c8d5b7" stroke-width="2" opacity=".13"/>
+<path d="M88 485 500 720 912 485" fill="none" stroke="#172626" stroke-width="16" opacity=".74"/>
+<g><ellipse cx="794" cy="505" rx="76" ry="20" fill="#101918" opacity=".42" filter="url(#subShadow)"/><polygon points="742,355 792,326 838,352 788,382" fill="#61766a"/><polygon points="742,355 788,382 788,493 742,466" fill="url(#subMachine)" stroke="#192728" stroke-width="5"/><polygon points="788,382 838,352 838,463 788,493" fill="#1a2b2b" stroke="#162222" stroke-width="5"/><polygon points="752,365 784,383 784,438 752,420" fill="#182525" stroke="#94a991" stroke-width="3"/><path d="M758 378 778 389M758 392 778 404M758 406 778 418" stroke="#d1ad70" stroke-width="5" stroke-linecap="round"/><path d="M799 405 828 388" stroke="#69c9a2" stroke-width="5" stroke-linecap="round"/><path d="M799 424 825 409" stroke="#879d8c" stroke-width="4" stroke-linecap="round"/><path d="M798 457 828 440" stroke="#c68b56" stroke-width="5" stroke-linecap="round"/><text x="792" y="337" fill="#f3dfb5" font-family="system-ui,sans-serif" font-size="12" font-weight="800" letter-spacing="2">CAFÉ</text></g>
+<g><ellipse cx="209" cy="559" rx="42" ry="12" fill="#172322" opacity=".25"/><path d="M191 534H226L221 563H196Z" fill="#755940" stroke="#382f26" stroke-width="4"/><path d="M207 538C184 515 189 492 202 478 220 494 220 513 211 536Z" fill="#64826a"/><path d="M211 538C218 503 238 490 249 496 249 519 229 535 212 542Z" fill="#86a078"/><path d="M205 538C187 521 167 523 163 535 175 547 192 548 207 543Z" fill="#76936f"/><path d="M208 536C208 506 216 487 231 481" fill="none" stroke="#afc198" stroke-width="3" opacity=".7"/></g>
+<g><path d="M115 346H274" stroke="#111a1b" stroke-width="5" opacity=".5"/><path d="M142 339 178 318 211 337 175 358Z" fill="#344643" stroke="#172222" stroke-width="4"/><path d="M144 369V342M207 368V340" stroke="#172222" stroke-width="6"/><circle cx="177" cy="328" r="8" fill="#c88f59"/></g>
+<path d="M87 311H202" stroke="#d0a26a" stroke-width="4" opacity=".7"/>
+<text x="133" y="301" fill="#c7d0c4" font-family="system-ui,sans-serif" font-size="14" font-weight="800" letter-spacing="3">NÍVEL -1</text>
+<text x="144" y="324" fill="#95a49a" font-family="system-ui,sans-serif" font-size="9" letter-spacing="2">AGENT OFFICE</text>
+<g fill="#d0aa73" opacity=".7"><circle cx="493" cy="144" r="2"/><circle cx="507" cy="144" r="2"/><circle cx="493" cy="154" r="2"/><circle cx="507" cy="154" r="2"/></g>
+</svg>`;
       canvas.insertBefore(decor,canvas.querySelector('.collabHub')||canvas.firstChild);
     }
     const hub=canvas.querySelector('.collabHub');
@@ -85,7 +119,26 @@
 
   function syncOffice(){
     installRoomScene();
-    document.querySelectorAll('.officeAgent').forEach(applyAgent);
+    document.querySelectorAll('.officeAgent').forEach(el=>{
+      applyAgent(el);
+      const agent=arr(window.S?.agents).find(a=>a.id===el.dataset.agent)||arr(window.S?.agents).find(a=>a.role_key===el.dataset.role);
+      if(!agent)return;
+      const active=arr(window.S?.jobs).some(job=>job&&(job.agent_id===agent.id||job.role_key===agent.role_key)&&ACTIVE.has(String(job.status||'')));
+      const breaks=window.S.officeCoffeeBreaks||(window.S.officeCoffeeBreaks={});
+      if(active&&breaks[agent.id])delete breaks[agent.id];
+      const onBreak=!active&&!!breaks[agent.id];
+      const home=({planner:{x:25,y:38},researcher:{x:75,y:38},builder:{x:30,y:78},reviewer:{x:70,y:78}})[agent.role_key]||{x:50,y:55};
+      const target=onBreak?{x:76,y:60}:home;
+      const previousX=Number.parseFloat(el.style.getPropertyValue('--agent-x'));
+      const previousY=Number.parseFloat(el.style.getPropertyValue('--agent-y'));
+      if(Math.abs(previousX-target.x)>.1||Math.abs(previousY-target.y)>.1){
+        el.classList.add('walking');clearTimeout(el.__officeWalkTimer);
+        el.__officeWalkTimer=setTimeout(()=>el.classList.remove('walking'),1500);
+      }
+      el.classList.toggle('coffeeBreak',onBreak);
+      el.style.setProperty('--agent-x',target.x+'%');el.style.setProperty('--agent-y',target.y+'%');
+      el.dataset.location=onBreak?'coffee':'station';
+    });
     const hub=document.querySelector('.collabHub');
     if(hub){
       const active=arr(window.S?.jobs).filter(j=>ACTIVE.has(String(j?.status||'')));
@@ -101,8 +154,11 @@
     wrapped.__v9StateWrapped=true;window.renderOffice=wrapped;return true;
   }
 
+  window.refreshOfficeScene=()=>{syncOffice()};
   function boot(){
     wrapRenderer();syncOffice();
+    const teamChat=document.querySelector('#officeTalkTeam');
+    if(teamChat&&!teamChat.dataset.officeBound){teamChat.dataset.officeBound='1';teamChat.addEventListener('click',()=>{if(window.S)window.S.selectedAgentId=null;const title=document.querySelector('#workPanelTitle');if(title)title.textContent='Equipe';window.openChat?.(true);window.setWorkTab?.('chat');document.querySelector('#chatInput')?.focus()})}
     const host=document.querySelector('#officeStations');
     if(host&&!host.dataset.v9StateObserver){
       host.dataset.v9StateObserver='1';
