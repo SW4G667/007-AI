@@ -4,10 +4,12 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <meta name="theme-color" content="#0b0b0f" />
+  <meta name="color-scheme" content="dark" />
   <title>007 AI</title>
-  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="manifest" href="/manifest.webmanifest?v=32" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/ui-v3.css" />
+  <link rel="stylesheet" href="/ui-v3.css?v=32" />
+  <link rel="stylesheet" href="/ui-v4.css?v=32" />
 </head>
 <body>
   <div class="app" id="app">
@@ -65,10 +67,14 @@
         </button>
 
         <div class="topControls">
-          <label class="selectControl modelControl" title="Modelo">
+          <label class="selectControl modelControl" title="Modelo local">
             <span class="selectIcon">✦</span>
-            <select id="modelSelect" aria-label="Modelo">
+            <select id="modelSelect" aria-label="Modelo local">
               <option value="007-team">007 Team</option>
+              <option value="atlas-local">Atlas</option>
+              <option value="vega-local">Vega</option>
+              <option value="nova-local">Nova</option>
+              <option value="sentinel-local">Sentinel</option>
               <option value="qwen-local">Qwen Local</option>
             </select>
           </label>
@@ -93,13 +99,27 @@
       </header>
 
       <main class="viewHost">
+        <template id="welcomeTemplate">
+          <div class="welcome">
+            <div class="welcomeMark">7</div>
+            <h1>O que vamos fazer?</h1>
+            <p>Atlas, Vega, Nova e Sentinel trabalham juntos usando o modelo local, navegador, CRM e ferramentas reais do 007 AI.</p>
+            <div class="suggestions">
+              <button data-prompt="Procure no Google Maps negócios que podem precisar de um site e salve os melhores no CRM">Encontrar clientes</button>
+              <button data-prompt="Analise meus leads e diga quais eu deveria priorizar primeiro">Priorizar CRM</button>
+              <button data-prompt="Crie um plano completo para construir e entregar um site profissional">Criar projeto</button>
+              <button data-prompt="Mostre o que o navegador está fazendo agora">Ver execução</button>
+            </div>
+          </div>
+        </template>
+
         <section class="view active" id="view-chat" data-view-name="chat">
           <div class="chatStage">
             <div class="chatMessages" id="chatMessages">
-              <div class="welcome" id="welcomeState">
+              <div class="welcome">
                 <div class="welcomeMark">7</div>
                 <h1>O que vamos fazer?</h1>
-                <p>Peça uma tarefa inteira. O Agent Core decide quando usar navegador, CRM, projetos e revisão.</p>
+                <p>Atlas, Vega, Nova e Sentinel trabalham juntos usando o modelo local, navegador, CRM e ferramentas reais do 007 AI.</p>
                 <div class="suggestions">
                   <button data-prompt="Procure no Google Maps negócios que podem precisar de um site e salve os melhores no CRM">Encontrar clientes</button>
                   <button data-prompt="Analise meus leads e diga quais eu deveria priorizar primeiro">Priorizar CRM</button>
@@ -124,55 +144,90 @@
                   </button>
                 </div>
               </div>
-              <div class="composerNote">O agente pode cometer erros. O preview mostra o que foi realmente executado.</div>
+              <div class="composerNote">O preview mostra somente o que foi realmente executado. Todos os modelos desta tela são locais.</div>
             </div>
           </div>
         </section>
 
         <section class="view" id="view-office" data-view-name="office">
           <div class="sectionHead officeHead">
-            <div><h2>Escritório</h2><p>A equipe interna se move conforme a etapa real da execução.</p></div>
-            <div class="officeLegend"><span><i class="dotReady"></i>Pronto</span><span><i class="dotBusy"></i>Trabalhando</span></div>
+            <div><h2>Escritório</h2><p>Os quatro agentes locais caminham, conversam e mostram o que estão fazendo em tempo real.</p></div>
+            <div class="officeHeadActions">
+              <button class="officeTool active" id="autonomyToggle"><i></i>Autônomo ON</button>
+              <button class="officeTool" id="teamMeetBtn">Reunir equipe</button>
+              <div class="officeLegend"><span><i class="dotReady"></i>Pronto</span><span><i class="dotBusy"></i>Trabalhando</span></div>
+            </div>
           </div>
 
           <div class="officeLayout">
             <div class="officeFloor" id="officeFloor">
               <div class="floorGlow g1"></div><div class="floorGlow g2"></div>
-              <div class="officeWall"><span>007 LAB</span><div class="wallClock" id="wallClock">--:--</div></div>
+              <div class="officeWall">
+                <div class="officeWallBrand"><i></i><b>007 LOCAL LAB</b></div>
+                <div class="officeWindows"><i></i><i></i><i></i></div>
+                <div class="wallClock" id="wallClock">--:--</div>
+              </div>
 
-              <div class="desk desk-core" data-station="core">
-                <div class="deskTop"><div class="monitor"><span>CORE</span><i></i></div><div class="keyboard"></div></div>
+              <div class="desk desk-atlas" data-station="planner">
+                <div class="deskTop"><div class="monitor atlasMon"><span>ATLAS</span><i></i></div><div class="keyboard"></div></div>
                 <div class="deskLabel">Planejamento</div>
               </div>
-              <div class="desk desk-research" data-station="research">
-                <div class="deskTop"><div class="monitor browserMon"><span>WEB</span><i></i></div><div class="keyboard"></div></div>
+              <div class="desk desk-vega" data-station="researcher">
+                <div class="deskTop"><div class="monitor vegaMon"><span>VEGA</span><i></i></div><div class="keyboard"></div></div>
                 <div class="deskLabel">Pesquisa</div>
               </div>
-              <div class="desk desk-build" data-station="build">
-                <div class="deskTop"><div class="monitor codeMon"><span>&lt;/&gt;</span><i></i></div><div class="keyboard"></div></div>
+              <div class="desk desk-nova" data-station="builder">
+                <div class="deskTop"><div class="monitor novaMon"><span>NOVA</span><i></i></div><div class="keyboard"></div></div>
                 <div class="deskLabel">Construção</div>
               </div>
-              <div class="desk desk-review" data-station="review">
-                <div class="deskTop"><div class="monitor reviewMon"><span>QA</span><i></i></div><div class="keyboard"></div></div>
+              <div class="desk desk-sentinel" data-station="reviewer">
+                <div class="deskTop"><div class="monitor sentinelMon"><span>SENTINEL</span><i></i></div><div class="keyboard"></div></div>
                 <div class="deskLabel">Revisão</div>
               </div>
 
-              <div class="meetingTable"><div class="meetingScreen">TEAM</div></div>
+              <div class="meetingTable"><div class="meetingScreen">SYNC</div></div>
               <div class="plant p1"><i></i><i></i><i></i></div>
               <div class="plant p2"><i></i><i></i><i></i></div>
 
-              <div class="agent agent-core" data-agent="planner"><div class="agentBubble"></div><div class="head"><i></i></div><div class="body"></div><div class="legs"></div><span>Core</span></div>
-              <div class="agent agent-scout" data-agent="researcher"><div class="agentBubble"></div><div class="head"><i></i></div><div class="body"></div><div class="legs"></div><span>Scout</span></div>
-              <div class="agent agent-forge" data-agent="builder"><div class="agentBubble"></div><div class="head"><i></i></div><div class="body"></div><div class="legs"></div><span>Forge</span></div>
-              <div class="agent agent-audit" data-agent="reviewer"><div class="agentBubble"></div><div class="head"><i></i></div><div class="body"></div><div class="legs"></div><span>Audit</span></div>
+              <div class="agent agent-atlas" data-agent="planner">
+                <div class="agentBubble"></div><div class="agentShadow"></div>
+                <div class="figure"><div class="head"><div class="hair"></div><div class="eye left"></div><div class="eye right"></div><div class="mouth"></div><div class="headset"></div></div><div class="arm left"></div><div class="arm right"></div><div class="torso"></div><div class="legsV4"><div class="leg left"><div class="shoe"></div></div><div class="leg right"><div class="shoe"></div></div></div></div>
+                <div class="agentTag"><b>Atlas</b><small>Planejamento</small></div>
+              </div>
+              <div class="agent agent-vega" data-agent="researcher">
+                <div class="agentBubble"></div><div class="agentShadow"></div>
+                <div class="figure"><div class="head"><div class="hair"></div><div class="eye left"></div><div class="eye right"></div><div class="mouth"></div><div class="headset"></div></div><div class="arm left"></div><div class="arm right"></div><div class="torso"></div><div class="legsV4"><div class="leg left"><div class="shoe"></div></div><div class="leg right"><div class="shoe"></div></div></div></div>
+                <div class="agentTag"><b>Vega</b><small>Pesquisa</small></div>
+              </div>
+              <div class="agent agent-nova" data-agent="builder">
+                <div class="agentBubble"></div><div class="agentShadow"></div>
+                <div class="figure"><div class="head"><div class="hair"></div><div class="eye left"></div><div class="eye right"></div><div class="mouth"></div><div class="headset"></div></div><div class="arm left"></div><div class="arm right"></div><div class="torso"></div><div class="legsV4"><div class="leg left"><div class="shoe"></div></div><div class="leg right"><div class="shoe"></div></div></div></div>
+                <div class="agentTag"><b>Nova</b><small>Construção</small></div>
+              </div>
+              <div class="agent agent-sentinel" data-agent="reviewer">
+                <div class="agentBubble"></div><div class="agentShadow"></div>
+                <div class="figure"><div class="head"><div class="hair"></div><div class="eye left"></div><div class="eye right"></div><div class="mouth"></div><div class="headset"></div></div><div class="arm left"></div><div class="arm right"></div><div class="torso"></div><div class="legsV4"><div class="leg left"><div class="shoe"></div></div><div class="leg right"><div class="shoe"></div></div></div></div>
+                <div class="agentTag"><b>Sentinel</b><small>Revisão</small></div>
+              </div>
             </div>
 
             <aside class="officeChat">
-              <div class="officeChatHead"><div><b>Equipe 007</b><span id="officeState">4 agentes prontos</span></div><button class="iconBtn" id="officePreviewBtn" aria-label="Abrir preview"><svg viewBox="0 0 24 24"><path d="M8 5h11v11M19 5 9 15"/></svg></button></div>
+              <div class="officeChatHead"><div><b>Equipe 007</b><span id="officeState">4 agentes locais prontos</span></div><button class="iconBtn" id="officePreviewBtn" aria-label="Abrir preview"><svg viewBox="0 0 24 24"><path d="M8 5h11v11M19 5 9 15"/></svg></button></div>
+              <div class="teamNow" id="teamNow"></div>
               <div class="officeFeed" id="officeFeed">
-                <div class="officeMsg"><b>Core</b><p>Pronto para coordenar a próxima tarefa.</p></div>
+                <div class="officeMsg"><div><b>Atlas</b></div><p>Equipe local pronta. Posso distribuir a próxima tarefa para Vega, Nova e Sentinel.</p></div>
               </div>
-              <div class="officeComposer"><input id="officeInput" placeholder="Fale com a equipe…"/><button id="officeSend">Enviar</button></div>
+              <div class="officeComposer">
+                <select class="officeTarget" id="officeTarget" aria-label="Quem deve responder">
+                  <option value="007-team">Equipe</option>
+                  <option value="atlas-local">Atlas</option>
+                  <option value="vega-local">Vega</option>
+                  <option value="nova-local">Nova</option>
+                  <option value="sentinel-local">Sentinel</option>
+                </select>
+                <input id="officeInput" maxlength="3000" placeholder="Fale com a equipe…"/>
+                <button id="officeSend">Enviar</button>
+              </div>
             </aside>
           </div>
         </section>
@@ -188,7 +243,7 @@
         </section>
 
         <section class="view" id="view-models" data-view-name="models">
-          <div class="sectionHead"><div><h2>Modelos</h2><p>O 007 Team funciona agora. Provedores externos só aparecem como ativos quando realmente estiverem conectados.</p></div></div>
+          <div class="sectionHead"><div><h2>Modelos</h2><p>Atlas, Vega, Nova e Sentinel são agentes locais sobre o Qwen do próprio runtime. Não há APIs externas de ChatGPT, Claude, Kimi ou Gemini.</p></div></div>
           <div class="modelGrid" id="modelGrid"></div>
         </section>
 
@@ -229,6 +284,6 @@
   </aside>
 
   <div class="toast" id="toast" role="status"></div>
-  <script src="/ui-v3.js" defer></script>
+  <script src="/ui-v4.js?v=32" defer></script>
 </body>
 </html>
