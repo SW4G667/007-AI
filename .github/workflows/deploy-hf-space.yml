@@ -18,6 +18,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,7 +30,7 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           python - <<'PY'
-          import hashlib, os
+          import hashlib, os, time
           from huggingface_hub import HfApi
 
           token = os.environ.get('HF_TOKEN')
@@ -40,24 +41,48 @@ jobs:
           repo_id = 'china12n/007-ai-agent-runtime'
           control = hashlib.sha256((token + '|007-ai-control-v1').encode()).hexdigest()
 
-          # The account's existing ZeroGPU Space remains on the Gradio SDK.
-          # No paid hardware request is made here.
-          api.add_space_secret(
-              repo_id=repo_id,
-              key='AGENT_CONTROL_TOKEN',
-              value=control,
-              description='Private dashboard control token',
-          )
+          api.add_space_secret(repo_id=repo_id, key='AGENT_CONTROL_TOKEN', value=control, description='Private dashboard control token')
           api.add_space_variable(repo_id=repo_id, key='LOCAL_MODEL', value='Qwen/Qwen2.5-3B-Instruct')
           api.add_space_variable(repo_id=repo_id, key='MAX_NEW_TOKENS', value='560')
           api.add_space_variable(repo_id=repo_id, key='TEMPERATURE', value='0.32')
           api.add_space_variable(repo_id=repo_id, key='DASHBOARD_ORIGINS', value='https://v0-aa-delta-puce.vercel.app')
 
-          print(api.upload_folder(
+          commit = api.upload_folder(
               repo_id=repo_id,
               repo_type='space',
               folder_path='hf-space',
               ignore_patterns=['__pycache__/**', '*.pyc', '.DS_Store', 'agent.db*'],
-              commit_message='Deploy upgraded 007 AI runtime on existing ZeroGPU Space',
-          ))
+              commit_message='Deploy 007 Platform V6 runtime',
+          )
+          print('HF_COMMIT', commit)
+
+          # Wait for the new revision to either become healthy or fail. If it fails,
+          # print buffered build/run logs into GitHub Actions so the next fix is based
+          # on the real traceback rather than guesswork.
+          terminal = {'RUNNING','RUNTIME_ERROR','BUILD_ERROR','CONFIG_ERROR','PAUSED','SLEEPING'}
+          runtime = None
+          for _ in range(48):
+              runtime = api.get_space_runtime(repo_id=repo_id)
+              print('HF_STAGE', runtime.stage)
+              if runtime.stage in terminal:
+                  break
+              time.sleep(5)
+
+          stage = getattr(runtime, 'stage', 'UNKNOWN')
+          if stage != 'RUNNING':
+              print('\n--- BUILD LOG TAIL ---')
+              try:
+                  for line in api.fetch_space_logs(repo_id=repo_id, build=True):
+                      print(line, end='')
+              except Exception as exc:
+                  print('build logs unavailable:', type(exc).__name__)
+              print('\n--- RUN LOG TAIL ---')
+              try:
+                  for line in api.fetch_space_logs(repo_id=repo_id, build=False):
+                      print(line, end='')
+              except Exception as exc:
+                  print('run logs unavailable:', type(exc).__name__)
+              raise SystemExit(f'Hugging Face Space did not become RUNNING: {stage}')
+
+          print('HF_RUNTIME_OK')
           PY
