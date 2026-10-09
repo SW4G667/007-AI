@@ -67,3 +67,85 @@ button,input,textarea,select{font-size:13px}
 }
 
 @media (prefers-reduced-motion:reduce){.v9Message.streaming .msgAvatar{animation:none}.workPanel{transition:none!important}}
+
+
+/* V10 Office: render a complete isometric room, not a grid of agent cards. */
+.officeCanvas.officeV81.officeIsometric{
+  position:relative;isolation:isolate;min-height:680px;overflow:hidden;
+  color:#26332c;border:1px solid #a8b9a7;border-radius:20px;
+  background:#bdd0b8;box-shadow:0 22px 70px rgba(0,0,0,.28);
+}
+.officeCanvas.officeIsometric:after{display:none!important}
+.officeRoomDecor{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.roomWall{position:absolute;inset:0 0 auto;height:45%;background:
+  linear-gradient(90deg,transparent 49.6%,rgba(70,91,75,.16) 50%,transparent 50.4%),
+  repeating-linear-gradient(90deg,rgba(75,96,77,.12) 0 2px,transparent 2px 118px),
+  linear-gradient(180deg,#dfe8d8 0%,#cbd9c7 100%);border-bottom:5px solid #9bac98}
+.roomFloor{position:absolute;left:-9%;top:39%;width:118%;height:73%;transform:perspective(850px) rotateX(13deg);transform-origin:top center;background:
+  linear-gradient(rgba(83,108,83,.12) 1px,transparent 1px),
+  linear-gradient(90deg,rgba(83,108,83,.12) 1px,transparent 1px),
+  linear-gradient(145deg,#c2d4ba,#a9c09f);background-size:54px 42px,54px 42px,100% 100%;
+  clip-path:polygon(8% 0,92% 0,100% 100%,0 100%);border:1px solid rgba(94,118,92,.25)}
+.roomWindow{position:absolute;left:38%;top:9%;width:21%;height:22%;border:7px solid #839786;background:linear-gradient(135deg,#b6d4c1,#d4e4d0);box-shadow:inset 0 0 0 2px rgba(255,255,255,.5)}
+.roomWindow:before,.roomWindow:after{content:"";position:absolute;background:#839786}
+.roomWindow:before{left:50%;top:0;bottom:0;width:5px}.roomWindow:after{left:0;right:0;top:50%;height:5px}
+.roomClock{position:absolute;right:13%;top:8%;width:42px;height:42px;display:grid;place-items:center;border:4px solid #80907f;border-radius:50%;background:#f2eedf;color:#455449;font-size:9px;font-weight:800;box-shadow:0 4px 0 rgba(55,72,56,.16)}
+.roomShelf{position:absolute;left:8%;top:30%;width:20%;height:12%;border-top:8px solid #8f8068;background:linear-gradient(180deg,transparent 0 35%,#987f5f 35% 45%,transparent 45% 70%,#987f5f 70% 80%,transparent 80%);opacity:.9}
+.roomShelf i{display:inline-block;width:12%;height:62%;margin:0 3%;background:#789478;transform:translateY(7px)}
+.roomShelf i:nth-child(2){background:#c48c65;height:48%}.roomShelf i:nth-child(3){background:#7d8fbd;height:55%}
+.roomPlant{position:absolute;left:5%;bottom:10%;width:42px;height:74px;border-bottom:20px solid #9c7755;border-left:6px solid transparent;border-right:6px solid transparent}
+.roomPlant i{position:absolute;bottom:18px;left:14px;width:14px;height:32px;border-radius:100% 0 100% 0;background:#638869;transform:rotate(-28deg)}
+.roomPlant i:nth-child(2){left:1px;bottom:23px;transform:rotate(-58deg);background:#789b70}
+.roomPlant i:nth-child(3){left:25px;bottom:27px;transform:rotate(25deg);background:#4f795e}
+.roomCabinet{position:absolute;right:6%;bottom:9%;width:54px;height:92px;border:3px solid #91775c;border-radius:4px;background:repeating-linear-gradient(180deg,#c2a27e 0 25px,#8c7055 26px 29px);box-shadow:7px 8px 0 rgba(69,83,65,.2)}
+.roomCabinet i{position:relative;display:block;width:5px;height:5px;margin:8px 7px 12px auto;border-radius:50%;background:#5b5948}
+.roomVending{position:absolute;right:8%;top:30%;width:56px;height:103px;padding:8px 5px;border:4px solid #778879;border-radius:6px;background:linear-gradient(180deg,#d1d9c7,#aabca7);box-shadow:6px 7px 0 rgba(54,70,56,.2);color:#536452;text-align:center;font-size:8px}
+.roomVending:before{content:"";display:block;height:52px;margin:7px 0;background:repeating-linear-gradient(180deg,#6b8a73 0 8px,#d6c994 9px 15px)}
+.roomVending i{display:inline-block;width:5px;height:5px;margin:2px;border-radius:50%;background:#657c65}
+.roomCafeSeats{position:absolute;left:50%;top:61%;width:210px;height:105px;transform:translate(-50%,-50%);z-index:2}
+.roomCafeSeats i{position:absolute;width:34px;height:24px;border:3px solid #786a58;border-radius:8px 8px 4px 4px;background:#b59873;box-shadow:0 7px 0 #715f4b}
+.roomCafeSeats i:nth-child(1){left:12%;top:38%}.roomCafeSeats i:nth-child(2){right:12%;top:38%}.roomCafeSeats i:nth-child(3){left:42%;bottom:0}
+.roomOfficeSign{position:absolute;left:18px;top:56px;padding:7px 11px;border:1px solid rgba(81,101,82,.24);border-radius:9px;background:rgba(240,245,235,.84);color:#4d6351;font-size:10px;font-weight:800;letter-spacing:.14em;box-shadow:0 5px 16px rgba(50,70,50,.1)}
+.officeCanvas.officeIsometric .officeTop{position:absolute;z-index:10;left:12px;right:12px;top:10px;color:#344437;background:rgba(241,246,237,.88);border:1px solid rgba(90,114,91,.2);border-radius:12px}
+.officeCanvas.officeIsometric .officeTop .statusDot{background:#57a779}
+.officeCanvas.officeIsometric .stations{position:absolute;inset:12% 0 5%;z-index:4}
+.officeCanvas.officeIsometric .officeAgent{width:190px;height:126px;filter:drop-shadow(0 10px 8px rgba(61,76,56,.16))}
+.officeCanvas.officeIsometric .stationDesk{border:2px solid #8e795c;border-radius:7px;background:linear-gradient(180deg,#c9ac83,#ac8d68);box-shadow:0 10px 0 #8f7355,0 18px 20px rgba(60,75,54,.18);transform:perspective(500px) rotateX(4deg)}
+.officeCanvas.officeIsometric .stationDesk:before,.officeCanvas.officeIsometric .stationDesk:after{background:#8e7659}
+.officeCanvas.officeIsometric .stationMonitor{border:3px solid #77867a;border-radius:5px;background:#34463d;box-shadow:0 5px 0 #657666,0 9px 14px rgba(39,52,41,.2)}
+.officeCanvas.officeIsometric .monitorScreen{background:#263a32}
+.officeCanvas.officeIsometric .stationMonitor>span{font-size:8px;color:#e1e9d9;letter-spacing:.03em}
+.officeCanvas.officeIsometric .chair{border:2px solid #7a6b58;background:#a38a6a}
+.officeCanvas.officeIsometric .agentLabel{top:81px}
+.officeCanvas.officeIsometric .agentLabel b{font-size:12px!important;color:#27382c}
+.officeCanvas.officeIsometric .agentLabel small{font-size:11px!important;color:#566a59}
+.officeCanvas.officeIsometric .agentLabel em{font-size:10px;border-color:rgba(76,101,77,.28);background:rgba(243,247,239,.92);color:#435d49}
+.officeCanvas.officeIsometric .agentTask{top:105px}
+.officeCanvas.officeIsometric .agentTask span{font-size:10px;color:#536752}
+.officeCanvas.officeIsometric .worker{transform:scale(.82);transform-origin:bottom left;filter:drop-shadow(0 5px 4px rgba(42,59,43,.25))}
+.officeCanvas.officeIsometric .workerHead{background:#c99a7c}
+.officeCanvas.officeIsometric .collabHub.cafeHub{z-index:6;left:50%!important;top:61%!important;width:112px!important;height:38px!important;border:2px solid #836f52!important;border-radius:50%!important;background:linear-gradient(180deg,#c9aa7b,#a8885f)!important;box-shadow:0 10px 0 #896f50,0 16px 20px rgba(47,62,46,.22)!important;transform:translate(-50%,-50%)!important}
+.officeCanvas.officeIsometric .collabHub.cafeHub span{font-size:8px!important;letter-spacing:.05em!important;color:#fff7e9!important}
+.officeCanvas.officeIsometric .collabHub.cafeHub small{font-size:8px!important;color:#f1e8d6!important}
+.officeRailAgent b{font-size:12px!important}.officeRailAgent p{font-size:11px!important}.officeRailAgent em{font-size:10px!important}
+.activitySummary b,.internalRow b{font-size:12px!important}.activitySummary p,.internalRow p{font-size:11px!important}
+.agentLiveIdentity b{font-size:13px!important}.agentLiveIdentity p{font-size:11px!important}
+.agentLiveGrid span{font-size:10px!important}.agentLiveGrid b{font-size:12px!important}
+@media(max-width:720px){
+  .officeCanvas.officeIsometric{min-height:560px}
+  .roomOfficeSign{font-size:9px;top:52px;left:10px}
+  .roomWindow{left:34%;width:27%;height:17%}
+  .roomShelf{left:5%;top:28%;width:24%}
+  .roomVending{right:5%;top:31%;transform:scale(.82);transform-origin:top right}
+  .roomCafeSeats{top:62%;width:165px}
+  .officeCanvas.officeIsometric .stations{inset:15% 0 6%}
+  .officeCanvas.officeIsometric .officeAgent{width:142px;height:110px}
+  .officeCanvas.officeIsometric .agentLabel{left:45px;top:71px}
+  .officeCanvas.officeIsometric .agentTask{left:45px;top:94px}
+  .officeCanvas.officeIsometric .officeAgent .agentLabel b{font-size:10px!important}
+  .officeCanvas.officeIsometric .officeAgent .agentLabel small{font-size:9px!important}
+  .officeCanvas.officeIsometric .officeAgent .agentLabel em{font-size:8px}
+  .officeCanvas.officeIsometric .officeAgent .agentTask span{font-size:8px}
+  .officeCanvas.officeIsometric .worker{transform:scale(.72);transform-origin:bottom left}
+}
+@media(prefers-reduced-motion:reduce){.officeCanvas.officeIsometric .officeAgent{transition:none!important}}
