@@ -1,7 +1,9 @@
+import os
+
 import spaces
 import uvicorn
 
-from app import app, init_db
+import main_v12 as v12
 
 
 @spaces.GPU(duration=10)
@@ -20,9 +22,15 @@ def _zerogpu_startup() -> None:
     except ImportError:
         return
     zero_startup()
+    print("zerogpu: startup report sent", flush=True)
 
 
 if __name__ == "__main__":
+    v12.legacy.init_db()
+    v12._ensure_schema()
     _zerogpu_startup()
-    init_db()
-    uvicorn.run(app, host="0.0.0.0", port=7860)
+    uvicorn.run(
+        v12.app,
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", "7860")),
+    )
