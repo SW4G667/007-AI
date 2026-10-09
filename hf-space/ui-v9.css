@@ -149,3 +149,126 @@ button,input,textarea,select{font-size:13px}
   .officeCanvas.officeIsometric .worker{transform:scale(.72);transform-origin:bottom left}
 }
 @media(prefers-reduced-motion:reduce){.officeCanvas.officeIsometric .officeAgent{transition:none!important}}
+
+
+/* V11 Office — continuous isometric room with original seated agent sprites. */
+.officeCanvas.officeV81.officeIsometric{
+  min-height:680px;
+  color:#28382d;
+  border:1px solid #96aa94;
+  border-radius:22px;
+  background:#aabca5;
+  box-shadow:0 24px 65px rgba(0,0,0,.3),inset 0 1px rgba(255,255,255,.42);
+}
+.officeCanvas.officeIsometric:before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.11),transparent 43%,rgba(49,67,49,.08))}
+.officeCanvas.officeIsometric:after{display:none!important}
+.officeRoomDecor{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.officeRoomDecor> :not(.roomIllustration){display:none!important}
+.roomIllustration{display:block;width:100%;height:100%;object-fit:fill}
+.officeCanvas.officeIsometric .officeTop{z-index:10;left:14px;right:14px;top:12px;min-height:42px;padding:8px 12px;border:1px solid rgba(84,104,85,.22);border-radius:13px;background:rgba(244,247,238,.9);color:#36483a;box-shadow:0 6px 18px rgba(39,58,41,.1);backdrop-filter:blur(8px)}
+.officeCanvas.officeIsometric .officeTop .statusDot{background:#4caa77;box-shadow:0 0 0 4px rgba(76,170,119,.12)}
+.officeCanvas.officeIsometric .stations{position:absolute;inset:13% 1.5% 4%;z-index:4}
+.officeCanvas.officeIsometric .officeAgent{width:184px;height:132px;z-index:5;filter:drop-shadow(0 12px 10px rgba(47,62,45,.2));transition:left .7s cubic-bezier(.22,.75,.2,1),top .7s cubic-bezier(.22,.75,.2,1),filter .25s}
+.officeCanvas.officeIsometric .officeAgent:hover{z-index:9;filter:drop-shadow(0 16px 12px rgba(47,62,45,.27))}
+.officeCanvas.officeIsometric .stationGlow{top:32px;width:142px;height:66px;background:radial-gradient(ellipse,rgba(247,229,179,.28),transparent 72%);filter:blur(11px)}
+.officeCanvas.officeIsometric .stationDesk{
+  top:0;height:71px;
+  border:2px solid #80694f;border-radius:7px 7px 4px 4px;
+  background:linear-gradient(180deg,#d1b58c 0%,#b6956c 68%,#947454 100%);
+  box-shadow:0 8px 0 #806548,0 13px 20px rgba(48,59,44,.22);
+  transform:perspective(650px) rotateX(12deg);
+}
+.officeCanvas.officeIsometric .stationDesk:before,.officeCanvas.officeIsometric .stationDesk:after{bottom:-21px;width:7px;height:22px;background:#80684e;border-radius:0 0 3px 3px}
+.officeCanvas.officeIsometric .stationDesk:before{left:15px}.officeCanvas.officeIsometric .stationDesk:after{right:15px}
+.officeCanvas.officeIsometric .deskEdge{left:10px;right:10px;bottom:12px;height:2px;background:rgba(89,67,47,.55)}
+.officeCanvas.officeIsometric .stationMonitor{
+  top:-22px;width:96px;height:57px;
+  border:4px solid #617467;border-radius:7px;
+  background:#263832;box-shadow:0 5px 0 #4e6152,0 10px 17px rgba(35,51,39,.26);
+}
+.officeCanvas.officeIsometric .stationMonitor:after{bottom:-13px;width:5px;height:13px;background:#607265}
+.officeCanvas.officeIsometric .monitorScreen{left:5px;right:5px;top:5px;bottom:13px;border-radius:2px;background:linear-gradient(135deg,#213e39,#12231f)}
+.officeCanvas.officeIsometric .stationMonitor>span{left:4px;right:4px;bottom:2px;font-size:7px;color:#e8eddf;letter-spacing:.02em}
+.officeCanvas.officeIsometric .chair{z-index:1;bottom:-31px;width:35px;height:28px;border:3px solid #78684f;border-radius:8px 8px 6px 6px;background:linear-gradient(180deg,#b29a78,#8b7557);box-shadow:0 5px 0 rgba(76,62,46,.25)}
+.officeCanvas.officeIsometric .worker{
+  left:8px;top:59px;width:54px;height:82px;overflow:visible;
+  transform:none;transform-origin:50% 100%;
+  filter:drop-shadow(0 4px 3px rgba(45,57,42,.28));
+}
+.officeCanvas.officeIsometric .avatarGround{fill:rgba(47,60,44,.2)}
+.officeCanvas.officeIsometric .avatarChair{fill:#8d7658;stroke:#66543f;stroke-width:2}
+.officeCanvas.officeIsometric .avatarClothes{fill:var(--agent-color);stroke:color-mix(in srgb,var(--agent-color) 68%,#28352c);stroke-width:1.8}
+.officeCanvas.officeIsometric .avatarClothesShade{fill:color-mix(in srgb,var(--agent-color) 68%,#273229)}
+.officeCanvas.officeIsometric .avatarSkin{fill:#cf9b7b;stroke:#8a644e;stroke-width:1.3}
+.officeCanvas.officeIsometric .avatarSkinLight{fill:#e0b18d}
+.officeCanvas.officeIsometric .avatarHair{fill:#40342d;stroke:#2b2924;stroke-width:1.5}
+.officeCanvas.officeIsometric .avatarArm{transform-box:fill-box;transform-origin:50% 15%;transition:transform .2s}
+.officeCanvas.officeIsometric .avatarEye{fill:#332d29}
+.officeCanvas.officeIsometric .avatarBadge{fill:var(--agent-color);stroke:#f6f1df;stroke-width:1}
+.officeCanvas.officeIsometric .officeAgent[data-role="researcher"] .avatarHair{fill:#59483a}
+.officeCanvas.officeIsometric .officeAgent[data-role="builder"] .avatarHair{fill:#34343d}
+.officeCanvas.officeIsometric .officeAgent[data-role="reviewer"] .avatarHair{fill:#756149}
+.officeCanvas.officeIsometric .officeAgent.coding .avatarArm.right,
+.officeCanvas.officeIsometric .officeAgent.browsing .avatarArm.right{animation:v11Typing .42s ease-in-out infinite alternate}
+.officeCanvas.officeIsometric .officeAgent.thinking .avatarHead{transform-origin:50% 90%;animation:v11Think 2.8s ease-in-out infinite}
+.officeCanvas.officeIsometric .officeAgent.browsing .stationMonitor{box-shadow:0 5px 0 #4e6152,0 0 0 4px rgba(79,160,137,.16),0 12px 24px rgba(35,51,39,.31)}
+.officeCanvas.officeIsometric .officeAgent.completed .stationMonitor{box-shadow:0 5px 0 #4e6152,0 0 0 3px rgba(80,174,120,.21)}
+.officeCanvas.officeIsometric .officeAgent.error .stationMonitor{box-shadow:0 5px 0 #4e6152,0 0 0 3px rgba(210,90,78,.22)}
+.officeCanvas.officeIsometric .agentLabel{left:64px;right:2px;top:79px;gap:6px;align-items:center}
+.officeCanvas.officeIsometric .agentLabel b{font-size:12px!important;color:#26392c}
+.officeCanvas.officeIsometric .agentLabel small{font-size:10px!important;color:#607361}
+.officeCanvas.officeIsometric .agentLabel em{max-width:95px;overflow:hidden;text-overflow:ellipsis;font-size:9px;padding:4px 7px;border-color:rgba(69,93,71,.25);background:rgba(245,247,239,.94);color:#425b47;box-shadow:0 2px 6px rgba(47,61,45,.08)}
+.officeCanvas.officeIsometric .agentTask{left:64px;right:2px;top:104px;gap:5px}
+.officeCanvas.officeIsometric .agentTask span{font-size:9px;color:#596e59}
+.officeCanvas.officeIsometric .agentTask small{font-size:9px;color:#566e55}
+.officeCanvas.officeIsometric .collabHub.cafeHub{
+  z-index:6;left:50%!important;top:62%!important;width:146px!important;height:60px!important;
+  border:3px solid #7e694f!important;border-radius:48% 48% 42% 42%!important;
+  background:linear-gradient(180deg,#d2b88f 0%,#b8976e 68%,#947655 69%,#806748 100%)!important;
+  box-shadow:0 10px 0 #755f47,0 19px 24px rgba(47,62,46,.22)!important;
+  transform:translate(-50%,-50%)!important;color:#f7f1e5;
+}
+.officeCanvas.officeIsometric .collabHub.cafeHub:before,.officeCanvas.officeIsometric .collabHub.cafeHub:after{content:"";position:absolute;z-index:-1;bottom:-22px;width:9px;height:22px;border-radius:0 0 3px 3px;background:#80694f}
+.officeCanvas.officeIsometric .collabHub.cafeHub:before{left:19px}.officeCanvas.officeIsometric .collabHub.cafeHub:after{right:19px}
+.officeCanvas.officeIsometric .collabHub.cafeHub span{font-size:9px!important;letter-spacing:.08em!important;color:#fff9ed!important}
+.officeCanvas.officeIsometric .collabHub.cafeHub small{font-size:9px!important;color:#f4ead7!important}
+.officeCanvas.officeIsometric .officeRailAgent b{font-size:13px!important}
+.officeCanvas.officeIsometric .officeRailAgent p{font-size:11px!important}
+.officeCanvas.officeIsometric .officeRailAgent em{font-size:10px!important}
+.officeCanvas.officeIsometric .activitySummary b,.officeCanvas.officeIsometric .internalRow b{font-size:12px!important}
+.officeCanvas.officeIsometric .activitySummary p,.officeCanvas.officeIsometric .internalRow p{font-size:11px!important}
+@keyframes v11Typing{to{transform:rotate(-10deg) translate(-2px,1px)}}
+@keyframes v11Think{50%{transform:rotate(2deg) translateY(-1px)}}
+@media(max-width:720px){
+ .officeCanvas.officeIsometric{min-height:590px;border-radius:17px}
+ .officeCanvas.officeIsometric .officeTop{left:8px;right:8px;top:8px;min-height:38px;padding:7px 9px}
+ .officeCanvas.officeIsometric .stations{inset:15% 0 4%}
+ .officeCanvas.officeIsometric .officeAgent{width:146px;height:124px}
+ .officeCanvas.officeIsometric .stationDesk{height:62px}
+ .officeCanvas.officeIsometric .stationMonitor{top:-18px;width:78px;height:49px}
+ .officeCanvas.officeIsometric .monitorScreen{bottom:11px}
+ .officeCanvas.officeIsometric .stationMonitor>span{font-size:6px}
+ .officeCanvas.officeIsometric .worker{left:3px;top:53px;width:47px;height:71px;transform:none}
+ .officeCanvas.officeIsometric .agentLabel{left:48px;top:75px;right:0}
+ .officeCanvas.officeIsometric .agentLabel b{font-size:10px!important}
+ .officeCanvas.officeIsometric .agentLabel small{font-size:9px!important}
+ .officeCanvas.officeIsometric .agentLabel em{max-width:70px;font-size:8px}
+ .officeCanvas.officeIsometric .agentTask{left:48px;top:98px;right:0}
+ .officeCanvas.officeIsometric .agentTask span{font-size:8px}
+ .officeCanvas.officeIsometric .collabHub.cafeHub{width:110px!important;height:46px!important;top:63%!important}
+ .officeCanvas.officeIsometric .collabHub.cafeHub span{font-size:7px!important}
+ .officeCanvas.officeIsometric .collabHub.cafeHub small{font-size:8px!important}
+}
+@media(max-width:430px){
+ .officeCanvas.officeIsometric{min-height:550px}
+ .officeCanvas.officeIsometric .officeAgent{width:138px}
+ .officeCanvas.officeIsometric .agentLabel{left:44px}
+ .officeCanvas.officeIsometric .agentTask{left:44px}
+ .officeCanvas.officeIsometric .agentLabel em{max-width:62px}
+}
+@media(prefers-reduced-motion:reduce){
+ .officeCanvas.officeIsometric .officeAgent,
+ .officeCanvas.officeIsometric .avatarArm,
+ .officeCanvas.officeIsometric .avatarHead{transition:none!important;animation:none!important}
+}
+
