@@ -33,6 +33,8 @@ const STATIC_OPS = {
   projects: { method: "GET", path: "/api/projects" },
   createProject: { method: "POST", path: "/api/projects" },
   paymentsStatus: { method: "GET", path: "/api/payments/status" },
+  models: { method: "GET", path: "/api/models" },
+  team: { method: "GET", path: "/api/team" },
 };
 
 function json(res, status, body) {
