@@ -9,6 +9,8 @@
     {"source": "/ui-v6.js", "destination": "/api/frontend?asset=js"},
     {"source": "/ui-v7.css", "destination": "/api/frontend?asset=css7"},
     {"source": "/ui-v7.js", "destination": "/api/frontend?asset=js7"},
+    {"source": "/ui-v8.css", "destination": "/api/frontend?asset=css8"},
+    {"source": "/ui-v8.js", "destination": "/api/frontend?asset=js8"},
     {"source": "/manifest.webmanifest", "destination": "/api/frontend?asset=manifest"},
     {"source": "/sw.js", "destination": "/api/frontend?asset=sw"},
     {"source": "/icon.svg", "destination": "/api/frontend?asset=icon"}
