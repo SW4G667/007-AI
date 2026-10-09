@@ -4,7 +4,6 @@
   window.__workspaceV9Loaded=true;
 
   const VALID_ROUTES=new Set(['home','office','agents','tasks','automations','projects','browser','files','crm','integrations','notifications','team','settings']);
-  const TERMINAL=new Set(['completed','failed','canceled','cancelled']);
   const ACTIVE=new Set(['queued','planning','executing','responding','verifying','recovered','paused']);
   const nowSec=()=>Date.now()/1000;
   const uuid=()=>crypto.randomUUID?crypto.randomUUID():`v9_${Date.now()}_${Math.random().toString(16).slice(2)}`;
@@ -88,10 +87,19 @@
     requestAnimationFrame(()=>{host.scrollTop=host.scrollHeight});updateChatStatus();
   };
 
+  function removeFakePercent(text){return String(text||'').replace(/\s*·\s*\d+(?:\.\d+)?%/g,'').trim()}
+  function sanitizeProgressSurface(){
+    const status=document.querySelector('#workPanelStatus');if(status){const next=removeFakePercent(status.textContent);if(status.textContent!==next)status.textContent=next}
+    const strip=document.querySelector('#runStrip');if(strip){
+      const small=strip.querySelector('small');if(small){const next=removeFakePercent(small.textContent);if(small.textContent!==next)small.textContent=next}
+      const bar=strip.querySelector('.runStripProgress');if(bar)bar.hidden=true;
+    }
+  }
   function updateChatStatus(){
     const job=currentJob();const status=document.querySelector('#workPanelStatus');
     if(status)status.textContent=job?phaseLabel(job):(S.v9SendPending?'Enviando…':'Pronto');
     const dot=document.querySelector('#chatLiveDot');if(dot)dot.classList.toggle('on',!!job);
+    sanitizeProgressSurface();
   }
 
   async function request(op,method='GET',body,params={},timeoutMs=15000){
@@ -106,7 +114,10 @@
     }catch(error){if(error?.name==='AbortError')throw new Error('O servidor demorou para confirmar a mensagem. Tente novamente.');throw error}finally{clearTimeout(timer)}
   }
 
-  function mergeByIdLocal(target,rows){for(const row of arr(rows)){if(!row?.id)continue;const index=target.findIndex(x=>x.id===row.id);if(index>=0)target[index]={...target[index],...row};else target.push(row)}}
+  function mergeByIdLocal(target,rows){
+    for(const row of arr(rows)){if(!row?.id)continue;const index=target.findIndex(x=>x.id===row.id);if(index>=0)target[index]={...target[index],...row};else target.push(row)}
+    if(target===S.jobEvents&&target.length>600){target.sort((a,b)=>Number(a.created_at||0)-Number(b.created_at||0));target.splice(0,target.length-600)}
+  }
 
   sendChat=async function(textOverride){
     const input=document.querySelector('#chatInput');const text=String(textOverride??input?.value??'').trim();if(!text)return;
@@ -163,8 +174,12 @@
     let data;try{data=JSON.parse(ev.data)}catch{return}
     if(data.events?.length){mergeByIdLocal(S.jobEvents,data.events);for(const event of data.events)if(event.event_type==='message_chunk')applyChunk(event)}
     if(data.jobs?.length)mergeByIdLocal(S.jobs,data.jobs);
+    if(data.messages?.length){
+      const relevant=data.messages.filter(m=>(m.conversation_id||m.session_id||'default')===S.session);
+      if(relevant.length){mergeByIdLocal(S.messages,relevant);renderChat()}
+    }
     S.v9Connection='connected';updateConnection();updateChatStatus();
-    setTimeout(renderSafeActivity,0);
+    setTimeout(()=>{renderSafeActivity();sanitizeProgressSurface()},0);
   }
 
   function updateConnection(){
@@ -210,14 +225,21 @@
 
   function bindChat(){
     const send=document.querySelector('#chatSend');if(send)send.onclick=()=>sendChat();
-    const input=document.querySelector('#chatInput');if(input)input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat()}});
+    const input=document.querySelector('#chatInput');if(input&&!input.dataset.v9Bound){input.dataset.v9Bound='1';input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat()}})}
+  }
+
+  function installSurfaceSanitizer(){
+    const panel=document.querySelector('#workPanel');if(!panel||panel.dataset.v9Sanitizer)return;panel.dataset.v9Sanitizer='1';
+    let scheduled=false;const observer=new MutationObserver(()=>{if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;sanitizeProgressSurface()})});
+    observer.observe(panel,{subtree:true,childList:true,characterData:true});
+    sanitizeProgressSurface();
   }
 
   function boot(){
-    defaultOfficeRoute();cleanInternalSurface();bindChat();bindMobileSheet();renderChat();renderSafeActivity();updateConnection();
+    defaultOfficeRoute();cleanInternalSurface();bindChat();bindMobileSheet();installSurfaceSanitizer();renderChat();renderSafeActivity();updateConnection();
     document.title='007 Workspace';
     // Re-apply after V8.1 compatibility boot, which may have rendered the original home.
-    setTimeout(()=>{defaultOfficeRoute();cleanInternalSurface();bindChat();renderChat();renderSafeActivity()},140);
+    setTimeout(()=>{defaultOfficeRoute();cleanInternalSurface();bindChat();installSurfaceSanitizer();renderChat();renderSafeActivity();sanitizeProgressSurface()},140);
   }
 
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
