@@ -1,0 +1,50 @@
+name: Bootstrap V6 sources
+
+on:
+  push:
+    branches: [platform-v6-rework]
+    paths:
+      - 'bootstrap/**'
+      - '.github/workflows/bootstrap-v6.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode compressed V6 sources
+        run: |
+          set -euo pipefail
+          mkdir -p hf-space supabase/migrations
+          cat bootstrap/gzc/index-*.part | tr -d '\n' | base64 -d | gunzip > index.html
+          cat bootstrap/gzc/css-*.part | tr -d '\n' | base64 -d | gunzip > ui-v6.css
+          cat bootstrap/gzc/js-*.part | tr -d '\n' | base64 -d | gunzip > ui-v6.js
+          cat bootstrap/gzc/main_v12-*.part | tr -d '\n' | base64 -d | gunzip > hf-space/main_v12.py
+          cat bootstrap/gzc/browser-*.part | tr -d '\n' | base64 -d | gunzip > hf-space/browser_runtime.py
+          cat bootstrap/gzc/sql-*.part | tr -d '\n' | base64 -d | gunzip > supabase/migrations/001_platform_v6.sql
+      - name: Verify decoded sources
+        run: |
+          set -euo pipefail
+          node --check ui-v6.js
+          node --check api/agent.js
+          python -m py_compile hf-space/main_v12.py hf-space/browser_runtime.py
+          node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest','utf8')); console.log('manifest ok')"
+          grep -q 'ui-v6.css' index.html
+          grep -q 'ui-v6.js' index.html
+          grep -q 'VERSION = "4.0.0"' hf-space/main_v12.py
+          grep -q 'ENABLE ROW LEVEL SECURITY' supabase/migrations/001_platform_v6.sql
+      - name: Commit decoded sources
+        run: |
+          set -euo pipefail
+          git config user.name "007 V6 Bootstrap"
+          git config user.email "actions@users.noreply.github.com"
+          git add index.html ui-v6.css ui-v6.js hf-space/main_v12.py hf-space/browser_runtime.py supabase/migrations/001_platform_v6.sql
+          if ! git diff --cached --quiet; then
+            git commit -m "Decode V6 platform sources"
+            git push
+          fi

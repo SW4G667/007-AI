@@ -1,17 +1,18 @@
 {
-  "name": "007 AI Agent Command Center",
+  "name": "007 Agent Workspace",
   "short_name": "007 AI",
-  "description": "Equipe local de IA com escritório, navegador, CRM, tarefas e execução em tempo real.",
-  "start_url": "/?view=office&source=pwa",
+  "description": "Workspace de agentes, browser, projetos e CRM.",
+  "start_url": "/?view=home&source=pwa",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#090a0f",
-  "theme_color": "#7657ff",
+  "background_color": "#08090d",
+  "theme_color": "#7c5cff",
   "icons": [{"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}],
   "shortcuts": [
-    {"name":"Escritório","short_name":"Escritório","url":"/?view=office&source=shortcut","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]},
-    {"name":"Falar com a equipe","short_name":"Equipe","url":"/?view=office&focus=planner&source=shortcut","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]},
-    {"name":"Ver navegador","short_name":"Preview","url":"/?view=office&preview=1&source=shortcut","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]}
+    {"name":"Início","url":"/?view=home","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]},
+    {"name":"Escritório","url":"/?view=office","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]},
+    {"name":"Browser","url":"/?view=browser","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]},
+    {"name":"Tarefas","url":"/?view=tasks","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]}
   ]
 }
