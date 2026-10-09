@@ -305,7 +305,7 @@
     }).join('');
     const hub=$('.collabHub',canvas||document);if(hub){hub.classList.add('hubV81');hub.classList.toggle('busy',agents.some(a=>deriveAgentState(a).mode==='syncing'));hub.innerHTML='<span>COLABORAÇÃO</span><small>'+esc(active.length?`${active.length} execução(ões) ativa(s)`:'Equipe disponível')+'</small>'}
     const rail=$('#agentRail');if(rail)rail.innerHTML=agents.map(a=>{const s=deriveAgentState(a),j=s.job;return `<button class="officeRailAgent" data-open-agent="${esc(a.id)}" style="--agent-color:${esc(a.model_accent||COLORS[a.role_key]||'#7c5cff')}"><span>${esc(SHORT[a.role_key]||'AI')}</span><div><b>${esc(a.name||modelName(a))}</b><p>${esc(modelName(a))} · ${esc(s.label)}</p></div><em>${j?Number(j.progress||0)+'%':'pronto'}</em></button>`}).join('');
-    $('[data-agent]',h).forEach(el=>{el.onclick=()=>openAgentPanel(el.dataset.agent);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openAgentPanel(el.dataset.agent)}}});$('[data-open-agent]').forEach(el=>el.onclick=()=>openAgentPanel(el.dataset.openAgent));
+    $$('[data-agent]',h).forEach(el=>{el.onclick=()=>openAgentPanel(el.dataset.agent);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openAgentPanel(el.dataset.agent)}}});$$('[data-open-agent]').forEach(el=>el.onclick=()=>openAgentPanel(el.dataset.openAgent));
     renderInternal();
   };
 
