@@ -1,0 +1,27 @@
+name: Package Recovery Preview
+
+on:
+  push:
+    branches:
+      - recovery-chat-office-2026-10-09
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload preview source
+        uses: actions/upload-artifact@v4
+        with:
+          name: recovery-preview-source
+          path: |
+            api/
+            hf-space/
+            vercel.json
+          if-no-files-found: error
+          retention-days: 1
