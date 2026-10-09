@@ -37,7 +37,7 @@ jobs:
           grep -q 'ui-v6.css' index.html
           grep -q 'ui-v6.js' index.html
           grep -q 'VERSION = "4.0.0"' hf-space/main_v12.py
-          grep -q 'ENABLE ROW LEVEL SECURITY' supabase/migrations/001_platform_v6.sql
+          grep -qi 'enable row level security' supabase/migrations/001_platform_v6.sql
       - name: Commit decoded sources
         run: |
           set -euo pipefail
