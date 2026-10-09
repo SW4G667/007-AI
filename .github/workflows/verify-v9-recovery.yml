@@ -84,6 +84,9 @@ jobs:
           grep -Fq 'dataset.backendState' hf-space/ui-v9-office-state.js
           grep -Fq "status==='responding'||phase==='responding'" hf-space/ui-v9-office-state.js
           grep -Fq 'officeIsometric' hf-space/ui-v9-office-state.js
+          grep -Fq 'roomIllustration' hf-space/ui-v9-office-state.js
+          grep -Fq 'class="worker" role="img"' hf-space/ui-v7.js
+          grep -Fq 'COLABORAÇÃO' hf-space/ui-v7.js
           grep -Fq 'MESA DE CAFÉ' hf-space/ui-v9-office-state.js
           grep -Fq 'V10 Office' hf-space/ui-v9.css
           grep -Fq '/ui-v9-chat.js?v=' api/frontend.js
@@ -91,9 +94,9 @@ jobs:
           grep -Fq '"destination": "/hf-space/ui-v9.js"' vercel.json
           grep -Fq '"destination": "/hf-space/ui-v9-chat.js"' vercel.json
           grep -Fq '"destination": "/hf-space/ui-v9-office-state.js"' vercel.json
-          grep -Fq '007-platform-v9-93' hf-space/sw.js
-          grep -Fq '/ui-v9-chat.js?v=92' hf-space/sw.js
-          grep -Fq '/ui-v9-office-state.js?v=92' hf-space/sw.js
+          grep -Fq '007-platform-v9-94' hf-space/sw.js
+          grep -Fq '/ui-v9-chat.js?v=94' hf-space/sw.js
+          grep -Fq '/ui-v9-office-state.js?v=94' hf-space/sw.js
           echo V9_STABILITY_INVARIANTS_OK
 
       - name: No stale frontend rewrites
