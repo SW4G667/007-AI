@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from typing import Any
 
 from fastapi import Header
 from fastapi.responses import StreamingResponse
@@ -12,8 +13,59 @@ app = v16.app
 v12 = v16.v12
 v14 = v16.v14
 legacy = v16.legacy
-VERSION = "6.2.1"
+VERSION = "6.2.2"
 v12.VERSION = VERSION
+
+
+# A short greeting in an old conversation must not inherit a large, unrelated task
+# context. V16 already routes it to one agent; this layer also bounds what that agent
+# receives and how much it is allowed to generate.
+_ORIGINAL_HISTORY = v16._conversation_history
+_ORIGINAL_GENERATE_STREAMED = v16._generate_streamed
+
+
+def _bounded_conversation_history(job: dict[str, Any], limit: int = 10) -> list[dict[str, str]]:
+    text = str(job.get("request") or "").strip()
+    complexity, _ = v16._classify(job)
+    if v16.GREETING_RE.match(text):
+        return []
+    if complexity == "simple":
+        limit = min(limit, 4)
+    elif complexity == "normal":
+        limit = min(limit, 8)
+    return _ORIGINAL_HISTORY(job, limit=limit)
+
+
+async def _bounded_generate_streamed(
+    job: dict[str, Any],
+    agent: dict[str, Any],
+    *,
+    system: str,
+    tool_context: str = "",
+    max_new_tokens: int = 420,
+):
+    text = str(job.get("request") or "").strip()
+    complexity, _ = v16._classify(job)
+    if v16.GREETING_RE.match(text):
+        max_new_tokens = min(max_new_tokens, 96)
+        system = (
+            "A mensagem atual é somente uma saudação. Responda em uma ou duas frases, "
+            "de forma natural, sem retomar tarefas antigas, sem planejar e sem mencionar ferramentas.\n\n"
+            + system
+        )
+    elif complexity == "simple":
+        max_new_tokens = min(max_new_tokens, 280)
+    return await _ORIGINAL_GENERATE_STREAMED(
+        job,
+        agent,
+        system=system,
+        tool_context=tool_context,
+        max_new_tokens=max_new_tokens,
+    )
+
+
+v16._conversation_history = _bounded_conversation_history
+v16._generate_streamed = _bounded_generate_streamed
 
 
 # V8 started every SSE connection at timestamp 0. That replayed up to 80 historical
@@ -148,7 +200,7 @@ async def events_v9(x_agent_token: str | None = Header(default=None)):
     )
 
 
-# Keep diagnostics truthful after layering the realtime stability fix over V16.
+# Keep diagnostics truthful after layering the realtime/context stability fixes over V16.
 try:
     v16.v15._remove("/health", "GET")
     v16.v15._remove("/health-v2", "GET")
@@ -165,12 +217,21 @@ async def health_v17():
             "realtime_engine": "incremental-no-history-replay",
             "realtime_backlog_replay": False,
             "realtime_responding_state": True,
+            "bounded_context": True,
+            "greeting_context_reset": True,
+            "simple_generation_budget": True,
         }
     )
     base["capabilities"] = sorted(
         set(
             base.get("capabilities", [])
-            + ["incremental_realtime", "sse_heartbeat", "responding_state_realtime"]
+            + [
+                "incremental_realtime",
+                "sse_heartbeat",
+                "responding_state_realtime",
+                "bounded_conversation_context",
+                "short_greeting_path",
+            ]
         )
     )
     return base
@@ -183,5 +244,9 @@ async def health_v17_alias():
 
 v12._audit(
     "platform.v9.realtime.loaded",
-    detail={"version": VERSION, "engine": "incremental-no-history-replay"},
+    detail={
+        "version": VERSION,
+        "engine": "incremental-no-history-replay",
+        "bounded_context": True,
+    },
 )
