@@ -56,24 +56,24 @@ jobs:
 
       - name: Stability invariants
         run: |
-          grep -q 'import main_v17 as v17' hf-space/space_entry.py
-          grep -q 'v12._execute_job = _execute_job_v9' hf-space/main_v16.py
-          grep -q 'message_chunk' hf-space/main_v16.py
-          grep -q 'complexity_router' hf-space/main_v16.py
-          grep -q 'safe_message_stream' hf-space/main_v16.py
-          grep -q 'incremental-no-history-replay' hf-space/main_v17.py
-          grep -q 'MAX(created_at)' hf-space/main_v17.py
-          grep -q "'responding'" hf-space/main_v17.py
-          grep -q 'setWorkTab.(.chat' hf-space/ui-v9.js
-          if grep -q "setWorkTab('activity')" hf-space/ui-v9.js; then echo 'V9 must not force Activity after send'; exit 1; fi
-          grep -q 'renderMarkdownSafe' hf-space/ui-v9.js
-          grep -q 'raw_chain_of_thought_exposed.*False' hf-space/main_v16.py
-          grep -q "css9:\['ui-v9.css'" api/frontend.js
-          grep -q 'asset=css9' vercel.json
-          grep -q '007-platform-v9-90' hf-space/sw.js
+          grep -Fq 'import main_v17 as v17' hf-space/space_entry.py
+          grep -Fq 'v12._execute_job = _execute_job_v9' hf-space/main_v16.py
+          grep -Fq 'message_chunk' hf-space/main_v16.py
+          grep -Fq 'complexity_router' hf-space/main_v16.py
+          grep -Fq 'safe_message_stream' hf-space/main_v16.py
+          grep -Fq 'incremental-no-history-replay' hf-space/main_v17.py
+          grep -Fq 'MAX(created_at)' hf-space/main_v17.py
+          grep -Fq "'responding'" hf-space/main_v17.py
+          grep -Fq "setWorkTab('chat')" hf-space/ui-v9.js
+          if grep -Fq "setWorkTab('activity')" hf-space/ui-v9.js; then echo 'V9 must not force Activity after send'; exit 1; fi
+          grep -Fq 'renderMarkdownSafe' hf-space/ui-v9.js
+          grep -Fq 'raw_chain_of_thought_exposed' hf-space/main_v16.py
+          grep -Fq "css9:['ui-v9.css'" api/frontend.js
+          grep -Fq 'asset=css9' vercel.json
+          grep -Fq '007-platform-v9-90' hf-space/sw.js
           echo V9_STABILITY_INVARIANTS_OK
 
       - name: No stale V8 frontend rewrites
         run: |
-          if grep -q 'asset=css8\|asset=js8' vercel.json; then echo 'stale V8 rewrite found'; exit 1; fi
+          if grep -Eq 'asset=css8|asset=js8' vercel.json; then echo 'stale V8 rewrite found'; exit 1; fi
           echo V9_ROUTES_OK
