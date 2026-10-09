@@ -1,0 +1,170 @@
+/* 007 Workspace V9 — stability/streaming visual layer. */
+
+.runStripProgress,
+.taskItem > .progress {
+  display: none !important;
+}
+
+.railHead,
+#internalLog {
+  display: none !important;
+}
+
+.v9Message {
+  content-visibility: auto;
+  contain-intrinsic-size: 88px;
+}
+
+.v9Message .assistantMessage {
+  min-width: 0;
+  width: 100%;
+}
+
+.mdBody {
+  font-size: 14px;
+  line-height: 1.58;
+  overflow-wrap: anywhere;
+}
+
+.mdBody p,
+.mdBody ul,
+.mdBody ol,
+.mdBody blockquote,
+.mdBody pre,
+.mdBody .mdTableWrap {
+  margin: 0 0 10px;
+}
+
+.mdBody p:last-child,
+.mdBody ul:last-child,
+.mdBody ol:last-child,
+.mdBody blockquote:last-child,
+.mdBody pre:last-child,
+.mdBody .mdTableWrap:last-child {
+  margin-bottom: 0;
+}
+
+.mdBody h1,
+.mdBody h2,
+.mdBody h3,
+.mdBody h4,
+.mdBody h5,
+.mdBody h6 {
+  margin: 15px 0 8px;
+  line-height: 1.25;
+  color: var(--text, #f4f5f8);
+  font-weight: 700;
+}
+
+.mdBody h1 { font-size: 20px; }
+.mdBody h2 { font-size: 18px; }
+.mdBody h3 { font-size: 16px; }
+.mdBody h4,
+.mdBody h5,
+.mdBody h6 { font-size: 14px; }
+
+.mdBody ul,
+.mdBody ol { padding-left: 22px; }
+.mdBody li + li { margin-top: 4px; }
+
+.mdBody blockquote {
+  border-left: 2px solid color-mix(in srgb, var(--accent, #7c5cff) 65%, transparent);
+  padding-left: 12px;
+  color: var(--muted, #a8acb8);
+}
+
+.mdBody code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.92em;
+  background: rgba(255,255,255,.065);
+  border-radius: 5px;
+  padding: 2px 5px;
+}
+
+.mdBody pre {
+  max-width: 100%;
+  overflow: auto;
+  border-radius: 10px;
+  background: #0b0c10;
+  padding: 12px;
+  border: 1px solid rgba(255,255,255,.07);
+}
+
+.mdBody pre code {
+  display: block;
+  min-width: max-content;
+  background: transparent;
+  padding: 0;
+  white-space: pre;
+}
+
+.mdBody a {
+  color: color-mix(in srgb, var(--accent, #7c5cff) 78%, white);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.mdTableWrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid rgba(255,255,255,.07);
+  border-radius: 10px;
+}
+
+.mdTableWrap table { width: 100%; border-collapse: collapse; min-width: 420px; }
+.mdTableWrap th,
+.mdTableWrap td {
+  padding: 8px 10px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid rgba(255,255,255,.06);
+  font-size: 12px;
+}
+.mdTableWrap th { font-weight: 650; background: rgba(255,255,255,.035); }
+
+.streamCaret {
+  display: inline-block;
+  width: 7px;
+  height: 1.05em;
+  margin-left: 3px;
+  vertical-align: -2px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: .72;
+  animation: v9Blink .9s steps(1,end) infinite;
+}
+
+@keyframes v9Blink {
+  0%, 48% { opacity: .78; }
+  49%, 100% { opacity: .16; }
+}
+
+.v9Message.streaming .msgMeta { opacity: .72; }
+.v9Empty p { max-width: 42ch; }
+
+#workPanelStatus,
+.runStripMain small,
+.msgMeta,
+.taskFoot small {
+  font-size: 12px !important;
+}
+
+@media (max-width: 720px) {
+  .mdBody { font-size: 14px; line-height: 1.55; }
+  .workPanel.open {
+    top: auto !important;
+    bottom: 0 !important;
+    height: min(58svh, 620px) !important;
+    max-height: 90svh !important;
+    border-radius: 18px 18px 0 0 !important;
+    box-shadow: 0 -18px 54px rgba(0,0,0,.38);
+  }
+  .workPanel.open .chatMessages { overscroll-behavior: contain; }
+  .workHead { min-height: 48px; }
+  .workTabs { overflow-x: auto; scrollbar-width: none; }
+  .workTabs::-webkit-scrollbar { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .streamCaret { animation: none; opacity: .65; }
+}
