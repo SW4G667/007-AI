@@ -64,7 +64,27 @@
     if(task)task.textContent=job?.title||agent.role_label||'Disponível';
   }
 
+  function installRoomScene(){
+    const canvas=document.querySelector('#officeCanvas');
+    if(!canvas)return;
+    canvas.classList.add('officeIsometric');
+    if(!canvas.querySelector('.officeRoomDecor')){
+      const decor=document.createElement('div');
+      decor.className='officeRoomDecor';
+      decor.setAttribute('aria-hidden','true');
+      decor.innerHTML='<div class="roomWall"></div><div class="roomFloor"></div><div class="roomWindow"><i></i><i></i><i></i></div><div class="roomClock">12:36</div><div class="roomShelf"><i></i><i></i><i></i></div><div class="roomPlant"><i></i><i></i><i></i></div><div class="roomCabinet"><i></i><i></i><i></i></div><div class="roomVending"><b>CAFÉ</b><i></i><i></i><i></i></div><div class="roomCafeSeats"><i></i><i></i><i></i></div><span class="roomOfficeSign">AGENT OFFICE</span>';
+      canvas.insertBefore(decor,canvas.querySelector('.collabHub')||canvas.firstChild);
+    }
+    const hub=canvas.querySelector('.collabHub');
+    if(hub){
+      hub.classList.add('cafeHub');
+      const title=hub.querySelector('span');
+      if(title)title.textContent='MESA DE CAFÉ';
+    }
+  }
+
   function syncOffice(){
+    installRoomScene();
     document.querySelectorAll('.officeAgent').forEach(applyAgent);
     const hub=document.querySelector('.collabHub');
     if(hub){
