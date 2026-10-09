@@ -1,5 +1,5 @@
-const CACHE='007-platform-v9-91';
-const SHELL=['/','/index.html','/ui-v6.css?v=91','/ui-v6.js?v=91','/ui-v7.css?v=91','/ui-v7.js?v=91','/ui-v9.css?v=91','/ui-v9.js?v=91','/ui-v9-office-state.js?v=91','/manifest.webmanifest?v=91','/icon.svg'];
+const CACHE='007-platform-v9-92';
+const SHELL=['/','/index.html','/ui-v6.css?v=92','/ui-v6.js?v=92','/ui-v7.css?v=92','/ui-v7.js?v=92','/ui-v9.css?v=92','/ui-v9.js?v=92','/ui-v9-chat.js?v=92','/ui-v9-office-state.js?v=92','/manifest.webmanifest?v=92','/icon.svg'];
 
 self.addEventListener('install',event=>{
   event.waitUntil(
@@ -23,10 +23,6 @@ self.addEventListener('fetch',event=>{
   const url=new URL(request.url);
   if(url.origin!==self.location.origin||url.pathname.startsWith('/api/'))return;
   const navigation=request.mode==='navigate';
-
-  // Navigation and HTML are always network-first. Versioned static assets may use
-  // the response cache only as an offline fallback; an old deployment can no longer
-  // pin the application shell indefinitely.
   event.respondWith(
     fetch(request,{cache:navigation?'no-store':'no-cache'})
       .then(response=>{
