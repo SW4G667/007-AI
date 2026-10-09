@@ -5,8 +5,8 @@
   "rewrites": [
     {"source": "/", "destination": "/api/frontend?asset=index"},
     {"source": "/index.html", "destination": "/api/frontend?asset=index"},
-    {"source": "/ui-v6.css", "destination": "/api/frontend?asset=css"},
-    {"source": "/ui-v6.js", "destination": "/api/frontend?asset=js"},
+    {"source": "/ui-v6.css", "destination": "/hf-space/ui-v6.css"},
+    {"source": "/ui-v6.js", "destination": "/hf-space/ui-v6.js"},
     {"source": "/ui-v7.css", "destination": "/hf-space/ui-v7.css"},
     {"source": "/ui-v7.js", "destination": "/hf-space/ui-v7.js"},
     {"source": "/ui-v9.css", "destination": "/hf-space/ui-v9.css"},
