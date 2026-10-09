@@ -1,0 +1,59 @@
+name: Verify 007 Platform V7
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'hf-space/main_v13.py'
+      - 'hf-space/model_pool.py'
+      - 'hf-space/ui-v7.js'
+      - 'hf-space/ui-v7.css'
+      - 'hf-space/Dockerfile'
+      - 'api/frontend.js'
+      - 'vercel.json'
+      - '.github/workflows/verify-v7.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Python syntax
+        run: |
+          python -m py_compile hf-space/model_pool.py hf-space/main_v13.py
+      - name: Frontend syntax
+        run: |
+          node --check hf-space/ui-v7.js
+          node --check api/frontend.js
+      - name: Verify model registry is genuinely multi-model
+        run: |
+          python - <<'PY'
+          import ast, pathlib
+          p=pathlib.Path('hf-space/model_pool.py')
+          tree=ast.parse(p.read_text())
+          text=p.read_text()
+          expected=['Qwen/Qwen2.5-1.5B-Instruct','deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B','Qwen/Qwen2.5-Coder-1.5B-Instruct','HuggingFaceTB/SmolLM2-1.7B-Instruct']
+          missing=[x for x in expected if x not in text]
+          if missing: raise SystemExit('missing models: '+repr(missing))
+          if text.count('ModelSpec(') < 4: raise SystemExit('expected >=4 real model specs')
+          print('MULTIMODEL_REGISTRY_OK')
+          PY
+      - name: Verify office and bridge
+        run: |
+          grep -q 'agentFigure' hf-space/ui-v7.css
+          grep -q 'DeepSeek' hf-space/ui-v7.js
+          grep -q 'ui-v7.js' api/frontend.js
+          grep -q 'asset=js7' vercel.json
+          grep -q 'main_v13:app' hf-space/Dockerfile
+          echo V7_UI_BRIDGE_OK
