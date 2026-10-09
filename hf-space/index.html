@@ -21,8 +21,8 @@
     <button class="primarySoft" id="newTaskBtn">＋ Nova tarefa</button>
     <nav class="navGroups">
       <section><small>TRABALHO</small>
-        <button class="nav active" data-route="home"><i>⌂</i><span>Início</span></button>
-        <button class="nav" data-route="office"><i>◫</i><span>Escritório</span><em>LIVE</em></button>
+        <button class="nav" data-route="home"><i>⌂</i><span>Início</span></button>
+        <button class="nav active" data-route="office"><i>◫</i><span>Escritório</span><em>LIVE</em></button>
         <button class="nav" data-route="agents"><i>✦</i><span>Agentes</span></button>
         <button class="nav" data-route="tasks"><i>☷</i><span>Tarefas</span><em id="taskBadge">0</em></button>
         <button class="nav" data-route="automations"><i>⟳</i><span>Automações</span></button>
@@ -56,7 +56,7 @@
     </header>
 
     <main class="content" id="content">
-      <section class="page active" data-page="home">
+      <section class="page" data-page="home">
         <div class="heroHead">
           <div><p class="eyebrow" id="greeting">Workspace</p><h1>O que precisa ser feito?</h1><p>Descreva o resultado. O roteador escolhe o agente, usa as ferramentas reais e salva o progresso.</p></div>
           <button class="accentBtn" data-compose="1">Nova tarefa</button>
@@ -76,8 +76,8 @@
         <section class="surface"><div class="surfaceHead"><div><h2>Atividade recente</h2><p>Eventos importantes; detalhes técnicos ficam nos logs.</p></div><button class="textBtn" id="homeRefresh">Atualizar</button></div><div class="timelineCompact" id="homeActivity"></div></section>
       </section>
 
-      <section class="page" data-page="office">
-        <div class="pageHead"><div><h1>Escritório</h1><p>A equipe trabalha em um espaço vivo. Cada estação acompanha o estado real dos agentes.</p></div><div class="pageHeadActions"><button class="softBtn" data-route="browser">Abrir Browser</button><button class="softBtn" data-compose="1">Dar tarefa</button></div></div>
+      <section class="page active" data-page="office">
+        <div class="pageHead"><div><h1>Escritório</h1><p>A equipe trabalha em um espaço vivo. Cada estação acompanha o estado real dos agentes.</p></div><div class="pageHeadActions"><button class="accentBtn" id="officeTalkTeam">Falar com a equipe</button><button class="softBtn" data-route="agents">Ver agentes</button><button class="softBtn" data-route="browser">Abrir Browser</button><button class="softBtn" data-compose="1">Dar tarefa</button></div></div>
         <div class="officeShell">
           <div class="officeCanvas" id="officeCanvas">
             <div class="officeTop"><span><i class="statusDot on"></i><b id="officeWorkspaceName">Minha Equipe</b></span><small id="officeClock">--:--</small></div>
@@ -158,7 +158,7 @@
   </section>
 
   <aside class="workPanel" id="workPanel">
-    <div class="workHead"><div><b>Assistente</b><small id="workPanelStatus">Pronto</small></div><div><button class="iconBtn" id="expandChat" title="Expandir">□</button><button class="iconBtn" id="minimizeChat" title="Minimizar">—</button></div></div>
+    <div class="workHead"><div><b id="workPanelTitle">Equipe</b><small id="workPanelStatus">Pronto</small></div><div><button class="iconBtn" id="expandChat" title="Expandir">□</button><button class="iconBtn" id="minimizeChat" title="Minimizar">—</button></div></div>
     <div class="workTabs"><button class="active" data-work-tab="chat">Chat</button><button data-work-tab="activity">Atividade</button><button data-work-tab="browser">Browser</button><button data-work-tab="tasks">Tarefas</button></div>
     <section class="workTab active" data-work-panel="chat"><div class="chatMessages" id="chatMessages"></div><div class="composer"><textarea id="chatInput" rows="1" maxlength="6000" placeholder="Descreva o resultado que você quer…"></textarea><div class="composerFoot"><div><select id="chatModel"><option value="auto">AUTO</option><option value="qwen-local">Qwen</option></select><select id="chatAutonomy"><option value="assisted">Assistido</option><option value="balanced" selected>Equilibrado</option><option value="autonomous">Autônomo</option></select></div><button class="sendBtn" id="chatSend">↑</button></div></div></section>
     <section class="workTab" data-work-panel="activity"><div class="panelList" id="workActivity"></div></section>
