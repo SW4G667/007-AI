@@ -60,6 +60,7 @@ jobs:
           node --check hf-space/sw.js
           node --check api/frontend.js
           node --check api/agent.js
+          node --check api/events.js
           node -e "JSON.parse(require('fs').readFileSync('vercel.json','utf8')); console.log('VERCEL_JSON_OK')"
 
       - name: Stability invariants
@@ -67,6 +68,8 @@ jobs:
           grep -Fq 'import main_v17 as v17' hf-space/space_entry.py
           grep -Fq 'v12._execute_job = _execute_job_v9' hf-space/main_v16.py
           grep -Fq 'message_chunk' hf-space/main_v16.py
+          grep -Fq 'STREAM_MAX_MS = 50000' api/events.js
+          grep -Fq 'S.realtimeEverConnected' hf-space/ui-v7.js
           grep -Fq 'complexity_router' hf-space/main_v16.py
           grep -Fq 'safe_message_stream' hf-space/main_v16.py
           grep -Fq 'incremental-no-history-replay' hf-space/main_v17.py
