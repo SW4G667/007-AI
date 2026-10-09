@@ -1,5 +1,5 @@
-const CACHE = '007-ai-shell-v30';
-const SHELL = ['/', '/index.html', '/ui-v3.css', '/ui-v3.js', '/manifest.webmanifest', '/icon.svg'];
+const CACHE = '007-ai-shell-v32';
+const SHELL = ['/', '/index.html', '/ui-v3.css', '/ui-v4.css', '/ui-v4.js', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -19,7 +19,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
 
-  // Network-first prevents old dashboard assets from surviving a redesign.
   event.respondWith(
     fetch(req)
       .then((res) => {
