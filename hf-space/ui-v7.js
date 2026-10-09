@@ -339,7 +339,7 @@
       if(d.browser){const rev=Number(d.browser.revision||0);if(rev!==S.browserRevision){S.browserRevision=rev;refreshBrowser(false)}}
       renderOffice();updateChatHeader();
     });
-    es.onopen=()=>setRuntime(true,'V8.1 · realtime');
+    es.onopen=()=>{const resync=!!S.realtimeEverConnected;S.realtimeEverConnected=true;setRuntime(true,'V8.1 · realtime');if(resync)Promise.allSettled([refreshState(),loadConversations(),loadJobs(),refreshBrowser(false)])};
     es.onerror=()=>{try{es.close()}catch{};S.realtimeReconnect=setTimeout(connectRealtime,1800)};
   }
 
