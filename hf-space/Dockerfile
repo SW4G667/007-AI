@@ -7,7 +7,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && playwright install --with-deps chromium
 COPY . .
-RUN mkdir -p /data
+RUN mkdir -p /data /data/browser
 ENV PORT=7860
 EXPOSE 7860
-CMD ["sh", "-c", "uvicorn main_v11:app --host 0.0.0.0 --port ${PORT:-7860}"]
+CMD ["sh", "-c", "uvicorn main_v12:app --host 0.0.0.0 --port ${PORT:-7860}"]
