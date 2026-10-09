@@ -6,19 +6,12 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0b0b0f",
+  "background_color": "#090a0f",
   "theme_color": "#7657ff",
-  "icons": [
-    {
-      "src": "/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
-  ],
+  "icons": [{"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}],
   "shortcuts": [
-    {"name": "Escritório", "short_name": "Escritório", "url": "/?view=office&source=shortcut", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]},
-    {"name": "Falar com a equipe", "short_name": "Equipe", "url": "/?view=office&focus=planner&source=shortcut", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]},
-    {"name": "Ver navegador", "short_name": "Preview", "url": "/?view=office&preview=1&source=shortcut", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]}
+    {"name":"Escritório","short_name":"Escritório","url":"/?view=office&source=shortcut","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]},
+    {"name":"Falar com a equipe","short_name":"Equipe","url":"/?view=office&focus=planner&source=shortcut","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]},
+    {"name":"Ver navegador","short_name":"Preview","url":"/?view=office&preview=1&source=shortcut","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]}
   ]
 }
