@@ -1,11 +1,14 @@
-name: Verify 007 Platform V7
+name: Verify 007 Platform V8.1
 
 on:
   push:
     branches: [main]
     paths:
       - 'hf-space/main_v13.py'
+      - 'hf-space/main_v14.py'
+      - 'hf-space/main_v15.py'
       - 'hf-space/model_pool.py'
+      - 'hf-space/ui-v6.js'
       - 'hf-space/ui-v7.js'
       - 'hf-space/ui-v7.css'
       - 'hf-space/Dockerfile'
@@ -31,17 +34,17 @@ jobs:
           node-version: '22'
       - name: Python syntax
         run: |
-          python -m py_compile hf-space/model_pool.py hf-space/main_v13.py
+          python -m py_compile hf-space/model_pool.py hf-space/main_v13.py hf-space/main_v14.py hf-space/main_v15.py hf-space/space_entry.py
       - name: Frontend syntax
         run: |
+          node --check hf-space/ui-v6.js
           node --check hf-space/ui-v7.js
           node --check api/frontend.js
       - name: Verify model registry is genuinely multi-model
         run: |
           python - <<'PY'
-          import ast, pathlib
+          import pathlib
           p=pathlib.Path('hf-space/model_pool.py')
-          tree=ast.parse(p.read_text())
           text=p.read_text()
           expected=['Qwen/Qwen2.5-1.5B-Instruct','deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B','Qwen/Qwen2.5-Coder-1.5B-Instruct','HuggingFaceTB/SmolLM2-1.7B-Instruct']
           missing=[x for x in expected if x not in text]
@@ -49,11 +52,16 @@ jobs:
           if text.count('ModelSpec(') < 4: raise SystemExit('expected >=4 real model specs')
           print('MULTIMODEL_REGISTRY_OK')
           PY
-      - name: Verify office and bridge
+      - name: Verify persistent chat, office and bridge
         run: |
-          grep -q 'agentFigure' hf-space/ui-v7.css
+          grep -q 'officeAgent' hf-space/ui-v7.css
+          grep -q 'workerHead' hf-space/ui-v7.css
+          grep -q 'officeV81' hf-space/ui-v7.js
+          grep -q 'conversationButton' hf-space/ui-v7.js
           grep -q 'DeepSeek' hf-space/ui-v7.js
+          grep -q 'messages_v8' hf-space/main_v15.py
+          grep -q 'idempotency_v8' hf-space/main_v15.py
           grep -q 'ui-v7.js' api/frontend.js
           grep -q 'asset=js7' vercel.json
-          grep -q 'main_v13:app' hf-space/Dockerfile
-          echo V7_UI_BRIDGE_OK
+          grep -Eq 'main_v(13|15):app|space_entry' hf-space/Dockerfile
+          echo V81_PERSISTENT_UI_OK
