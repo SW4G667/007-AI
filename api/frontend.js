@@ -1,5 +1,5 @@
 const HUB='https://huggingface.co/spaces/china12n/007-ai-agent-runtime/resolve/main';
-const VERSION='95';
+const VERSION='96';
 const ROUTES=new Set(['home','office','agents','tasks','automations','projects','browser','files','crm','integrations','notifications','team','settings']);
 const ASSETS={
   index:['index.html','text/html; charset=utf-8','no-cache'],
