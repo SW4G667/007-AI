@@ -4,7 +4,7 @@ emoji: 🤖
 colorFrom: purple
 colorTo: gray
 sdk: gradio
-app_file: main_v9.py
+app_file: main_v10.py
 pinned: false
 ---
 
@@ -12,13 +12,17 @@ pinned: false
 
 O dashboard público fica no Vercel. Este Space executa a API protegida do agente usando a infraestrutura disponível na conta.
 
-## Runtime atual — Agent Core V3.0
+## Runtime atual — Agent Core V3.1 Local
 
-- FastAPI iniciado por `main_v9.py`;
-- Agent Core V3 com orquestração tool-first: navegador, CRM e construtor são executados antes da resposta quando a tarefa exige;
-- follow-ups contextuais como `procure mais`, `continue` e `novamente` reutilizam o objetivo anterior sem cair em cold-start desnecessário do modelo;
-- níveis de esforço `fast`, `balanced`, `deep` e `max`;
-- registry de modelos com `007 Team` e Qwen local ativos; provedores externos aparecem somente como slots até terem integração/API real;
+- FastAPI iniciado por `main_v10.py`;
+- arquitetura local-only: nenhuma API de ChatGPT/OpenAI, Claude/Anthropic, Kimi/Moonshot ou Gemini/Google é necessária ou anunciada;
+- `007 Team` coordena Core, Scout, Forge e Audit sobre o mesmo engine local e ferramentas reais;
+- perfis locais especializados: `Core Local`, `Scout Local`, `Forge Local`, `Audit Local` e `Qwen Engine`;
+- Agent Core tool-first: navegador, CRM e construtor são executados antes da resposta quando a tarefa exige;
+- follow-ups contextuais como `procure mais`, `continue` e `novamente` reutilizam o objetivo anterior;
+- pesquisas seguintes no Maps registram fichas já analisadas por conversa, inclusive negócios que possuem site, reduzindo loops e repetições;
+- rotação de área/região nas continuações para procurar resultados realmente diferentes;
+- níveis de esforço `fast`, `balanced`, `deep` e `max`, com limites para permanecer dentro da janela do proxy;
 - erros recuperáveis retornam texto legível e estrutura estável, nunca `[object Object]`;
 - chat persistente com múltiplas conversas;
 - memória e configurações do agente;
@@ -28,7 +32,6 @@ O dashboard público fica no Vercel. Este Space executa a API protegida do agent
 - detecção semântica do controle Website da própria ficha do Maps;
 - extração semântica de telefone público quando disponível;
 - priorização e persistência de prospects sem site próprio visível;
-- deduplicação de leads e preferência por novos resultados em pesquisas seguintes;
 - nenhum fallback genérico de Bing/DDG para solicitação de Google Maps;
 - preenchimento e envio de formulários somente quando aprovados;
 - handoff humano para CAPTCHA, idade, KYC/documentos, consentimento e outras verificações;
