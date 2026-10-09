@@ -1,0 +1,69 @@
+/* 007 Workspace V9 stability overrides. Full Office redesign intentionally waits for the required video reference audit. */
+
+:root{--v9-sheet-radius:18px}
+body{font-size:14px}
+button,input,textarea,select{font-size:13px}
+.pageHead p,.surfaceHead p,.panelCard p,.agentLabel small,.msgMeta,.activitySummary small,.officeRail p,.browserInfo p{font-size:12px!important;line-height:1.45}
+
+/* Chat: no giant blocking progress bar. Status is text + realtime state. */
+.runStripProgress,.miniProgress,.v8RunStrip .miniProgress{display:none!important}
+#runStrip,.v8RunStrip{min-height:38px!important;padding:7px 10px!important}
+#runStrip small,.v8RunStrip small{font-size:11px!important}
+#chatMessages{contain:layout style;overflow-anchor:auto}
+.v9Message{content-visibility:auto;contain-intrinsic-size:72px}
+.v9Message .msgBody{font-size:14px!important;line-height:1.58;overflow-wrap:anywhere}
+.v9Message.user .msgBody{white-space:normal}
+.v9Message.streaming .msgAvatar{animation:v9Pulse 1.2s ease-in-out infinite}
+.streamWaiting{display:inline-flex;align-items:center;gap:7px;opacity:.72;font-size:13px}
+@keyframes v9Pulse{0%,100%{opacity:.45}50%{opacity:1}}
+
+/* Safe Markdown renderer. Raw HTML is never accepted by ui-v9.js. */
+.mdBody>p{margin:.45em 0}
+.mdBody>p:first-child{margin-top:0}.mdBody>p:last-child{margin-bottom:0}
+.mdBody h2,.mdBody h3,.mdBody h4,.mdBody h5{margin:1em 0 .45em;line-height:1.25;font-weight:700}
+.mdBody h2{font-size:18px}.mdBody h3{font-size:16px}.mdBody h4,.mdBody h5{font-size:14px}
+.mdBody strong{font-weight:700}.mdBody em{font-style:italic}
+.mdBody ul,.mdBody ol{margin:.55em 0;padding-left:1.45em}.mdBody li{margin:.25em 0}
+.mdBody blockquote{margin:.65em 0;padding:.35em 0 .35em 12px;border-left:2px solid var(--accent);opacity:.9}
+.mdBody code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:rgba(255,255,255,.055);border-radius:5px;padding:.08em .32em}
+.mdBody pre{margin:.7em 0;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.08);border-radius:10px;overflow:auto}
+.mdBody pre .codeHead{font-size:11px;padding:7px 10px;border-bottom:1px solid rgba(255,255,255,.07);opacity:.65}
+.mdBody pre code{display:block;background:none;padding:11px 12px;white-space:pre;line-height:1.55;border-radius:0}
+.mdBody a{color:var(--accent);text-decoration:none}.mdBody a:hover{text-decoration:underline}
+.mdTableWrap{max-width:100%;overflow:auto;margin:.7em 0;border:1px solid rgba(255,255,255,.08);border-radius:9px}
+.mdTableWrap table{border-collapse:collapse;width:max-content;min-width:100%;font-size:12px}
+.mdTableWrap th,.mdTableWrap td{padding:8px 10px;text-align:left;border-bottom:1px solid rgba(255,255,255,.07);vertical-align:top}
+.mdTableWrap th{font-weight:700;background:rgba(255,255,255,.035)}
+
+/* Internal model-to-model chatter is intentionally not user-facing. */
+#internalLog[aria-hidden="true"]{display:none!important}
+.v9Activity p{white-space:normal!important;overflow-wrap:anywhere}
+
+/* Office still uses the existing layout during the stability phase; remove fake percentages. */
+.agentTask small{display:none!important}
+.officeAgent .agentTask{font-size:11px!important}
+.officeAgent .agentLabel b{font-size:12px!important}.officeAgent .agentLabel small{font-size:11px!important}
+
+/* Local skeletons only; never cover the whole application while one subsystem loads. */
+.browserEmpty,.chatEmpty{font-size:13px}
+.spinner{width:18px!important;height:18px!important}
+
+@media (max-width:720px){
+  body{font-size:14px}
+  .content{padding-bottom:58px}
+  .workPanel{position:fixed!important;z-index:80;left:0!important;right:0!important;top:auto!important;bottom:0!important;width:100%!important;max-width:none!important;height:50dvh!important;min-height:160px;border-radius:var(--v9-sheet-radius) var(--v9-sheet-radius) 0 0!important;box-shadow:0 -18px 55px rgba(0,0,0,.42);transform:translateY(calc(100% - 52px));transition:transform .2s ease,height .18s ease;will-change:transform,height}
+  .workPanel.open{transform:translateY(0)}
+  .workPanel.sheet25{height:25dvh!important}.workPanel.sheet50{height:50dvh!important}.workPanel.sheet90{height:90dvh!important}.workPanel.sheetFull{height:100dvh!important;border-radius:0!important}
+  .mobileHandle{display:block!important;position:absolute;top:3px;left:50%;transform:translateX(-50%);width:54px;height:16px;cursor:ns-resize;touch-action:none;z-index:3}
+  .mobileHandle:after{content:"";display:block;width:34px;height:4px;margin:5px auto;border-radius:10px;background:rgba(255,255,255,.24)}
+  .workHead{padding-top:15px!important}.workTabs{overflow-x:auto;scrollbar-width:none}.workTabs::-webkit-scrollbar{display:none}
+  .workTabs button{min-height:38px;font-size:12px;white-space:nowrap}
+  .composer textarea{font-size:16px!important;max-height:28dvh}
+  .composerFoot select{font-size:12px;max-width:122px}
+  .sendBtn{min-width:42px;min-height:42px}
+  .v9Message .msgBody{font-size:14px!important}
+  .msgMeta{font-size:11px!important}
+  .officeShell{min-height:calc(100dvh - 150px)}
+}
+
+@media (prefers-reduced-motion:reduce){.v9Message.streaming .msgAvatar{animation:none}.workPanel{transition:none!important}}
