@@ -273,8 +273,10 @@
     h.innerHTML=agents.map(agent=>{
       const state=deriveAgentState(agent),home=HOME[agent.role_key]||{x:50,y:50},dest=state.mode==='syncing'?(HUB[agent.role_key]||home):home,color=agent.model_accent||COLORS[agent.role_key]||'#7c5cff',job=state.job;
       const task=job?job.title:agent.role_label||'Disponível';const progress=job?Number(job.progress||0):0;
-      return `<article class="officeAgent ${esc(state.mode)}" tabindex="0" role="button" aria-haspopup="dialog" data-agent="${esc(agent.id)}" data-role="${esc(agent.role_key)}" style="--agent-x:${dest.x}%;--agent-y:${dest.y}%;--agent-color:${esc(color)}">
+      return `<div class="agentStation" data-station-agent="${esc(agent.id)}" aria-hidden="true" style="--agent-x:${home.x}%;--agent-y:${home.y}%;--agent-color:${esc(color)}">
         <div class="workStation"><div class="stationGlow"></div><div class="stationDesk"><div class="stationMonitor"><div class="monitorScreen">${monitorContent(agent,state)}</div><span>${esc(modelName(agent))}</span></div><div class="deskEdge"></div><div class="chair"></div></div></div>
+      </div>
+      <article class="officeAgent ${esc(state.mode)}" tabindex="0" role="button" aria-haspopup="dialog" data-agent="${esc(agent.id)}" data-role="${esc(agent.role_key)}" style="--agent-x:${dest.x}%;--agent-y:${dest.y}%;--agent-color:${esc(color)}">
         <svg class="worker" role="img" aria-label="${esc(agent.name||modelName(agent))} · ${esc(state.label)}" viewBox="0 0 54 82" focusable="false">
  <ellipse class="avatarGround" cx="27" cy="76" rx="21" ry="5"/>
  <path class="avatarChair" d="M11 48Q11 43 16 43H39Q44 43 44 48V58H39V50H16V58H11ZM15 58H40L44 64H11Z"/>
@@ -310,8 +312,10 @@
   };
 
   function openAgentPanel(id){
-    const a=agentById(id);if(!a)return;const s=deriveAgentState(a),j=s.job,run=s.run;
-    openModal(a.name||modelName(a),`<div class="agentLivePanel"><div class="agentLiveIdentity"><span style="--agent-color:${esc(a.model_accent||COLORS[a.role_key]||'#7c5cff')}">${esc(SHORT[a.role_key]||'AI')}</span><div><b>${esc(modelName(a))}</b><p>${esc(a.role_label||'Agente')}</p></div></div><div class="agentLiveGrid"><div><span>Estado</span><b>${esc(s.label)}</b></div><div><span>Tarefa</span><b>${esc(j?cut(j.title,80):'Nenhuma ativa')}</b></div><div><span>Ferramenta</span><b>${esc(run?.tool||'—')}</b></div><div><span>Progresso</span><b>${j?Number(j.progress||0)+'%':'—'}</b></div></div><p class="agentLiveSummary">${esc(run?.summary||run?.activity||'Aguardando uma tarefa real.')}</p><div class="modalActionRow"><button class="accentBtn" id="agentBrowser">Ver Browser</button><button class="softBtn" id="agentTask">Ver tarefa</button><button class="softBtn" id="agentConfigure">Configurar</button></div></div>`,()=>{
+    const a=agentById(id);if(!a)return;const s=deriveAgentState(a),j=s.job,run=s.run,busy=!!j&&ACTIVE.has(String(j.status||'')),coffeeLabel=busy?'Em tarefa':(S.officeCoffeeBreaks?.[a.id]?'Voltar à estação':'Ir à máquina de café');
+    openModal(a.name||modelName(a),`<div class="agentLivePanel"><div class="agentLiveIdentity"><span style="--agent-color:${esc(a.model_accent||COLORS[a.role_key]||'#7c5cff')}">${esc(SHORT[a.role_key]||'AI')}</span><div><b>${esc(modelName(a))}</b><p>${esc(a.role_label||'Agente')}</p></div></div><div class="agentLiveGrid"><div><span>Estado</span><b>${esc(s.label)}</b></div><div><span>Tarefa</span><b>${esc(j?cut(j.title,80):'Nenhuma ativa')}</b></div><div><span>Ferramenta</span><b>${esc(run?.tool||'—')}</b></div><div><span>Progresso</span><b>${j?Number(j.progress||0)+'%':'—'}</b></div></div><p class="agentLiveSummary">${esc(run?.summary||run?.activity||'Aguardando uma tarefa real.')}</p><div class="modalActionRow"><button class="accentBtn" id="agentChat">Conversar</button><button class="softBtn" id="agentCoffee" ${busy?'disabled':''}>${coffeeLabel}</button><button class="softBtn" id="agentBrowser">Ver Browser</button><button class="softBtn" id="agentTask">Ver tarefa</button><button class="softBtn" id="agentConfigure">Configurar</button></div></div>`,()=>{
+      $('#agentChat').onclick=()=>{S.selectedAgentId=a.id;const title=$('#workPanelTitle');if(title)title.textContent=a.name||modelName(a);closeModal();openChat(true);setWorkTab('chat');$('#chatInput')?.focus()};
+      $('#agentCoffee').onclick=()=>{if(busy)return;S.officeCoffeeBreaks=S.officeCoffeeBreaks||{};S.officeCoffeeBreaks[a.id]=!S.officeCoffeeBreaks[a.id];closeModal();renderOffice()};
       $('#agentBrowser').onclick=()=>{closeModal();setRoute('browser');refreshBrowser(true)};$('#agentTask').onclick=()=>{closeModal();setRoute('tasks')};$('#agentConfigure').onclick=()=>{closeModal();setRoute('agents')};
     });
   }
