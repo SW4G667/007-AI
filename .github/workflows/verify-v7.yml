@@ -20,6 +20,8 @@ on:
       - 'hf-space/space_entry.py'
       - 'hf-space/sw.js'
       - 'api/frontend.js'
+      - 'api/agent.js'
+      - 'api/events.js'
       - 'vercel.json'
       - '.github/workflows/verify-v7.yml'
   workflow_dispatch:
@@ -51,12 +53,14 @@ jobs:
             hf-space/main_v16.py \
             hf-space/space_entry.py
 
-      - name: Frontend syntax
+      - name: Frontend and proxy syntax
         run: |
           node --check hf-space/ui-v6.js
           node --check hf-space/ui-v7.js
           node --check hf-space/ui-v9.js
           node --check api/frontend.js
+          node --check api/agent.js
+          node --check api/events.js
           node -e "JSON.parse(require('fs').readFileSync('vercel.json','utf8'))"
 
       - name: Verify model registry is genuinely multi-model
@@ -84,6 +88,16 @@ jobs:
           grep -q 'main_v16 as v16' hf-space/space_entry.py
           grep -q "007-platform-v9-90" hf-space/sw.js
           echo V9_CHAT_STABILITY_OK
+
+      - name: Verify proxy deadlines stay below platform hard timeout
+        run: |
+          grep -q 'STREAM_ROTATE_MS = 45000' api/events.js
+          grep -q 'return 45000' api/agent.js
+          if grep -q 'AbortSignal.timeout(120000)' api/agent.js; then
+            echo 'agent proxy can still hit platform hard timeout' >&2
+            exit 1
+          fi
+          echo V9_PROXY_DEADLINES_OK
 
       - name: Verify no stale V8 asset rewrites
         run: |
