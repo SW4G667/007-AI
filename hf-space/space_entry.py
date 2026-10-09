@@ -3,7 +3,7 @@ import os
 import spaces
 import uvicorn
 
-import main_v15 as v15
+import main_v16 as v16
 
 
 @spaces.GPU(duration=10)
@@ -26,13 +26,13 @@ def _zerogpu_startup() -> None:
 
 
 if __name__ == "__main__":
-    v15.legacy.init_db()
-    v15.v12._ensure_schema()
-    v15.v14._ensure_v8_schema()
-    v15.v13._migrate_default_agents()
+    v16.legacy.init_db()
+    v16.v12._ensure_schema()
+    v16.v14._ensure_v8_schema()
+    v16.v13._migrate_default_agents()
     _zerogpu_startup()
     uvicorn.run(
-        v15.app,
+        v16.app,
         host="0.0.0.0",
         port=int(os.environ.get("PORT", "7860")),
     )
