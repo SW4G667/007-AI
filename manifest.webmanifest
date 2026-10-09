@@ -1,13 +1,13 @@
 {
   "name": "007 AI Agent Command Center",
   "short_name": "007 AI",
-  "description": "Central de prospecção, CRM, automações e pesquisa web do 007 AI Agent.",
-  "start_url": "/?page=overview&source=pwa",
+  "description": "Equipe local de IA com escritório, navegador, CRM, tarefas e execução em tempo real.",
+  "start_url": "/?view=office&source=pwa",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#070910",
-  "theme_color": "#7c5cff",
+  "background_color": "#0b0b0f",
+  "theme_color": "#7657ff",
   "icons": [
     {
       "src": "/icon.svg",
@@ -17,8 +17,8 @@
     }
   ],
   "shortcuts": [
-    {"name": "Agente", "short_name": "Agente", "url": "/?page=agent", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]},
-    {"name": "Buscar clientes", "short_name": "Leads", "url": "/?page=leads", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]},
-    {"name": "Navegador", "short_name": "Web", "url": "/?page=browser", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]}
+    {"name": "Escritório", "short_name": "Escritório", "url": "/?view=office&source=shortcut", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]},
+    {"name": "Falar com a equipe", "short_name": "Equipe", "url": "/?view=office&focus=planner&source=shortcut", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]},
+    {"name": "Ver navegador", "short_name": "Preview", "url": "/?view=office&preview=1&source=shortcut", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]}
   ]
 }
