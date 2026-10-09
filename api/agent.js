@@ -167,6 +167,15 @@ function appendQuery(path, req) {
   return path + "?" + text;
 }
 
+function timeoutFor(op) {
+  // Vercel's current runtime is hard-capped around 60s. Always abort first so
+  // the UI receives a structured recoverable error instead of a platform kill.
+  if (["createJobV6", "sendMessageV8", "createConversationV8", "jobControlV6"].includes(op)) return 15000;
+  if (["health", "bootstrapV8", "stateV6", "jobsV6", "jobV6", "conversationsV8", "conversationMessagesV8", "agentsV6", "workspaceV6", "notificationsV6", "activityV8"].includes(op)) return 20000;
+  if (["browserOpen", "browserAction", "browserControlV6", "browserLiveV8", "browserControlV8", "githubActionV6", "paymentCreateV6", "paymentCheckV6", "emailSend", "emailTest", "discover", "draft", "chat", "command"].includes(op)) return 45000;
+  return 30000;
+}
+
 export default async function handler(req, res) {
   if (!["GET", "POST"].includes(req.method)) {
     res.setHeader("Allow", "GET, POST");
@@ -185,34 +194,45 @@ export default async function handler(req, res) {
   const base = String(process.env.HF_SPACE_URL || BASE_DEFAULT).replace(/\/$/, "");
   const controlToken = process.env.AGENT_CONTROL_TOKEN || "";
   if (spec.auth !== false && !controlToken) return json(res, 503, { error: { code: "PROXY_NOT_CONFIGURED", message: "Proxy do agente não configurado", recoverable: true, action: "retry" } });
-  const headers = { Accept: "application/json" };
+
+  const requestId = String(req.headers["x-request-id"] || req.headers["x-vercel-id"] || `web_${Date.now()}_${Math.random().toString(16).slice(2)}`);
+  const headers = { Accept: "application/json", "X-Request-Id": requestId };
   if (spec.auth !== false) headers["X-Agent-Token"] = controlToken;
   let upstreamBody = body;
   if (spec.stripId && upstreamBody && typeof upstreamBody === "object") { upstreamBody = { ...upstreamBody }; delete upstreamBody.id; }
   const hasBody = spec.method === "POST";
   if (hasBody) headers["Content-Type"] = "application/json";
   const path = appendQuery(spec.path, req);
+  const timeoutMs = timeoutFor(op);
+  const started = Date.now();
+
+  res.setHeader("X-Request-Id", requestId);
+  res.setHeader("X-007-Upstream-Timeout-Ms", String(timeoutMs));
+
   try {
     const upstream = await fetch(base + path, {
       method: spec.method,
       headers,
       body: hasBody ? JSON.stringify(upstreamBody || {}) : undefined,
       redirect: "follow",
-      signal: AbortSignal.timeout(120000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const text = await upstream.text();
     res.statusCode = upstream.status;
     res.setHeader("Content-Type", upstream.headers.get("content-type") || "application/json; charset=utf-8");
     res.setHeader("Cache-Control", "no-store, max-age=0");
+    res.setHeader("Server-Timing", `upstream;dur=${Date.now() - started}`);
     return res.end(text || "{}");
   } catch (error) {
     const timeout = error?.name === "TimeoutError" || error?.name === "AbortError";
+    res.setHeader("Server-Timing", `upstream;dur=${Date.now() - started}`);
     return json(res, timeout ? 504 : 502, {
       error: {
         code: timeout ? "RUNTIME_TIMEOUT" : "RUNTIME_UNAVAILABLE",
-        message: timeout ? "O runtime demorou demais ou está iniciando" : "O runtime do agente está temporariamente indisponível",
+        message: timeout ? "O runtime demorou demais. A solicitação foi interrompida de forma controlada; tente novamente." : "O runtime do agente está temporariamente indisponível",
         recoverable: true,
         action: "retry",
+        requestId,
       },
     });
   }
