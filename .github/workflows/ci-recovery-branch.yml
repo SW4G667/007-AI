@@ -1,0 +1,57 @@
+name: CI Recovery Branch
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ci-recovery-branch.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: recovery-chat-office-2026-10-09
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Python syntax
+        run: |
+          python -m py_compile \
+            hf-space/model_pool.py \
+            hf-space/main_v13.py \
+            hf-space/main_v14.py \
+            hf-space/main_v15.py \
+            hf-space/main_v16.py \
+            hf-space/space_entry.py
+      - name: JavaScript and JSON syntax
+        run: |
+          node --check hf-space/ui-v6.js
+          node --check hf-space/ui-v7.js
+          node --check hf-space/ui-v9.js
+          node --check api/agent.js
+          node --check api/frontend.js
+          node -e "JSON.parse(require('fs').readFileSync('vercel.json','utf8')); console.log('VERCEL_JSON_OK')"
+      - name: Stability invariants
+        run: |
+          grep -q 'import main_v16 as v16' hf-space/space_entry.py
+          grep -q 'v12._execute_job = _execute_job_v9' hf-space/main_v16.py
+          grep -q 'message_chunk' hf-space/main_v16.py
+          grep -q 'complexity_router' hf-space/main_v16.py
+          grep -q 'renderMarkdownSafe' hf-space/ui-v9.js
+          grep -q "setWorkTab('chat')" hf-space/ui-v9.js
+          if grep -q "setWorkTab('activity')" hf-space/ui-v9.js; then echo 'V9 must not force Activity after send'; exit 1; fi
+          grep -q "css9:\['ui-v9.css'" api/frontend.js
+          grep -q 'asset=css9' vercel.json
+          grep -q '007-platform-v9-90' hf-space/sw.js
+          if grep -q 'asset=css8\|asset=js8' vercel.json; then echo 'stale V8 rewrite found'; exit 1; fi
+          echo RECOVERY_BRANCH_STATIC_CHECKS_OK
