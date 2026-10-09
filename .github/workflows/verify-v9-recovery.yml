@@ -64,9 +64,12 @@ jobs:
           grep -Fq 'incremental-no-history-replay' hf-space/main_v17.py
           grep -Fq 'MAX(created_at)' hf-space/main_v17.py
           grep -Fq "'responding'" hf-space/main_v17.py
+          grep -Fq '_bounded_conversation_history' hf-space/main_v17.py
+          grep -Fq 'max_new_tokens = min(max_new_tokens, 96)' hf-space/main_v17.py
           grep -Fq "setWorkTab('chat')" hf-space/ui-v9.js
           if grep -Fq "setWorkTab('activity')" hf-space/ui-v9.js; then echo 'V9 must not force Activity after send'; exit 1; fi
           grep -Fq 'renderMarkdownSafe' hf-space/ui-v9.js
+          grep -Fq 'removeFakePercent' hf-space/ui-v9.js
           grep -Fq 'raw_chain_of_thought_exposed' hf-space/main_v16.py
           grep -Fq "css9:['ui-v9.css'" api/frontend.js
           grep -Fq 'asset=css9' vercel.json
@@ -77,3 +80,118 @@ jobs:
         run: |
           if grep -Eq 'asset=css8|asset=js8' vercel.json; then echo 'stale V8 rewrite found'; exit 1; fi
           echo V9_ROUTES_OK
+
+  runtime-smoke:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      AGENT_CONTROL_TOKEN: ci-control-token
+      AGENT_DB_PATH: /tmp/007-v17-smoke.db
+      BROWSER_DATA_DIR: /tmp/007-v17-browser
+      MODEL_QWEN_PLANNER: sshleifer/tiny-gpt2
+      MODEL_DEEPSEEK_RESEARCH: sshleifer/tiny-gpt2
+      MODEL_QWEN_CODER: sshleifer/tiny-gpt2
+      MODEL_SMOLLM_REVIEW: sshleifer/tiny-gpt2
+      MODEL_MAX_SECONDS: '12'
+      TOOL_STEP_TIMEOUT_SECONDS: '20'
+      MAX_NEW_TOKENS: '120'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install CPU runtime
+        run: |
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --quiet fastapi uvicorn requests spaces -r hf-space/requirements.txt
+
+      - name: Start V17 runtime
+        working-directory: hf-space
+        run: |
+          uvicorn main_v17:app --host 127.0.0.1 --port 7860 > /tmp/007-v17.log 2>&1 &
+          echo $! > /tmp/007-v17.pid
+          for i in $(seq 1 90); do
+            if curl -fsS -H 'X-Agent-Token: ci-control-token' http://127.0.0.1:7860/health > /tmp/health.json; then
+              cat /tmp/health.json
+              exit 0
+            fi
+            if ! kill -0 "$(cat /tmp/007-v17.pid)" 2>/dev/null; then
+              cat /tmp/007-v17.log
+              exit 1
+            fi
+            sleep 2
+          done
+          cat /tmp/007-v17.log
+          exit 1
+
+      - name: Verify simple routing, stream persistence and incremental SSE
+        run: |
+          python - <<'PY'
+          import json
+          import time
+          import uuid
+          import requests
+
+          base='http://127.0.0.1:7860'
+          headers={'X-Agent-Token':'ci-control-token','Accept':'application/json'}
+
+          health=requests.get(base+'/health',headers=headers,timeout=10)
+          health.raise_for_status()
+          info=health.json()
+          assert info.get('version')=='6.2.2',info
+          assert info.get('complexity_router') is True,info
+          assert info.get('realtime_backlog_replay') is False,info
+          assert info.get('greeting_context_reset') is True,info
+
+          conv=requests.post(base+'/api/chat/sessions',headers={**headers,'Content-Type':'application/json'},json={'title':'V17 smoke','privacy':'private'},timeout=10)
+          conv.raise_for_status()
+          sid=conv.json()['id']
+          key='ci_'+uuid.uuid4().hex
+          payload={'message':'Oi','session_id':sid,'model':'auto','autonomy':'balanced','idempotency_key':key,'client_request_id':key}
+          t0=time.monotonic()
+          ack=requests.post(base+'/api/v6/jobs',headers={**headers,'Content-Type':'application/json'},json=payload,timeout=10)
+          ack.raise_for_status()
+          ack_ms=int((time.monotonic()-t0)*1000)
+          jid=ack.json()['id']
+          assert ack_ms<3000,ack_ms
+
+          final=None
+          for _ in range(60):
+            res=requests.get(base+f'/api/v6/jobs/{jid}',headers=headers,timeout=10)
+            res.raise_for_status();final=res.json()
+            if final.get('status') in {'completed','failed','canceled','cancelled'}: break
+            time.sleep(1)
+          assert final and final.get('status')=='completed',final
+          execution=final.get('execution') or {}
+          assert execution.get('complexity')=='simple',execution
+          assert execution.get('orchestrator')=='single-agent-router',execution
+          assert execution.get('tools_used') in ([],None),execution
+
+          messages=requests.get(base+f'/api/v8/conversations/{sid}/messages',headers=headers,timeout=10)
+          messages.raise_for_status();body=messages.json();rows=body.get('messages',body) if isinstance(body,dict) else body
+          assistants=[m for m in rows if m.get('role')=='assistant']
+          assert assistants and assistants[-1].get('content','').strip(),rows
+          assert '<think>' not in assistants[-1].get('content','').lower(),assistants[-1]
+
+          # Realtime connects after persisted state already exists. Its first bytes must
+          # be a lightweight comment rather than replaying the old job/message history.
+          with requests.get(base+'/api/v6/events',headers={**headers,'Accept':'text/event-stream'},stream=True,timeout=10) as stream:
+            stream.raise_for_status()
+            first=next(stream.iter_lines(decode_unicode=True))
+            assert first==': connected',repr(first)
+
+          print(json.dumps({'ack_ms':ack_ms,'job_status':final.get('status'),'complexity':execution.get('complexity'),'orchestrator':execution.get('orchestrator'),'assistant_chars':len(assistants[-1].get('content',''))},ensure_ascii=False))
+          print('V17_RUNTIME_SMOKE_OK')
+          PY
+
+      - name: Runtime log on failure
+        if: failure()
+        run: cat /tmp/007-v17.log || true
+
+      - name: Stop runtime
+        if: always()
+        run: |
+          if [ -f /tmp/007-v17.pid ]; then kill "$(cat /tmp/007-v17.pid)" 2>/dev/null || true; fi
