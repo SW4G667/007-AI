@@ -1,279 +1,234 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#070910">
-  <meta name="description" content="007 AI Agent — central de prospecção, CRM, automação e pesquisa web.">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/app.css">
-  <title>007 AI Agent — Command Center</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0b0f" />
+  <title>007 AI</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/ui-v3.css" />
 </head>
 <body>
-<div class="app">
-  <aside class="sidebar" id="sidebar">
-    <div class="brand">
-      <div class="brandmark">007</div>
-      <div class="brandtext"><b>007 AI AGENT</b><span>COMMAND CENTER</span></div>
-      <button class="btn iconbtn sideclose" id="sideClose" aria-label="Fechar menu">×</button>
+  <div class="app" id="app">
+    <aside class="sidebar" id="sidebar" aria-label="Navegação principal">
+      <div class="sideTop">
+        <button class="brand" data-view="chat" aria-label="007 AI início"><span class="brandOrb">7</span><span>007 AI</span></button>
+        <button class="iconBtn sideClose" id="sideClose" aria-label="Fechar menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <button class="newChat" id="newChatBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span>Nova conversa</span>
+      </button>
+
+      <nav class="mainNav">
+        <button class="navItem active" data-view="chat">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14v9H9l-4 3V6Z"/></svg><span>Chat</span>
+        </button>
+        <button class="navItem" data-view="office">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V8l8-4 8 4v12M8 20v-5h8v5M8 10h2M14 10h2"/></svg><span>Escritório</span><span class="liveMini">LIVE</span>
+        </button>
+        <button class="navItem" data-view="crm">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v12H4zM8 7V4h8v3M8 12h8"/></svg><span>CRM</span><span class="navCount" id="leadCount">0</span>
+        </button>
+        <button class="navItem" data-view="tasks">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Tarefas</span><span class="navCount" id="taskCount">0</span>
+        </button>
+        <button class="navItem" data-view="models">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8a4 4 0 1 1 8 0v1h2a2 2 0 0 1 2 2v7H4v-7a2 2 0 0 1 2-2h2V8ZM9 14h.01M15 14h.01"/></svg><span>Modelos</span>
+        </button>
+        <button class="navItem" data-view="activity">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18h3l3-9 4 11 3-7h3"/></svg><span>Execuções</span>
+        </button>
+      </nav>
+
+      <div class="conversationBlock">
+        <div class="sideLabel">Conversas</div>
+        <div id="sessionList" class="sessionList"></div>
+      </div>
+
+      <div class="sideBottom">
+        <a class="classicLink" href="/dashboard.html">Painel completo</a>
+        <div class="runtimeLine"><span class="statusDot" id="sideDot"></span><span id="sideRuntime">Conectando…</span></div>
+      </div>
+    </aside>
+
+    <div class="scrim" id="scrim"></div>
+
+    <section class="workspace">
+      <header class="topbar">
+        <button class="iconBtn menuBtn" id="menuBtn" aria-label="Abrir menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+
+        <div class="topControls">
+          <label class="selectControl modelControl" title="Modelo">
+            <span class="selectIcon">✦</span>
+            <select id="modelSelect" aria-label="Modelo">
+              <option value="007-team">007 Team</option>
+              <option value="qwen-local">Qwen Local</option>
+            </select>
+          </label>
+          <label class="selectControl effortControl" title="Nível de esforço">
+            <select id="effortSelect" aria-label="Nível de esforço">
+              <option value="fast">Rápido</option>
+              <option value="balanced" selected>Equilibrado</option>
+              <option value="deep">Profundo</option>
+              <option value="max">Máximo</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="topActions">
+          <button class="previewBtn" id="previewBtn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>
+            <span>Preview</span>
+            <i class="previewPulse" id="previewPulse"></i>
+          </button>
+          <span class="topStatus"><span class="statusDot" id="topDot"></span><span id="topStatusText">Online</span></span>
+        </div>
+      </header>
+
+      <main class="viewHost">
+        <section class="view active" id="view-chat" data-view-name="chat">
+          <div class="chatStage">
+            <div class="chatMessages" id="chatMessages">
+              <div class="welcome" id="welcomeState">
+                <div class="welcomeMark">7</div>
+                <h1>O que vamos fazer?</h1>
+                <p>Peça uma tarefa inteira. O Agent Core decide quando usar navegador, CRM, projetos e revisão.</p>
+                <div class="suggestions">
+                  <button data-prompt="Procure no Google Maps negócios que podem precisar de um site e salve os melhores no CRM">Encontrar clientes</button>
+                  <button data-prompt="Analise meus leads e diga quais eu deveria priorizar primeiro">Priorizar CRM</button>
+                  <button data-prompt="Crie um plano completo para construir e entregar um site profissional">Criar projeto</button>
+                  <button data-prompt="Mostre o que o navegador está fazendo agora">Ver execução</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="composerWrap">
+              <div class="composer" id="composer">
+                <textarea id="chatInput" rows="1" maxlength="6000" placeholder="Peça qualquer coisa ao 007 AI"></textarea>
+                <div class="composerBar">
+                  <div class="composerTools">
+                    <button class="roundTool" id="officeShortcut" title="Abrir escritório" aria-label="Abrir escritório">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V9l7-4 7 4v11M8 20v-5h8v5"/></svg>
+                    </button>
+                    <span class="composerHint" id="composerHint">007 Team · Equilibrado</span>
+                  </div>
+                  <button class="sendBtn" id="sendBtn" aria-label="Enviar">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="composerNote">O agente pode cometer erros. O preview mostra o que foi realmente executado.</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="view-office" data-view-name="office">
+          <div class="sectionHead officeHead">
+            <div><h2>Escritório</h2><p>A equipe interna se move conforme a etapa real da execução.</p></div>
+            <div class="officeLegend"><span><i class="dotReady"></i>Pronto</span><span><i class="dotBusy"></i>Trabalhando</span></div>
+          </div>
+
+          <div class="officeLayout">
+            <div class="officeFloor" id="officeFloor">
+              <div class="floorGlow g1"></div><div class="floorGlow g2"></div>
+              <div class="officeWall"><span>007 LAB</span><div class="wallClock" id="wallClock">--:--</div></div>
+
+              <div class="desk desk-core" data-station="core">
+                <div class="deskTop"><div class="monitor"><span>CORE</span><i></i></div><div class="keyboard"></div></div>
+                <div class="deskLabel">Planejamento</div>
+              </div>
+              <div class="desk desk-research" data-station="research">
+                <div class="deskTop"><div class="monitor browserMon"><span>WEB</span><i></i></div><div class="keyboard"></div></div>
+                <div class="deskLabel">Pesquisa</div>
+              </div>
+              <div class="desk desk-build" data-station="build">
+                <div class="deskTop"><div class="monitor codeMon"><span>&lt;/&gt;</span><i></i></div><div class="keyboard"></div></div>
+                <div class="deskLabel">Construção</div>
+              </div>
+              <div class="desk desk-review" data-station="review">
+                <div class="deskTop"><div class="monitor reviewMon"><span>QA</span><i></i></div><div class="keyboard"></div></div>
+                <div class="deskLabel">Revisão</div>
+              </div>
+
+              <div class="meetingTable"><div class="meetingScreen">TEAM</div></div>
+              <div class="plant p1"><i></i><i></i><i></i></div>
+              <div class="plant p2"><i></i><i></i><i></i></div>
+
+              <div class="agent agent-core" data-agent="planner"><div class="agentBubble"></div><div class="head"><i></i></div><div class="body"></div><div class="legs"></div><span>Core</span></div>
+              <div class="agent agent-scout" data-agent="researcher"><div class="agentBubble"></div><div class="head"><i></i></div><div class="body"></div><div class="legs"></div><span>Scout</span></div>
+              <div class="agent agent-forge" data-agent="builder"><div class="agentBubble"></div><div class="head"><i></i></div><div class="body"></div><div class="legs"></div><span>Forge</span></div>
+              <div class="agent agent-audit" data-agent="reviewer"><div class="agentBubble"></div><div class="head"><i></i></div><div class="body"></div><div class="legs"></div><span>Audit</span></div>
+            </div>
+
+            <aside class="officeChat">
+              <div class="officeChatHead"><div><b>Equipe 007</b><span id="officeState">4 agentes prontos</span></div><button class="iconBtn" id="officePreviewBtn" aria-label="Abrir preview"><svg viewBox="0 0 24 24"><path d="M8 5h11v11M19 5 9 15"/></svg></button></div>
+              <div class="officeFeed" id="officeFeed">
+                <div class="officeMsg"><b>Core</b><p>Pronto para coordenar a próxima tarefa.</p></div>
+              </div>
+              <div class="officeComposer"><input id="officeInput" placeholder="Fale com a equipe…"/><button id="officeSend">Enviar</button></div>
+            </aside>
+          </div>
+        </section>
+
+        <section class="view" id="view-crm" data-view-name="crm">
+          <div class="sectionHead"><div><h2>CRM</h2><p>Prospects salvos e qualificados pelo agente.</p></div><button class="softBtn" id="refreshCrm">Atualizar</button></div>
+          <div class="dataPanel"><div class="tableWrap"><table><thead><tr><th>Lead</th><th>Nicho</th><th>Score</th><th>Contato</th><th>Etapa</th></tr></thead><tbody id="crmBody"></tbody></table></div></div>
+        </section>
+
+        <section class="view" id="view-tasks" data-view-name="tasks">
+          <div class="sectionHead"><div><h2>Tarefas</h2><p>Fila, execuções e resultados.</p></div><button class="softBtn" id="refreshTasks">Atualizar</button></div>
+          <div class="taskGrid" id="taskGrid"></div>
+        </section>
+
+        <section class="view" id="view-models" data-view-name="models">
+          <div class="sectionHead"><div><h2>Modelos</h2><p>O 007 Team funciona agora. Provedores externos só aparecem como ativos quando realmente estiverem conectados.</p></div></div>
+          <div class="modelGrid" id="modelGrid"></div>
+        </section>
+
+        <section class="view" id="view-activity" data-view-name="activity">
+          <div class="sectionHead"><div><h2>Execuções</h2><p>Eventos recentes do runtime, sem esconder falhas.</p></div><button class="softBtn" id="refreshActivity">Atualizar</button></div>
+          <div class="timeline" id="activityTimeline"></div>
+        </section>
+      </main>
+    </section>
+  </div>
+
+  <div class="drawerScrim" id="drawerScrim"></div>
+  <aside class="previewDrawer" id="previewDrawer" aria-label="Preview da execução">
+    <div class="previewHead">
+      <div><b>Preview</b><span id="previewSubtitle">Navegador ao vivo</span></div>
+      <div class="previewHeadActions"><button class="iconBtn" id="previewRefresh" aria-label="Atualizar"><svg viewBox="0 0 24 24"><path d="M20 6v5h-5M4 18v-5h5M18 10a6 6 0 0 0-10-3L5 10M6 14a6 6 0 0 0 10 3l3-3"/></svg></button><button class="iconBtn" id="previewClose" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     </div>
-    <div class="navscroll">
-      <div class="navgroup">
-        <div class="navlabel">Operação</div>
-        <button class="navitem active" data-page="overview"><span class="navicon">⌂</span>Visão geral</button>
-        <button class="navitem" data-page="agent"><span class="navicon">◉</span>Agente</button>
-        <button class="navitem" data-page="tasks"><span class="navicon">▤</span>Tarefas <span class="navcount" id="navTasks">0</span></button>
-        <button class="navitem" data-page="leads"><span class="navicon">⌕</span>Leads <span class="navcount" id="navLeads">0</span></button>
-        <button class="navitem" data-page="sales"><span class="navicon">↗</span>Vendas</button>
-      </div>
-      <div class="navgroup">
-        <div class="navlabel">Comunicação</div>
-        <button class="navitem" data-page="messages"><span class="navicon">✉</span>Mensagens <span class="navcount" id="navMessages">0</span></button>
-        <button class="navitem" data-page="email"><span class="navicon">@</span>E-mail</button>
-        <button class="navitem" data-page="browser"><span class="navicon">◫</span>Navegador</button>
-      </div>
-      <div class="navgroup">
-        <div class="navlabel">Negócio</div>
-        <button class="navitem" data-page="crm"><span class="navicon">◇</span>CRM</button>
-        <button class="navitem" data-page="services"><span class="navicon">▦</span>Produtos & Serviços</button>
-        <button class="navitem" data-page="integrations"><span class="navicon">∞</span>Integrações</button>
-        <button class="navitem" data-page="channels"><span class="navicon">⌁</span>Bots & Canais</button>
-      </div>
-      <div class="navgroup">
-        <div class="navlabel">Automação</div>
-        <button class="navitem" data-page="automations"><span class="navicon">⚡</span>Automações</button>
-        <button class="navitem" data-page="workflows"><span class="navicon">⌘</span>Workflows</button>
-        <button class="navitem" data-page="schedules"><span class="navicon">◷</span>Agendas <span class="navcount" id="navSchedules">0</span></button>
-      </div>
-      <div class="navgroup">
-        <div class="navlabel">Inteligência</div>
-        <button class="navitem" data-page="memory"><span class="navicon">◆</span>Memória</button>
-        <button class="navitem" data-page="prompts"><span class="navicon">✦</span>Prompts</button>
-        <button class="navitem" data-page="models"><span class="navicon">◈</span>Modelos</button>
-        <button class="navitem" data-page="approvals"><span class="navicon">✓</span>Aprovações <span class="navcount" id="navApprovals">0</span></button>
-        <button class="navitem" data-page="analytics"><span class="navicon">▥</span>Analytics</button>
-      </div>
-      <div class="navgroup">
-        <div class="navlabel">Sistema</div>
-        <button class="navitem" data-page="logs"><span class="navicon">≡</span>Logs</button>
-        <button class="navitem" data-page="security"><span class="navicon">⌾</span>Segurança</button>
-        <button class="navitem" data-page="appearance"><span class="navicon">◐</span>Aparência</button>
-        <button class="navitem" data-page="shortcuts"><span class="navicon">⌂+</span>Atalhos</button>
-        <button class="navitem" data-page="settings"><span class="navicon">⚙</span>Configurações</button>
-      </div>
+    <div class="previewTabs">
+      <button class="active" data-preview-tab="browser">Navegador</button>
+      <button data-preview-tab="execution">Execução</button>
+      <button data-preview-tab="crm">CRM</button>
+      <button data-preview-tab="logs">Logs</button>
     </div>
-    <div class="sidefoot">
-      <div class="runtimebox">
-        <div class="runtimehead"><b>Runtime</b><span id="rtBadge" class="chip yellow"><i class="statusdot" id="rtDot"></i><span id="rtState">Verificando</span></span></div>
-        <div class="runtimeline"><span>Modelo</span><span id="rtModel">—</span></div>
-        <div class="runtimeline"><span>Navegação</span><span id="rtBrowser">—</span></div>
-      </div>
+
+    <div class="previewPanel active" data-preview-panel="browser">
+      <div class="browserChrome"><span class="browserDots"><i></i><i></i><i></i></span><div class="browserUrl" id="browserUrl">Aguardando navegador…</div><a id="browserOpen" target="_blank" rel="noopener noreferrer" aria-label="Abrir página"><svg viewBox="0 0 24 24"><path d="M8 5h11v11M19 5 9 15"/></svg></a></div>
+      <div class="browserViewport" id="browserViewport"><div class="browserEmpty"><div class="miniSpinner"></div><p>O preview aparecerá aqui quando o agente navegar.</p></div></div>
+      <div class="browserCaption"><b id="browserTitle">Navegador</b><span id="browserStateText">Pronto</span></div>
     </div>
+
+    <div class="previewPanel" data-preview-panel="execution">
+      <div class="executionSummary" id="executionSummary"><div><span>Estado</span><b>Pronto</b></div><div><span>Tempo</span><b>—</b></div><div><span>Leads</span><b>0</b></div></div>
+      <div class="executionSteps" id="executionSteps"></div>
+    </div>
+
+    <div class="previewPanel" data-preview-panel="crm"><div class="miniList" id="previewCrm"></div></div>
+    <div class="previewPanel" data-preview-panel="logs"><div class="logList" id="previewLogs"></div></div>
   </aside>
-  <div class="scrim" id="scrim"></div>
 
-  <main class="main">
-    <header class="topbar">
-      <button class="btn iconbtn menuBtn" id="menuBtn" aria-label="Abrir menu">☰</button>
-      <div class="crumb" id="pageCrumb">Visão geral</div>
-      <div class="spacer"></div>
-      <div class="topstatus hideMobile"><i class="statusdot" id="topDot"></i><span class="label" id="topRuntime">Runtime</span></div>
-      <button class="btn hideMobile" id="refreshBtn">↻ Atualizar</button>
-      <button class="btn primary" id="quickCommandBtn">+ Comando</button>
-    </header>
-
-    <section class="page active" id="page-overview">
-      <div class="pagehead"><div><h1>Visão geral</h1><p>Central real do agente: modelo, fila, CRM, automações e integrações em um lugar só.</p></div><div class="pageactions"><span class="chip purple" id="overviewVersion">v—</span><span class="chip green" id="overviewState">Conectando…</span></div></div>
-      <div class="grid kpis">
-        <div class="card kpi"><span>Runtime</span><strong id="kRuntime">—</strong><small id="kUptime">—</small></div>
-        <div class="card kpi"><span>Modelo</span><strong id="kModel">—</strong><small>local</small></div>
-        <div class="card kpi"><span>Tarefas</span><strong id="kTasks">0</strong><small id="kRunning">0 executando</small></div>
-        <div class="card kpi"><span>Fila</span><strong class="yellow" id="kQueued">0</strong><small>aguardando</small></div>
-        <div class="card kpi"><span>Leads</span><strong id="kLeads">0</strong><small>CRM</small></div>
-        <div class="card kpi"><span>Qualificados</span><strong class="green" id="kQualified">0</strong><small>score ≥ 70</small></div>
-        <div class="card kpi"><span>Aprovações</span><strong class="yellow" id="kApprovals">0</strong><small>pendentes</small></div>
-        <div class="card kpi"><span>Agendas</span><strong id="kSchedules">0</strong><small>ativas</small></div>
-      </div>
-      <div class="grid splitHero">
-        <div class="card pad">
-          <div class="sectionTitle"><div><h2>Missão do agente</h2><p>Escreva um objetivo; o runtime organiza e executa o que for seguro.</p></div><span class="chip purple">Fila real</span></div>
-          <textarea class="textarea" id="homeCommand" placeholder="Ex.: encontre empresas brasileiras que poderiam precisar de um site, salve os melhores leads e prepare o próximo passo"></textarea>
-          <div class="row stackMobile" style="margin-top:8px"><select class="select" id="homePriority" style="max-width:160px"><option value="normal">Prioridade normal</option><option value="high">Prioridade alta</option><option value="low">Prioridade baixa</option></select><div class="spacer"></div><button class="btn primary" id="homeRun">▶ Executar missão</button></div>
-        </div>
-        <div class="card pad">
-          <div class="sectionTitle"><div><h2>Capacidades</h2><p>Status atual, sem esconder limitações.</p></div></div>
-          <div class="list" id="capabilityList"></div>
-        </div>
-      </div>
-      <div class="grid two" style="margin-top:11px">
-        <div class="card pad"><div class="sectionTitle"><div><h2>Pipeline</h2><p>Resumo dos leads por etapa.</p></div><button class="btn small" data-goto="sales">Abrir vendas</button></div><div id="overviewPipeline"></div></div>
-        <div class="card pad"><div class="sectionTitle"><div><h2>Atividade recente</h2><p>Eventos do runtime.</p></div><button class="btn small" data-goto="logs">Ver logs</button></div><div class="list" id="overviewActivity"></div></div>
-      </div>
-    </section>
-
-    <section class="page" id="page-agent">
-      <div class="pagehead"><div><h1>Agente</h1><p>Chat persistente com contexto, memória e ações de pesquisa integradas.</p></div><div class="pageactions"><span class="chip purple" id="agentModel">Modelo</span><span class="chip green">Histórico salvo</span></div></div>
-      <div class="card chatShell">
-        <div class="chatTop"><b>Conversa principal</b><span class="muted hideMobile">o histórico não é apagado ao trocar de tela ou recarregar</span><div class="spacer"></div><span class="chip" id="chatCount">0 mensagens</span></div>
-        <div class="suggestions">
-          <button class="suggestion" data-chat-suggest="Encontre clientes públicos para criação de sites no Brasil e salve os melhores no CRM">Encontrar clientes</button>
-          <button class="suggestion" data-chat-suggest="Analise meus melhores leads e diga quais eu deveria priorizar agora">Priorizar leads</button>
-          <button class="suggestion" data-chat-suggest="Monte um plano de prospecção curto para hoje usando os leads que já estão no CRM">Plano de hoje</button>
-          <button class="suggestion" data-chat-suggest="Explique quais integrações faltam para você conseguir enviar uma abordagem aprovada por e-mail">Checar integrações</button>
-        </div>
-        <div class="chatLog" id="chatLog"></div>
-        <div class="chatComposer"><textarea class="textarea grow" id="chatInput" rows="1" placeholder="Diga o que você quer que o agente faça..."></textarea><button class="btn primary" id="chatSend">Enviar</button></div>
-      </div>
-    </section>
-
-    <section class="page" id="page-tasks">
-      <div class="pagehead"><div><h1>Tarefas</h1><p>Fila, execução, resultados e retentativas.</p></div><div class="pageactions"><button class="btn primary" id="taskNew">+ Nova tarefa</button></div></div>
-      <div class="card pad"><div class="tableWrap"><table class="table"><thead><tr><th>Tarefa</th><th>Status</th><th>Prioridade</th><th>Resultado</th><th>Ação</th></tr></thead><tbody id="tasksBody"></tbody></table></div></div>
-    </section>
-
-    <section class="page" id="page-leads">
-      <div class="pagehead"><div><h1>Leads & Prospecção</h1><p>Pesquisa pública, qualificação e entrada automática no CRM.</p></div><div class="pageactions"><button class="btn" id="leadsRefresh">↻ Atualizar CRM</button></div></div>
-      <div class="card pad">
-        <div class="grid three"><div class="field"><label>O que procurar</label><input class="input" id="leadQuery" placeholder="empresas pequenas que precisam de site"></div><div class="field"><label>Nicho</label><input class="input" id="leadNiche" placeholder="lojas, restaurantes, serviços..."></div><div class="field"><label>Local</label><input class="input" id="leadLocation" placeholder="Brasil"></div></div>
-        <div class="row stackMobile"><div class="field" style="margin:0;min-width:150px"><label>Quantidade</label><select class="select" id="leadLimit"><option>4</option><option selected>6</option><option>8</option><option>10</option><option>12</option></select></div><div class="spacer"></div><button class="btn primary" id="leadSearch">⌕ Pesquisar e salvar</button></div>
-      </div>
-      <div class="card pad" style="margin-top:11px"><div class="sectionTitle"><div><h2>CRM</h2><p id="leadCount">0 leads</p></div></div><div class="tableWrap"><table class="table"><thead><tr><th>Lead</th><th>Nicho</th><th>Score</th><th>Etapa</th><th>Contato</th><th>Ação</th></tr></thead><tbody id="leadsBody"></tbody></table></div></div>
-    </section>
-
-    <section class="page" id="page-sales">
-      <div class="pagehead"><div><h1>Vendas</h1><p>Pipeline visual para transformar pesquisa em abordagens revisadas.</p></div><div class="pageactions"><button class="btn primary" data-goto="leads">+ Buscar leads</button></div></div>
-      <div class="pipeline" id="salesPipeline"></div>
-      <div class="grid two" style="margin-top:11px"><div class="card pad"><div class="sectionTitle"><div><h2>Próximas ações</h2><p>Leads com maior prioridade.</p></div></div><div class="list" id="salesNext"></div></div><div class="card pad"><div class="sectionTitle"><div><h2>Regras de venda</h2></div></div><div class="notice">O agente pode pesquisar, qualificar e preparar a conversa. Envio externo só ocorre de forma individual, com canal conectado e aprovação explícita.</div></div></div>
-    </section>
-
-    <section class="page" id="page-messages">
-      <div class="pagehead"><div><h1>Mensagens</h1><p>Rascunhos comerciais, decisões e envio individual quando o e-mail estiver conectado.</p></div><div class="pageactions"><button class="btn" id="messagesRefresh">↻ Atualizar</button></div></div>
-      <div id="messageList"></div>
-    </section>
-
-    <section class="page" id="page-email">
-      <div class="pagehead"><div><h1>E-mail</h1><p>Conector de saída para mensagens que já passaram pela aprovação.</p></div><div class="pageactions"><span class="chip" id="emailStatusChip">Verificando</span></div></div>
-      <div class="grid two">
-        <div class="card pad"><div class="sectionTitle"><div><h2>Estado do conector</h2><p>Nenhuma senha é exibida no dashboard.</p></div></div><div id="emailStatus"></div><div class="divider"></div><div class="notice">Para Gmail/SMTP, as credenciais ficam somente como secrets do runtime. O dashboard nunca grava senha de e-mail no navegador.</div></div>
-        <div class="card pad"><div class="sectionTitle"><div><h2>Preferências de envio</h2><p>Usadas na tela de Mensagens.</p></div></div><div class="field"><label>Assunto padrão</label><input class="input" id="emailSubject" placeholder="Uma ideia para sua empresa"></div><div class="field"><label>Assinatura</label><textarea class="textarea" id="emailSignature" placeholder="Seu nome / serviço"></textarea></div><button class="btn primary" id="saveEmailPrefs">Salvar preferências</button></div>
-      </div>
-    </section>
-
-    <section class="page" id="page-browser">
-      <div class="pagehead"><div><h1>Navegador Web</h1><p>Pesquisa, abre páginas públicas, segue links e extrai conteúdo; um navegador remoto pode adicionar interação completa.</p></div><div class="pageactions"><span class="chip yellow" id="browserModeChip">public-web</span></div></div>
-      <div class="card browserShell">
-        <div class="browserBar"><button class="btn iconbtn" id="browserBack" title="Voltar">←</button><button class="btn iconbtn" id="browserForward" title="Avançar">→</button><input class="input browserAddress" id="browserAddress" placeholder="Digite uma URL ou pesquisa"><button class="btn primary" id="browserGo">Ir</button></div>
-        <div class="browserViewport"><div class="browserPage"><div class="row"><span class="chip" id="browserStatus">Pronto</span><div class="spacer"></div><a id="browserExternal" class="btn small hidden" target="_blank" rel="noopener noreferrer">Abrir original</a></div><h2 id="browserTitle" style="margin-top:13px">Navegador pronto</h2><div class="browserText" id="browserText">Pesquise um assunto ou abra uma URL pública. O agente pode usar esse conteúdo para análise e prospecção.</div></div><aside class="browserLinks"><div class="sectionTitle"><div><h2>Links da página</h2></div></div><div id="browserLinks"><div class="empty">Nenhum link ainda.</div></div></aside></div>
-      </div>
-    </section>
-
-    <section class="page" id="page-crm">
-      <div class="pagehead"><div><h1>CRM</h1><p>Visão operacional dos prospects, contatos e etapas.</p></div><div class="pageactions"><button class="btn" id="crmRefresh">↻ Atualizar</button></div></div>
-      <div class="grid kpis" id="crmKpis"></div>
-      <div class="card pad" style="margin-top:11px"><div class="tableWrap"><table class="table"><thead><tr><th>Empresa</th><th>Score</th><th>Etapa</th><th>Contato</th><th>Última observação</th><th>Ação</th></tr></thead><tbody id="crmBody"></tbody></table></div></div>
-    </section>
-
-    <section class="page" id="page-services">
-      <div class="pagehead"><div><h1>Produtos & Serviços</h1><p>Catálogo usado pelo agente para propostas e abordagens.</p></div><div class="pageactions"><button class="btn primary" id="addService">+ Adicionar</button></div></div>
-      <div class="grid three" id="serviceGrid"></div>
-    </section>
-
-    <section class="page" id="page-integrations">
-      <div class="pagehead"><div><h1>Integrações</h1><p>Status dos conectores que ampliam as ações do agente.</p></div><div class="pageactions"><button class="btn" id="integrationsRefresh">↻ Verificar</button></div></div>
-      <div class="grid two" id="integrationGrid"></div>
-      <div class="card pad" style="margin-top:11px"><div class="sectionTitle"><div><h2>Como as integrações funcionam</h2></div></div><div class="notice">Segredos ficam no servidor, nunca no JavaScript do dashboard. Navegação interativa, envio de e-mail e bots só aparecem como conectados quando o respectivo secret/serviço está configurado.</div></div>
-    </section>
-
-    <section class="page" id="page-channels">
-      <div class="pagehead"><div><h1>Bots & Canais</h1><p>Metadados de Discord, Telegram e outros canais usados pelo fluxo comercial.</p></div></div>
-      <div class="grid two"><div class="card pad"><div class="field"><label>Canal principal do Discord</label><input class="input" id="discordChannel" placeholder="ID do canal"></div><div class="field"><label>Chat principal do Telegram</label><input class="input" id="telegramChat" placeholder="ID do chat"></div><button class="btn primary" id="saveChannels">Salvar</button></div><div class="card pad"><div class="sectionTitle"><div><h2>Status</h2></div></div><div id="channelStatus"></div></div></div>
-    </section>
-
-    <section class="page" id="page-automations">
-      <div class="pagehead"><div><h1>Automações</h1><p>Crie rotinas seguras que viram tarefas reais no runtime.</p></div></div>
-      <div class="quickGrid">
-        <button class="quick" data-auto-template="prospect"><b>Prospecção diária</b><span>Pesquisar novos leads públicos e salvar no CRM.</span></button>
-        <button class="quick" data-auto-template="review"><b>Revisão de pipeline</b><span>Gerar uma análise periódica dos melhores leads.</span></button>
-        <button class="quick" data-auto-template="research"><b>Pesquisa de nicho</b><span>Mapear oportunidades de um nicho em intervalos definidos.</span></button>
-      </div>
-      <div class="card pad" style="margin-top:11px"><div class="sectionTitle"><div><h2>Autonomia</h2><p>Define até onde o agente prepara trabalho sem pedir interação a cada etapa.</p></div></div><div class="settingRow"><div class="settingInfo"><b>Pesquisa e CRM automáticos</b><small>Permite pesquisas públicas e atualização do CRM.</small></div><label class="switch"><input type="checkbox" id="autoResearch" checked><span></span></label></div><div class="settingRow"><div class="settingInfo"><b>Gerar rascunhos automaticamente</b><small>Cria rascunhos, mas continua exigindo aprovação antes de qualquer envio.</small></div><label class="switch"><input type="checkbox" id="autoDraft"><span></span></label></div><button class="btn primary" id="saveAutomationPrefs" style="margin-top:10px">Salvar automações</button></div>
-    </section>
-
-    <section class="page" id="page-workflows">
-      <div class="pagehead"><div><h1>Workflows</h1><p>Fluxos claros para transformar uma pesquisa em oportunidade comercial.</p></div></div>
-      <div class="card pad"><div class="sectionTitle"><div><h2>Prospecção padrão</h2><p>Fluxo operacional ativo.</p></div><span class="chip green">Ativo</span></div><div class="workflow"><div class="step"><div class="stepNum">1</div><b>Pesquisar</b><p class="muted">Encontrar páginas e empresas públicas.</p></div><div class="arrow">→</div><div class="step"><div class="stepNum">2</div><b>Qualificar</b><p class="muted">Score, nicho e observações.</p></div><div class="arrow">→</div><div class="step"><div class="stepNum">3</div><b>Preparar</b><p class="muted">Rascunho individual.</p></div><div class="arrow">→</div><div class="step"><div class="stepNum">4</div><b>Aprovar</b><p class="muted">Decisão humana obrigatória.</p></div><div class="arrow">→</div><div class="step"><div class="stepNum">5</div><b>Enviar</b><p class="muted">Somente canal conectado e item aprovado.</p></div></div></div>
-    </section>
-
-    <section class="page" id="page-schedules">
-      <div class="pagehead"><div><h1>Agendas</h1><p>Execuções recorrentes. O Space precisa estar acordado para cumprir o horário.</p></div><div class="pageactions"><button class="btn primary" id="newSchedule">+ Nova agenda</button></div></div>
-      <div id="scheduleList"></div>
-    </section>
-
-    <section class="page" id="page-memory">
-      <div class="pagehead"><div><h1>Memória</h1><p>Contexto operacional usado pelo agente nas próximas respostas.</p></div><div class="pageactions"><button class="btn" id="memoryRefresh">↻ Atualizar</button></div></div>
-      <div class="grid two"><div class="card pad"><div class="field"><label>Chave</label><input class="input" id="memKey" placeholder="default_service"></div><div class="field"><label>Valor</label><textarea class="textarea" id="memValue" placeholder="Criação de sites profissionais"></textarea></div><button class="btn primary" id="memSave">Salvar memória</button></div><div class="card pad"><div class="sectionTitle"><div><h2>Itens persistidos</h2></div><span class="chip" id="memCount">0</span></div><div class="list" id="memoryList"></div></div></div>
-    </section>
-
-    <section class="page" id="page-prompts">
-      <div class="pagehead"><div><h1>Prompts</h1><p>Ajuste instruções permanentes sem alterar o código.</p></div></div>
-      <div class="card pad"><div class="field"><label>Instruções personalizadas do agente</label><textarea class="textarea" id="systemPrompt" style="min-height:220px" placeholder="Ex.: priorize empresas pequenas, escreva mensagens curtas, evite linguagem genérica..."></textarea><div class="hint">Essas instruções são anexadas ao prompt-base de segurança e operação.</div></div><button class="btn primary" id="savePrompt">Salvar prompt</button></div>
-    </section>
-
-    <section class="page" id="page-models">
-      <div class="pagehead"><div><h1>Modelos</h1><p>Modelo ativo e perfil de resposta.</p></div></div>
-      <div class="grid three"><div class="card pad"><div class="sectionTitle"><div><h2>Modelo ativo</h2></div><span class="chip green">Ativo</span></div><strong id="modelActive" style="font-size:18px">—</strong><p class="muted">Mais capaz que a versão 0.5B anterior, mantendo custo zero de API.</p></div><div class="card pad"><div class="sectionTitle"><div><h2>Perfil</h2></div></div><select class="select" id="responseStyle"><option value="objective">Objetivo</option><option value="balanced" selected>Equilibrado</option><option value="detailed">Detalhado</option></select><button class="btn primary" id="saveResponseStyle" style="margin-top:9px">Salvar</button></div><div class="card pad"><div class="sectionTitle"><div><h2>Contexto</h2></div></div><p class="muted">O chat usa histórico recente + memória persistida para reduzir respostas repetitivas e manter o fio da conversa.</p></div></div>
-    </section>
-
-    <section class="page" id="page-approvals">
-      <div class="pagehead"><div><h1>Aprovações</h1><p>Decisões humanas antes de uso externo.</p></div><div class="pageactions"><button class="btn" id="approvalsRefresh">↻ Atualizar</button></div></div>
-      <div class="successnote">Aprovar registra sua decisão. Mensagens só são enviadas quando você aciona explicitamente o envio individual em um canal conectado.</div>
-      <div id="approvalsList" style="margin-top:10px"></div>
-    </section>
-
-    <section class="page" id="page-analytics">
-      <div class="pagehead"><div><h1>Analytics</h1><p>Métricas reais do CRM e da fila.</p></div><div class="pageactions"><button class="btn" id="analyticsRefresh">↻ Atualizar</button></div></div>
-      <div class="grid four" id="analyticsKpis"></div>
-      <div class="grid two" style="margin-top:11px"><div class="card pad"><div class="sectionTitle"><div><h2>Tarefas por status</h2></div></div><div id="taskAnalytics"></div></div><div class="card pad"><div class="sectionTitle"><div><h2>Leads por etapa</h2></div></div><div id="leadAnalytics"></div></div></div>
-    </section>
-
-    <section class="page" id="page-logs">
-      <div class="pagehead"><div><h1>Logs</h1><p>Eventos reais do runtime e atividade desta sessão.</p></div><div class="pageactions"><button class="btn" id="logsRefresh">↻ Atualizar</button></div></div>
-      <div class="card pad"><div class="logs" id="runtimeLogs"></div></div>
-    </section>
-
-    <section class="page" id="page-security">
-      <div class="pagehead"><div><h1>Segurança</h1><p>Proteções do painel e do runtime.</p></div></div>
-      <div class="grid two" id="securityGrid"></div>
-    </section>
-
-    <section class="page" id="page-appearance">
-      <div class="pagehead"><div><h1>Aparência</h1><p>Personalização local do Command Center.</p></div></div>
-      <div class="grid two"><div class="card pad"><div class="sectionTitle"><div><h2>Cor principal</h2></div></div><div class="colorSwatches" id="colorSwatches"><button class="swatch" data-color="#7c5cff" style="background:#7c5cff"></button><button class="swatch" data-color="#4f8cff" style="background:#4f8cff"></button><button class="swatch" data-color="#24b78a" style="background:#24b78a"></button><button class="swatch" data-color="#c45cff" style="background:#c45cff"></button><button class="swatch" data-color="#ff6b78" style="background:#ff6b78"></button></div></div><div class="card pad"><div class="settingRow"><div class="settingInfo"><b>Modo compacto</b><small>Reduz espaçamentos sem perder os controles.</small></div><label class="switch"><input type="checkbox" id="compactMode"><span></span></label></div><div class="settingRow"><div class="settingInfo"><b>Animações</b><small>Respeita também a configuração do sistema.</small></div><label class="switch"><input type="checkbox" id="motionMode" checked><span></span></label></div></div></div>
-    </section>
-
-    <section class="page" id="page-shortcuts">
-      <div class="pagehead"><div><h1>Atalhos & Aplicativo</h1><p>Instale o 007 AI como aplicativo no Android e abra tarefas comuns em um toque.</p></div></div>
-      <div class="card pad installHero"><div><h2 style="margin-top:0">Instalar 007 AI</h2><p class="muted">Quando instalado, abre em modo aplicativo, sem a barra normal do navegador.</p><div class="row wrap"><button class="btn primary" id="installApp">Instalar aplicativo</button><span class="chip" id="installState">Verificando compatibilidade</span></div><div class="notice" id="installHelp" style="margin-top:12px">Se o botão não aparecer, abra o menu do navegador e escolha “Adicionar à tela inicial” ou “Instalar app”.</div></div><div class="phoneMock"><div class="miniLogo">007</div><b>Command Center</b><p class="muted">Agente<br>Leads<br>Navegador<br>Agendas</p></div></div>
-      <div class="quickGrid" style="margin-top:11px"><button class="quick" data-goto="agent"><b>Abrir agente</b><span>Continuar a conversa salva.</span></button><button class="quick" data-goto="leads"><b>Buscar clientes</b><span>Abrir prospecção pública.</span></button><button class="quick" data-goto="browser"><b>Navegar</b><span>Pesquisar e analisar páginas.</span></button></div>
-    </section>
-
-    <section class="page" id="page-settings">
-      <div class="pagehead"><div><h1>Configurações</h1><p>Preferências que mudam o comportamento diário do agente.</p></div></div>
-      <div class="grid two"><div class="card pad"><div class="field"><label>Serviço principal</label><input class="input" id="defaultService" placeholder="Criação de sites profissionais"></div><div class="field"><label>Local padrão de prospecção</label><input class="input" id="defaultLocation" placeholder="Brasil"></div><div class="field"><label>Objetivo comercial</label><textarea class="textarea" id="commercialGoal" placeholder="Conseguir clientes para criação de sites e automações"></textarea></div><button class="btn primary" id="saveSettings">Salvar configurações</button></div><div class="card pad"><div class="sectionTitle"><div><h2>Backup local</h2><p>Exporta preferências do dashboard; segredos nunca entram no arquivo.</p></div></div><button class="btn" id="exportSettings">Exportar configurações</button><div class="divider"></div><div class="notice">O histórico também é espelhado neste navegador para sobreviver a recarregamentos. Em outro aparelho, o histórico depende do armazenamento do runtime.</div></div></div>
-    </section>
-  </main>
-</div>
-
-<div class="modal" id="draftModal"><div class="modalBox"><div class="row"><div><h2>Gerar abordagem</h2><div class="muted" id="draftLeadName"></div></div><div class="spacer"></div><button class="btn iconbtn" data-close="draftModal">×</button></div><div class="field"><label>Serviço oferecido</label><textarea class="textarea" id="draftService" placeholder="Ex.: criação de site profissional e melhoria da presença digital"></textarea></div><div class="field"><label>Objetivo</label><input class="input" id="draftGoal" value="iniciar uma conversa comercial individual e sem pressão"></div><div class="row"><button class="btn" data-close="draftModal">Cancelar</button><div class="spacer"></div><button class="btn primary" id="draftGenerate">Gerar rascunho</button></div><div class="code hidden" id="draftResult" style="margin-top:10px"></div></div></div>
-
-<div class="modal" id="leadModal"><div class="modalBox"><div class="row"><div><h2>Editar lead</h2><div class="muted" id="leadEditName"></div></div><div class="spacer"></div><button class="btn iconbtn" data-close="leadModal">×</button></div><div class="field"><label>Etapa</label><select class="select" id="leadEditStage"><option>Novo</option><option>Qualificado</option><option>Contato preparado</option><option>Em conversa</option><option>Cliente</option><option>Arquivado</option></select></div><div class="field"><label>Contato</label><input class="input" id="leadEditContact" placeholder="e-mail ou contato público"></div><div class="field"><label>Score</label><input class="input" id="leadEditScore" type="number" min="0" max="100"></div><div class="field"><label>Observações</label><textarea class="textarea" id="leadEditNotes"></textarea></div><div class="row"><button class="btn" data-close="leadModal">Cancelar</button><div class="spacer"></div><button class="btn primary" id="leadEditSave">Salvar lead</button></div></div></div>
-
-<div class="modal" id="scheduleModal"><div class="modalBox"><div class="row"><div><h2>Nova agenda</h2><div class="muted">Rotinas recorrentes criam tarefas no runtime.</div></div><div class="spacer"></div><button class="btn iconbtn" data-close="scheduleModal">×</button></div><div class="field"><label>Nome</label><input class="input" id="scheduleName" placeholder="Prospecção diária"></div><div class="field"><label>Comando</label><textarea class="textarea" id="scheduleCommand" placeholder="Pesquise novos clientes públicos para criação de sites no Brasil e salve os melhores leads"></textarea></div><div class="grid two"><div class="field"><label>Intervalo</label><select class="select" id="scheduleInterval"><option value="60">A cada 1 hora</option><option value="360">A cada 6 horas</option><option value="720">A cada 12 horas</option><option value="1440" selected>Diariamente</option><option value="10080">Semanalmente</option></select></div><div class="field"><label>Prioridade</label><select class="select" id="schedulePriority"><option value="normal">Normal</option><option value="high">Alta</option><option value="low">Baixa</option></select></div></div><div class="row"><button class="btn" data-close="scheduleModal">Cancelar</button><div class="spacer"></div><button class="btn primary" id="scheduleSave">Criar agenda</button></div></div></div>
-
-<div class="modal" id="serviceModal"><div class="modalBox"><div class="row"><div><h2>Adicionar serviço</h2></div><div class="spacer"></div><button class="btn iconbtn" data-close="serviceModal">×</button></div><div class="field"><label>Nome</label><input class="input" id="serviceName" placeholder="Criação de site"></div><div class="field"><label>Preço / faixa</label><input class="input" id="servicePrice" placeholder="A partir de R$ ..."></div><div class="field"><label>Descrição</label><textarea class="textarea" id="serviceDescription" placeholder="O que o serviço resolve e o que está incluso"></textarea></div><div class="row"><button class="btn" data-close="serviceModal">Cancelar</button><div class="spacer"></div><button class="btn primary" id="serviceSave">Adicionar</button></div></div></div>
-
-<div class="toast" id="toast"></div>
-<script src="/app.js" defer></script>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="/ui-v3.js" defer></script>
 </body>
 </html>
