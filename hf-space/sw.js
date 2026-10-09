@@ -1,5 +1,5 @@
-const CACHE='007-platform-v9-90';
-const SHELL=['/','/index.html','/ui-v6.css?v=90','/ui-v6.js?v=90','/ui-v7.css?v=90','/ui-v7.js?v=90','/ui-v9.css?v=90','/ui-v9.js?v=90','/manifest.webmanifest?v=90','/icon.svg'];
+const CACHE='007-platform-v9-91';
+const SHELL=['/','/index.html','/ui-v6.css?v=91','/ui-v6.js?v=91','/ui-v7.css?v=91','/ui-v7.js?v=91','/ui-v9.css?v=91','/ui-v9.js?v=91','/ui-v9-office-state.js?v=91','/manifest.webmanifest?v=91','/icon.svg'];
 
 self.addEventListener('install',event=>{
   event.waitUntil(
