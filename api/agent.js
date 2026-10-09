@@ -36,7 +36,7 @@ const STATIC_OPS = {
   models: { method: "GET", path: "/api/models" },
   team: { method: "GET", path: "/api/team" },
 
-  // V6 platform surface. Every operation maps to a real runtime endpoint.
+  // V6 compatibility surface.
   stateV6: { method: "GET", path: "/api/v6/state" },
   workspaceV6: { method: "GET", path: "/api/v6/workspace" },
   workspaceSetV6: { method: "POST", path: "/api/v6/workspace" },
@@ -56,6 +56,14 @@ const STATIC_OPS = {
   notificationsV6: { method: "GET", path: "/api/v6/notifications" },
   auditV6: { method: "GET", path: "/api/v6/audit" },
   searchV6: { method: "GET", path: "/api/v6/search" },
+
+  // V8 is the source of truth for conversations, durable jobs and live browser state.
+  bootstrapV8: { method: "GET", path: "/api/v8/bootstrap" },
+  conversationsV8: { method: "GET", path: "/api/v8/conversations" },
+  createConversationV8: { method: "POST", path: "/api/v8/conversations" },
+  browserLiveV8: { method: "GET", path: "/api/v8/browser/live" },
+  browserControlV8: { method: "POST", path: "/api/v8/browser/control" },
+  activityV8: { method: "GET", path: "/api/v8/activity" },
 };
 
 function json(res, status, body) {
@@ -73,8 +81,9 @@ function safeBody(req) {
   return body;
 }
 
-function id(value) {
+function id(value, { allowDefault = false } = {}) {
   const out = String(value || "");
+  if (allowDefault && out === "default") return out;
   if (!UUID.test(out)) throw new Error("INVALID_ID");
   return out;
 }
@@ -97,8 +106,7 @@ function dynamicOperation(op, body, query) {
     return { method: "POST", path: `/api/schedules/${resource}`, stripId: true };
   }
   if (op === "renameChat" || op === "deleteChat") {
-    const resource = String(body?.id || query?.id || "");
-    if (!(resource === "default" || UUID.test(resource))) throw new Error("INVALID_ID");
+    const resource = id(body?.id || query?.id, { allowDefault: true });
     return { method: "POST", path: `/api/chat/sessions/${encodeURIComponent(resource)}${op === "deleteChat" ? "/delete" : ""}`, stripId: true };
   }
   if (op === "chatHistory") {
@@ -125,10 +133,28 @@ function dynamicOperation(op, body, query) {
     const resource = id(body?.id || query?.id);
     return { method: "POST", path: `/api/v6/notifications/${resource}/read`, stripId: true };
   }
+
+  // V8 conversation/job resources. The id is kept out of the upstream JSON body.
+  if (op === "conversationMessagesV8") {
+    const resource = id(query?.id || body?.id, { allowDefault: true });
+    return { method: "GET", path: `/api/v8/conversations/${encodeURIComponent(resource)}/messages` };
+  }
+  if (op === "sendMessageV8") {
+    const resource = id(body?.id || query?.id, { allowDefault: true });
+    return { method: "POST", path: `/api/v8/conversations/${encodeURIComponent(resource)}/messages`, stripId: true };
+  }
+  if (op === "conversationActionV8") {
+    const resource = id(body?.id || query?.id, { allowDefault: true });
+    return { method: "POST", path: `/api/v8/conversations/${encodeURIComponent(resource)}/action`, stripId: true };
+  }
+  if (op === "jobEventsV8") {
+    const resource = id(body?.id || query?.id);
+    return { method: "GET", path: `/api/v8/jobs/${resource}/events` };
+  }
   return null;
 }
 
-function appendQuery(path, req, op) {
+function appendQuery(path, req) {
   const passthrough = new URLSearchParams();
   const skip = new Set(["op", "id"]);
   for (const [key, value] of Object.entries(req.query || {})) {
@@ -152,20 +178,20 @@ export default async function handler(req, res) {
   catch (error) { return json(res, error.message === "BODY_TOO_LARGE" ? 413 : 400, { error: "Invalid request body" }); }
   let spec = STATIC_OPS[op] || null;
   try { spec ||= dynamicOperation(op, body, req.query || {}); }
-  catch { return json(res, 400, { error: "Invalid resource id" }); }
-  if (!spec) return json(res, 400, { error: "Unknown operation" });
-  if (req.method !== spec.method) return json(res, 405, { error: "Wrong method for operation" });
+  catch { return json(res, 400, { error: { code: "INVALID_RESOURCE_ID", message: "Identificador de recurso inválido", recoverable: false } }); }
+  if (!spec) return json(res, 400, { error: { code: "UNKNOWN_OPERATION", message: "Operação desconhecida", recoverable: false } });
+  if (req.method !== spec.method) return json(res, 405, { error: { code: "WRONG_METHOD", message: "Método inválido para esta operação", recoverable: false } });
 
   const base = String(process.env.HF_SPACE_URL || BASE_DEFAULT).replace(/\/$/, "");
   const controlToken = process.env.AGENT_CONTROL_TOKEN || "";
-  if (spec.auth !== false && !controlToken) return json(res, 503, { error: "Dashboard proxy is not configured" });
+  if (spec.auth !== false && !controlToken) return json(res, 503, { error: { code: "PROXY_NOT_CONFIGURED", message: "Proxy do agente não configurado", recoverable: true, action: "retry" } });
   const headers = { Accept: "application/json" };
   if (spec.auth !== false) headers["X-Agent-Token"] = controlToken;
   let upstreamBody = body;
   if (spec.stripId && upstreamBody && typeof upstreamBody === "object") { upstreamBody = { ...upstreamBody }; delete upstreamBody.id; }
   const hasBody = spec.method === "POST";
   if (hasBody) headers["Content-Type"] = "application/json";
-  const path = appendQuery(spec.path, req, op);
+  const path = appendQuery(spec.path, req);
   try {
     const upstream = await fetch(base + path, {
       method: spec.method,
@@ -181,6 +207,13 @@ export default async function handler(req, res) {
     return res.end(text || "{}");
   } catch (error) {
     const timeout = error?.name === "TimeoutError" || error?.name === "AbortError";
-    return json(res, timeout ? 504 : 502, { error: timeout ? "Agent runtime timed out or is waking up" : "Agent runtime is temporarily unavailable" });
+    return json(res, timeout ? 504 : 502, {
+      error: {
+        code: timeout ? "RUNTIME_TIMEOUT" : "RUNTIME_UNAVAILABLE",
+        message: timeout ? "O runtime demorou demais ou está iniciando" : "O runtime do agente está temporariamente indisponível",
+        recoverable: true,
+        action: "retry",
+      },
+    });
   }
 }
