@@ -82,6 +82,10 @@ function dynamicOperation(op, body, query) {
     const session = String(query?.session_id || "default").slice(0, 100);
     return { method: "GET", path: `/api/chat/history?session_id=${encodeURIComponent(session)}&limit=300` };
   }
+  if (op === "teamPulse") {
+    const session = String(query?.session_id || "default").slice(0, 100);
+    return { method: "GET", path: `/api/team/pulse?session_id=${encodeURIComponent(session)}` };
+  }
   if (op === "projectBundle") {
     const id = String(body?.id || query?.id || "");
     if (!UUID.test(id)) throw new Error("INVALID_ID");
