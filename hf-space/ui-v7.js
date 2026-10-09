@@ -30,6 +30,8 @@
     internalOpen:false,
     browserFallback:null,
   });
+  // V9 visual adapters subscribe to the same runtime state object.
+  window.S=S;
 
   function mergeById(target,rows){
     for(const row of arr(rows)){
