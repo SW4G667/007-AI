@@ -6,7 +6,7 @@
   const V=window.V9=window.V9||{};
   const arr=v=>Array.isArray(v)?v:[];
   V.arr=arr;
-  V.escape=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot',"'":'&#39;'}[ch]));
+  V.escape=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   V.uuid=()=>crypto.randomUUID?crypto.randomUUID():`v9_${Date.now()}_${Math.random().toString(16).slice(2)}`;
   V.nowSec=()=>Date.now()/1000;
   V.active=active;
