@@ -36,7 +36,6 @@ const STATIC_OPS = {
   models: { method: "GET", path: "/api/models" },
   team: { method: "GET", path: "/api/team" },
 
-  // V6 compatibility surface.
   stateV6: { method: "GET", path: "/api/v6/state" },
   workspaceV6: { method: "GET", path: "/api/v6/workspace" },
   workspaceSetV6: { method: "POST", path: "/api/v6/workspace" },
@@ -57,7 +56,6 @@ const STATIC_OPS = {
   auditV6: { method: "GET", path: "/api/v6/audit" },
   searchV6: { method: "GET", path: "/api/v6/search" },
 
-  // V8 is the source of truth for conversations, durable jobs and live browser state.
   bootstrapV8: { method: "GET", path: "/api/v8/bootstrap" },
   conversationsV8: { method: "GET", path: "/api/v8/conversations" },
   createConversationV8: { method: "POST", path: "/api/v8/conversations" },
@@ -65,6 +63,21 @@ const STATIC_OPS = {
   browserControlV8: { method: "POST", path: "/api/v8/browser/control" },
   activityV8: { method: "GET", path: "/api/v8/activity" },
 };
+
+const QUICK_OPS = new Set([
+  "health", "metrics", "chatSessions", "createChat", "chatHistory", "stateV6", "workspaceV6",
+  "agentsV6", "jobsV6", "jobV6", "createJobV6", "jobControlV6", "notificationsV6", "models",
+  "bootstrapV8", "conversationsV8", "createConversationV8", "conversationMessagesV8", "sendMessageV8",
+  "conversationActionV8", "jobEventsV8", "activityV8"
+]);
+const BROWSER_OPS = new Set(["browserOpen", "browserAction", "browserState", "browserControlV6", "browserLiveV8", "browserControlV8"]);
+
+function timeoutForOperation(op) {
+  if (QUICK_OPS.has(op)) return 15000;
+  if (BROWSER_OPS.has(op)) return 40000;
+  if (op === "projectBundle") return 90000;
+  return 30000;
+}
 
 function json(res, status, body) {
   res.statusCode = status;
@@ -133,8 +146,6 @@ function dynamicOperation(op, body, query) {
     const resource = id(body?.id || query?.id);
     return { method: "POST", path: `/api/v6/notifications/${resource}/read`, stripId: true };
   }
-
-  // V8 conversation/job resources. The id is kept out of the upstream JSON body.
   if (op === "conversationMessagesV8") {
     const resource = id(query?.id || body?.id, { allowDefault: true });
     return { method: "GET", path: `/api/v8/conversations/${encodeURIComponent(resource)}/messages` };
@@ -192,25 +203,27 @@ export default async function handler(req, res) {
   const hasBody = spec.method === "POST";
   if (hasBody) headers["Content-Type"] = "application/json";
   const path = appendQuery(spec.path, req);
+  const timeoutMs = timeoutForOperation(op);
   try {
     const upstream = await fetch(base + path, {
       method: spec.method,
       headers,
       body: hasBody ? JSON.stringify(upstreamBody || {}) : undefined,
       redirect: "follow",
-      signal: AbortSignal.timeout(120000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const text = await upstream.text();
     res.statusCode = upstream.status;
     res.setHeader("Content-Type", upstream.headers.get("content-type") || "application/json; charset=utf-8");
     res.setHeader("Cache-Control", "no-store, max-age=0");
+    res.setHeader("X-007-Upstream-Timeout", String(timeoutMs));
     return res.end(text || "{}");
   } catch (error) {
     const timeout = error?.name === "TimeoutError" || error?.name === "AbortError";
     return json(res, timeout ? 504 : 502, {
       error: {
         code: timeout ? "RUNTIME_TIMEOUT" : "RUNTIME_UNAVAILABLE",
-        message: timeout ? "O runtime demorou demais ou está iniciando" : "O runtime do agente está temporariamente indisponível",
+        message: timeout ? "O runtime demorou demais para esta operação" : "O runtime do agente está temporariamente indisponível",
         recoverable: true,
         action: "retry",
       },
