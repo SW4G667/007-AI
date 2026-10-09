@@ -3,287 +3,76 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <meta name="theme-color" content="#0b0b0f" />
+  <meta name="theme-color" content="#090a0f" />
   <meta name="color-scheme" content="dark" />
   <title>007 AI</title>
-  <link rel="manifest" href="/manifest.webmanifest?v=32" />
+  <link rel="manifest" href="/manifest.webmanifest?v=33" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/ui-v3.css?v=32" />
-  <link rel="stylesheet" href="/ui-v4.css?v=32" />
+  <link rel="stylesheet" href="/ui-v5.css?v=33" />
 </head>
 <body>
-  <div class="app" id="app">
-    <aside class="sidebar" id="sidebar" aria-label="Navegação principal">
-      <div class="sideTop">
-        <button class="brand" data-view="chat" aria-label="007 AI início"><span class="brandOrb">7</span><span>007 AI</span></button>
-        <button class="iconBtn sideClose" id="sideClose" aria-label="Fechar menu">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
-        </button>
-      </div>
-
-      <button class="newChat" id="newChatBtn">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-        <span>Nova conversa</span>
-      </button>
-
-      <nav class="mainNav">
-        <button class="navItem active" data-view="chat">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14v9H9l-4 3V6Z"/></svg><span>Chat</span>
-        </button>
-        <button class="navItem" data-view="office">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V8l8-4 8 4v12M8 20v-5h8v5M8 10h2M14 10h2"/></svg><span>Escritório</span><span class="liveMini">LIVE</span>
-        </button>
-        <button class="navItem" data-view="crm">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v12H4zM8 7V4h8v3M8 12h8"/></svg><span>CRM</span><span class="navCount" id="leadCount">0</span>
-        </button>
-        <button class="navItem" data-view="tasks">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Tarefas</span><span class="navCount" id="taskCount">0</span>
-        </button>
-        <button class="navItem" data-view="models">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8a4 4 0 1 1 8 0v1h2a2 2 0 0 1 2 2v7H4v-7a2 2 0 0 1 2-2h2V8ZM9 14h.01M15 14h.01"/></svg><span>Modelos</span>
-        </button>
-        <button class="navItem" data-view="activity">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18h3l3-9 4 11 3-7h3"/></svg><span>Execuções</span>
-        </button>
-      </nav>
-
-      <div class="conversationBlock">
-        <div class="sideLabel">Conversas</div>
-        <div id="sessionList" class="sessionList"></div>
-      </div>
-
-      <div class="sideBottom">
-        <a class="classicLink" href="/dashboard.html">Painel completo</a>
-        <div class="runtimeLine"><span class="statusDot" id="sideDot"></span><span id="sideRuntime">Conectando…</span></div>
-      </div>
-    </aside>
-
-    <div class="scrim" id="scrim"></div>
-
-    <section class="workspace">
-      <header class="topbar">
-        <button class="iconBtn menuBtn" id="menuBtn" aria-label="Abrir menu">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-        </button>
-
-        <div class="topControls">
-          <label class="selectControl modelControl" title="Modelo local">
-            <span class="selectIcon">✦</span>
-            <select id="modelSelect" aria-label="Modelo local">
-              <option value="007-team">007 Team</option>
-              <option value="atlas-local">Atlas</option>
-              <option value="vega-local">Vega</option>
-              <option value="nova-local">Nova</option>
-              <option value="sentinel-local">Sentinel</option>
-              <option value="qwen-local">Qwen Local</option>
-            </select>
-          </label>
-          <label class="selectControl effortControl" title="Nível de esforço">
-            <select id="effortSelect" aria-label="Nível de esforço">
-              <option value="fast">Rápido</option>
-              <option value="balanced" selected>Equilibrado</option>
-              <option value="deep">Profundo</option>
-              <option value="max">Máximo</option>
-            </select>
-          </label>
-        </div>
-
-        <div class="topActions">
-          <button class="previewBtn" id="previewBtn">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>
-            <span>Preview</span>
-            <i class="previewPulse" id="previewPulse"></i>
-          </button>
-          <span class="topStatus"><span class="statusDot" id="topDot"></span><span id="topStatusText">Online</span></span>
-        </div>
-      </header>
-
-      <main class="viewHost">
-        <template id="welcomeTemplate">
-          <div class="welcome">
-            <div class="welcomeMark">7</div>
-            <h1>O que vamos fazer?</h1>
-            <p>Atlas, Vega, Nova e Sentinel trabalham juntos usando o modelo local, navegador, CRM e ferramentas reais do 007 AI.</p>
-            <div class="suggestions">
-              <button data-prompt="Procure no Google Maps negócios que podem precisar de um site e salve os melhores no CRM">Encontrar clientes</button>
-              <button data-prompt="Analise meus leads e diga quais eu deveria priorizar primeiro">Priorizar CRM</button>
-              <button data-prompt="Crie um plano completo para construir e entregar um site profissional">Criar projeto</button>
-              <button data-prompt="Mostre o que o navegador está fazendo agora">Ver execução</button>
-            </div>
-          </div>
-        </template>
-
-        <section class="view active" id="view-chat" data-view-name="chat">
-          <div class="chatStage">
-            <div class="chatMessages" id="chatMessages">
-              <div class="welcome">
-                <div class="welcomeMark">7</div>
-                <h1>O que vamos fazer?</h1>
-                <p>Atlas, Vega, Nova e Sentinel trabalham juntos usando o modelo local, navegador, CRM e ferramentas reais do 007 AI.</p>
-                <div class="suggestions">
-                  <button data-prompt="Procure no Google Maps negócios que podem precisar de um site e salve os melhores no CRM">Encontrar clientes</button>
-                  <button data-prompt="Analise meus leads e diga quais eu deveria priorizar primeiro">Priorizar CRM</button>
-                  <button data-prompt="Crie um plano completo para construir e entregar um site profissional">Criar projeto</button>
-                  <button data-prompt="Mostre o que o navegador está fazendo agora">Ver execução</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="composerWrap">
-              <div class="composer" id="composer">
-                <textarea id="chatInput" rows="1" maxlength="6000" placeholder="Peça qualquer coisa ao 007 AI"></textarea>
-                <div class="composerBar">
-                  <div class="composerTools">
-                    <button class="roundTool" id="officeShortcut" title="Abrir escritório" aria-label="Abrir escritório">
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V9l7-4 7 4v11M8 20v-5h8v5"/></svg>
-                    </button>
-                    <span class="composerHint" id="composerHint">007 Team · Equilibrado</span>
-                  </div>
-                  <button class="sendBtn" id="sendBtn" aria-label="Enviar">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/></svg>
-                  </button>
-                </div>
-              </div>
-              <div class="composerNote">O preview mostra somente o que foi realmente executado. Todos os modelos desta tela são locais.</div>
-            </div>
-          </div>
-        </section>
-
-        <section class="view" id="view-office" data-view-name="office">
-          <div class="sectionHead officeHead">
-            <div><h2>Escritório</h2><p>Os quatro agentes locais caminham, conversam e mostram o que estão fazendo em tempo real.</p></div>
-            <div class="officeHeadActions">
-              <button class="officeTool active" id="autonomyToggle"><i></i>Autônomo ON</button>
-              <button class="officeTool" id="teamMeetBtn">Reunir equipe</button>
-              <div class="officeLegend"><span><i class="dotReady"></i>Pronto</span><span><i class="dotBusy"></i>Trabalhando</span></div>
-            </div>
-          </div>
-
-          <div class="officeLayout">
-            <div class="officeFloor" id="officeFloor">
-              <div class="floorGlow g1"></div><div class="floorGlow g2"></div>
-              <div class="officeWall">
-                <div class="officeWallBrand"><i></i><b>007 LOCAL LAB</b></div>
-                <div class="officeWindows"><i></i><i></i><i></i></div>
-                <div class="wallClock" id="wallClock">--:--</div>
-              </div>
-
-              <div class="desk desk-atlas" data-station="planner">
-                <div class="deskTop"><div class="monitor atlasMon"><span>ATLAS</span><i></i></div><div class="keyboard"></div></div>
-                <div class="deskLabel">Planejamento</div>
-              </div>
-              <div class="desk desk-vega" data-station="researcher">
-                <div class="deskTop"><div class="monitor vegaMon"><span>VEGA</span><i></i></div><div class="keyboard"></div></div>
-                <div class="deskLabel">Pesquisa</div>
-              </div>
-              <div class="desk desk-nova" data-station="builder">
-                <div class="deskTop"><div class="monitor novaMon"><span>NOVA</span><i></i></div><div class="keyboard"></div></div>
-                <div class="deskLabel">Construção</div>
-              </div>
-              <div class="desk desk-sentinel" data-station="reviewer">
-                <div class="deskTop"><div class="monitor sentinelMon"><span>SENTINEL</span><i></i></div><div class="keyboard"></div></div>
-                <div class="deskLabel">Revisão</div>
-              </div>
-
-              <div class="meetingTable"><div class="meetingScreen">SYNC</div></div>
-              <div class="plant p1"><i></i><i></i><i></i></div>
-              <div class="plant p2"><i></i><i></i><i></i></div>
-
-              <div class="agent agent-atlas" data-agent="planner">
-                <div class="agentBubble"></div><div class="agentShadow"></div>
-                <div class="figure"><div class="head"><div class="hair"></div><div class="eye left"></div><div class="eye right"></div><div class="mouth"></div><div class="headset"></div></div><div class="arm left"></div><div class="arm right"></div><div class="torso"></div><div class="legsV4"><div class="leg left"><div class="shoe"></div></div><div class="leg right"><div class="shoe"></div></div></div></div>
-                <div class="agentTag"><b>Atlas</b><small>Planejamento</small></div>
-              </div>
-              <div class="agent agent-vega" data-agent="researcher">
-                <div class="agentBubble"></div><div class="agentShadow"></div>
-                <div class="figure"><div class="head"><div class="hair"></div><div class="eye left"></div><div class="eye right"></div><div class="mouth"></div><div class="headset"></div></div><div class="arm left"></div><div class="arm right"></div><div class="torso"></div><div class="legsV4"><div class="leg left"><div class="shoe"></div></div><div class="leg right"><div class="shoe"></div></div></div></div>
-                <div class="agentTag"><b>Vega</b><small>Pesquisa</small></div>
-              </div>
-              <div class="agent agent-nova" data-agent="builder">
-                <div class="agentBubble"></div><div class="agentShadow"></div>
-                <div class="figure"><div class="head"><div class="hair"></div><div class="eye left"></div><div class="eye right"></div><div class="mouth"></div><div class="headset"></div></div><div class="arm left"></div><div class="arm right"></div><div class="torso"></div><div class="legsV4"><div class="leg left"><div class="shoe"></div></div><div class="leg right"><div class="shoe"></div></div></div></div>
-                <div class="agentTag"><b>Nova</b><small>Construção</small></div>
-              </div>
-              <div class="agent agent-sentinel" data-agent="reviewer">
-                <div class="agentBubble"></div><div class="agentShadow"></div>
-                <div class="figure"><div class="head"><div class="hair"></div><div class="eye left"></div><div class="eye right"></div><div class="mouth"></div><div class="headset"></div></div><div class="arm left"></div><div class="arm right"></div><div class="torso"></div><div class="legsV4"><div class="leg left"><div class="shoe"></div></div><div class="leg right"><div class="shoe"></div></div></div></div>
-                <div class="agentTag"><b>Sentinel</b><small>Revisão</small></div>
-              </div>
-            </div>
-
-            <aside class="officeChat">
-              <div class="officeChatHead"><div><b>Equipe 007</b><span id="officeState">4 agentes locais prontos</span></div><button class="iconBtn" id="officePreviewBtn" aria-label="Abrir preview"><svg viewBox="0 0 24 24"><path d="M8 5h11v11M19 5 9 15"/></svg></button></div>
-              <div class="teamNow" id="teamNow"></div>
-              <div class="officeFeed" id="officeFeed">
-                <div class="officeMsg"><div><b>Atlas</b></div><p>Equipe local pronta. Posso distribuir a próxima tarefa para Vega, Nova e Sentinel.</p></div>
-              </div>
-              <div class="officeComposer">
-                <select class="officeTarget" id="officeTarget" aria-label="Quem deve responder">
-                  <option value="007-team">Equipe</option>
-                  <option value="atlas-local">Atlas</option>
-                  <option value="vega-local">Vega</option>
-                  <option value="nova-local">Nova</option>
-                  <option value="sentinel-local">Sentinel</option>
-                </select>
-                <input id="officeInput" maxlength="3000" placeholder="Fale com a equipe…"/>
-                <button id="officeSend">Enviar</button>
-              </div>
-            </aside>
-          </div>
-        </section>
-
-        <section class="view" id="view-crm" data-view-name="crm">
-          <div class="sectionHead"><div><h2>CRM</h2><p>Prospects salvos e qualificados pelo agente.</p></div><button class="softBtn" id="refreshCrm">Atualizar</button></div>
-          <div class="dataPanel"><div class="tableWrap"><table><thead><tr><th>Lead</th><th>Nicho</th><th>Score</th><th>Contato</th><th>Etapa</th></tr></thead><tbody id="crmBody"></tbody></table></div></div>
-        </section>
-
-        <section class="view" id="view-tasks" data-view-name="tasks">
-          <div class="sectionHead"><div><h2>Tarefas</h2><p>Fila, execuções e resultados.</p></div><button class="softBtn" id="refreshTasks">Atualizar</button></div>
-          <div class="taskGrid" id="taskGrid"></div>
-        </section>
-
-        <section class="view" id="view-models" data-view-name="models">
-          <div class="sectionHead"><div><h2>Modelos</h2><p>Atlas, Vega, Nova e Sentinel são agentes locais sobre o Qwen do próprio runtime. Não há APIs externas de ChatGPT, Claude, Kimi ou Gemini.</p></div></div>
-          <div class="modelGrid" id="modelGrid"></div>
-        </section>
-
-        <section class="view" id="view-activity" data-view-name="activity">
-          <div class="sectionHead"><div><h2>Execuções</h2><p>Eventos recentes do runtime, sem esconder falhas.</p></div><button class="softBtn" id="refreshActivity">Atualizar</button></div>
-          <div class="timeline" id="activityTimeline"></div>
-        </section>
-      </main>
-    </section>
-  </div>
-
-  <div class="drawerScrim" id="drawerScrim"></div>
-  <aside class="previewDrawer" id="previewDrawer" aria-label="Preview da execução">
-    <div class="previewHead">
-      <div><b>Preview</b><span id="previewSubtitle">Navegador ao vivo</span></div>
-      <div class="previewHeadActions"><button class="iconBtn" id="previewRefresh" aria-label="Atualizar"><svg viewBox="0 0 24 24"><path d="M20 6v5h-5M4 18v-5h5M18 10a6 6 0 0 0-10-3L5 10M6 14a6 6 0 0 0 10 3l3-3"/></svg></button><button class="iconBtn" id="previewClose" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
-    </div>
-    <div class="previewTabs">
-      <button class="active" data-preview-tab="browser">Navegador</button>
-      <button data-preview-tab="execution">Execução</button>
-      <button data-preview-tab="crm">CRM</button>
-      <button data-preview-tab="logs">Logs</button>
-    </div>
-
-    <div class="previewPanel active" data-preview-panel="browser">
-      <div class="browserChrome"><span class="browserDots"><i></i><i></i><i></i></span><div class="browserUrl" id="browserUrl">Aguardando navegador…</div><a id="browserOpen" target="_blank" rel="noopener noreferrer" aria-label="Abrir página"><svg viewBox="0 0 24 24"><path d="M8 5h11v11M19 5 9 15"/></svg></a></div>
-      <div class="browserViewport" id="browserViewport"><div class="browserEmpty"><div class="miniSpinner"></div><p>O preview aparecerá aqui quando o agente navegar.</p></div></div>
-      <div class="browserCaption"><b id="browserTitle">Navegador</b><span id="browserStateText">Pronto</span></div>
-    </div>
-
-    <div class="previewPanel" data-preview-panel="execution">
-      <div class="executionSummary" id="executionSummary"><div><span>Estado</span><b>Pronto</b></div><div><span>Tempo</span><b>—</b></div><div><span>Leads</span><b>0</b></div></div>
-      <div class="executionSteps" id="executionSteps"></div>
-    </div>
-
-    <div class="previewPanel" data-preview-panel="crm"><div class="miniList" id="previewCrm"></div></div>
-    <div class="previewPanel" data-preview-panel="logs"><div class="logList" id="previewLogs"></div></div>
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <button class="brand" data-go="chat"><i>7</i><span>007 AI</span></button>
+    <button class="newChat" id="newChat">＋ Nova conversa</button>
+    <nav class="navs">
+      <button class="nav active" data-go="chat"><span>◌</span><span>Chat</span></button>
+      <button class="nav" data-go="office"><span>⌂</span><span>Escritório</span><b>LIVE</b></button>
+      <button class="nav" data-go="crm"><span>▣</span><span>CRM</span><b id="leadCount">0</b></button>
+      <button class="nav" data-go="tasks"><span>☷</span><span>Tarefas</span></button>
+      <button class="nav" data-go="models"><span>✦</span><span>Modelos</span></button>
+      <button class="nav" data-go="activity"><span>⌁</span><span>Execuções</span></button>
+    </nav>
+    <div class="sessions"><div class="sideLabel">Conversas</div><div class="sessionList" id="sessionList"></div></div>
+    <div class="sideFoot"><span class="dot" id="sideDot"></span><span id="runtimeText">Conectando…</span></div>
   </aside>
+  <div class="scrim" id="scrim"></div>
 
-  <div class="toast" id="toast" role="status"></div>
-  <script src="/ui-v4.js?v=32" defer></script>
+  <section class="workspace">
+    <header class="topbar">
+      <button class="menu" id="menu">☰</button>
+      <div class="controls">
+        <label class="select">✦<select id="model" aria-label="Modelo local"><option value="007-team">007 Team</option><option value="atlas-local">Atlas</option><option value="vega-local">Vega</option><option value="nova-local">Nova</option><option value="sentinel-local">Sentinel</option><option value="qwen-local">Qwen Local</option></select></label>
+        <label class="select"><select id="effort" aria-label="Nível de esforço"><option value="fast">Rápido</option><option value="balanced" selected>Equilibrado</option><option value="deep">Profundo</option><option value="max">Máximo</option></select></label>
+      </div>
+      <div class="topRight"><button class="previewBtn" id="preview"><span>Preview</span> ◉</button><span class="status"><i class="dot" id="topDot"></i><span id="topStatus">Offline</span></span></div>
+    </header>
+
+    <main class="views">
+      <section class="view active" data-view="chat"><div class="chatView"><div class="messages" id="messages"></div><div class="composerWrap"><div class="composer"><textarea id="input" rows="1" maxlength="6000" placeholder="Peça qualquer coisa ao 007 AI"></textarea><div class="composeBar"><span class="hint" id="hint">007 Team · Equilibrado</span><button class="send" id="send">↑</button></div></div></div></div></section>
+
+      <section class="view" data-view="office">
+        <div class="sectionHead officeHead"><div><h2>Escritório</h2><p>Atlas, Vega, Nova e Sentinel caminham, colaboram e mostram o que estão fazendo.</p></div><div class="officeTools"><button class="officeTool active" id="autoBtn">Autônomo ON</button><button class="officeTool" id="meetingBtn">Reunir equipe</button><button class="officeTool" id="officePreview">Abrir preview</button></div></div>
+        <div class="officeGrid">
+          <div class="floor" id="floor">
+            <div class="wall"><strong>007 LOCAL LAB</strong><span id="clock">--:--</span></div>
+            <div class="desk dAtlas"><div class="deskTop"><div class="monitor mAtlas">ATLAS</div></div><div class="deskLabel">Planejamento</div></div>
+            <div class="desk dVega"><div class="deskTop"><div class="monitor mVega">VEGA</div></div><div class="deskLabel">Pesquisa</div></div>
+            <div class="desk dNova"><div class="deskTop"><div class="monitor mNova">NOVA</div></div><div class="deskLabel">Construção</div></div>
+            <div class="desk dSentinel"><div class="deskTop"><div class="monitor mSentinel">SENTINEL</div></div><div class="deskLabel">Revisão</div></div>
+            <div class="meeting"></div>
+
+            <div class="agent atlas" data-agent="planner"><div class="bubbleOffice"></div><div class="shadow"></div><div class="figure"><div class="head"><div class="hair"></div><i class="eye a"></i><i class="eye b"></i><i class="mouth"></i><i class="headset"></i></div><i class="arm a"></i><i class="arm b"></i><div class="torso"></div><div class="legs"><i class="leg a"></i><i class="leg b"></i></div></div><div class="tag"><b>Atlas</b><small>Planejamento</small></div></div>
+            <div class="agent vega" data-agent="researcher"><div class="bubbleOffice"></div><div class="shadow"></div><div class="figure"><div class="head"><div class="hair"></div><i class="eye a"></i><i class="eye b"></i><i class="mouth"></i><i class="headset"></i></div><i class="arm a"></i><i class="arm b"></i><div class="torso"></div><div class="legs"><i class="leg a"></i><i class="leg b"></i></div></div><div class="tag"><b>Vega</b><small>Pesquisa</small></div></div>
+            <div class="agent nova" data-agent="builder"><div class="bubbleOffice"></div><div class="shadow"></div><div class="figure"><div class="head"><div class="hair"></div><i class="eye a"></i><i class="eye b"></i><i class="mouth"></i><i class="headset"></i></div><i class="arm a"></i><i class="arm b"></i><div class="torso"></div><div class="legs"><i class="leg a"></i><i class="leg b"></i></div></div><div class="tag"><b>Nova</b><small>Construção</small></div></div>
+            <div class="agent sentinel" data-agent="reviewer"><div class="bubbleOffice"></div><div class="shadow"></div><div class="figure"><div class="head"><div class="hair"></div><i class="eye a"></i><i class="eye b"></i><i class="mouth"></i><i class="headset"></i></div><i class="arm a"></i><i class="arm b"></i><div class="torso"></div><div class="legs"><i class="leg a"></i><i class="leg b"></i></div></div><div class="tag"><b>Sentinel</b><small>Revisão</small></div></div>
+          </div>
+
+          <aside class="officeSide"><div class="officeSideHead"><div><b>Equipe 007</b><small id="officeState">4 agentes locais prontos</small></div></div><div class="teamNow" id="teamNow"></div><div class="feed" id="feed"><div class="feedMsg"><b>Atlas</b><p>Equipe local pronta para trabalhar.</p></div></div><div class="officeInput"><select id="officeTarget"><option value="007-team">Equipe</option><option value="atlas-local">Atlas</option><option value="vega-local">Vega</option><option value="nova-local">Nova</option><option value="sentinel-local">Sentinel</option></select><input id="officeInput" maxlength="3000" placeholder="Fale com a equipe…"><button id="officeSend">Enviar</button></div></aside>
+        </div>
+      </section>
+
+      <section class="view" data-view="crm"><div class="sectionHead"><div><h2>CRM</h2><p>Prospects realmente salvos pelo agente.</p></div><button class="soft" id="refreshCrm">Atualizar</button></div><div class="panel"><div class="tableBox"><table><thead><tr><th>Lead</th><th>Nicho</th><th>Score</th><th>Contato</th><th>Etapa</th></tr></thead><tbody id="crmBody"></tbody></table></div></div></section>
+      <section class="view" data-view="tasks"><div class="sectionHead"><div><h2>Tarefas</h2><p>Fila e resultados do runtime.</p></div><button class="soft" id="refreshTasks">Atualizar</button></div><div class="panel cards" id="taskCards"></div></section>
+      <section class="view" data-view="models"><div class="sectionHead"><div><h2>Modelos</h2><p>Todos os agentes abaixo são locais. Não há API externa de ChatGPT, Claude, Kimi ou Gemini.</p></div></div><div class="panel cards" id="modelCards"></div></section>
+      <section class="view" data-view="activity"><div class="sectionHead"><div><h2>Execuções</h2><p>Eventos reais, inclusive falhas.</p></div><button class="soft" id="refreshActivity">Atualizar</button></div><div class="panel timeline" id="activityList"></div></section>
+    </main>
+  </section>
+</div>
+
+<div class="drawerScrim" id="drawerScrim"></div>
+<aside class="drawer" id="drawer"><div class="drawerHead"><div><b>Preview</b><small>Navegador e execução ao vivo</small></div><button class="xbtn" id="closeDrawer">×</button></div><div class="tabs"><button class="active" data-tab="browser">Navegador</button><button data-tab="execution">Execução</button><button data-tab="crm">CRM</button><button data-tab="logs">Logs</button></div><div class="drawerPanel active" data-panel="browser"><div class="chrome"><div class="url" id="browserUrl">Aguardando navegador…</div></div><div class="browserScreen" id="browserScreen"><div class="empty">O preview aparece aqui quando Vega usar o navegador.</div></div><div class="browserCap"><b id="browserTitle">Navegador</b><small id="browserState">Pronto</small></div></div><div class="drawerPanel" data-panel="execution"><div class="execSummary" id="execSummary"><div><span>Estado</span><b>Pronto</b></div><div><span>Tempo</span><b>—</b></div><div><span>Leads</span><b>0</b></div></div><div class="miniList" id="execSteps"></div></div><div class="drawerPanel" data-panel="crm"><div class="miniList" id="previewCrm"></div></div><div class="drawerPanel" data-panel="logs"><div class="miniList" id="previewLogs"></div></div></aside>
+<div class="toast" id="toast"></div>
+<script src="/ui-v5.js?v=33" defer></script>
 </body>
 </html>
