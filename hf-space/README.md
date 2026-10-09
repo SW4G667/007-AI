@@ -4,7 +4,7 @@ emoji: 🤖
 colorFrom: purple
 colorTo: gray
 sdk: gradio
-app_file: main_v10.py
+app_file: main_v11.py
 pinned: false
 ---
 
@@ -12,12 +12,14 @@ pinned: false
 
 O dashboard público fica no Vercel. Este Space executa a API protegida do agente usando a infraestrutura disponível na conta.
 
-## Runtime atual — Agent Core V3.1 Local
+## Runtime atual — Agent Core V3.2 Local Team
 
-- FastAPI iniciado por `main_v10.py`;
-- arquitetura local-only: nenhuma API de ChatGPT/OpenAI, Claude/Anthropic, Kimi/Moonshot ou Gemini/Google é necessária ou anunciada;
-- `007 Team` coordena Core, Scout, Forge e Audit sobre o mesmo engine local e ferramentas reais;
-- perfis locais especializados: `Core Local`, `Scout Local`, `Forge Local`, `Audit Local` e `Qwen Engine`;
+- FastAPI iniciado por `main_v11.py`;
+- arquitetura local-only: nenhuma API de ChatGPT/OpenAI, Claude/Anthropic, Kimi/Moonshot ou Gemini/Google é usada ou necessária;
+- `007 Team` coordena quatro agentes locais nomeados: Atlas, Vega, Nova e Sentinel;
+- todos os agentes usam o mesmo engine Qwen local no próprio runtime, cada um com especialização e identidade próprias;
+- o retorno do chat inclui mensagens individuais da equipe (`team_messages`) para o escritório mostrar a participação de todos;
+- `GET /api/team/pulse` gera pulsos autônomos baseados em estado real do CRM, tarefas e navegador, permitindo conversas internas sem fingir provedores externos;
 - Agent Core tool-first: navegador, CRM e construtor são executados antes da resposta quando a tarefa exige;
 - follow-ups contextuais como `procure mais`, `continue` e `novamente` reutilizam o objetivo anterior;
 - pesquisas seguintes no Maps registram fichas já analisadas por conversa, inclusive negócios que possuem site, reduzindo loops e repetições;
@@ -55,6 +57,7 @@ O dashboard público fica no Vercel. Este Space executa a API protegida do agent
 - `POST /api/chat`
 - `GET /api/models`
 - `GET /api/team`
+- `GET /api/team/pulse`
 - `GET /api/chat/history`
 - `GET /api/chat/sessions`
 - `POST /api/chat/sessions`
