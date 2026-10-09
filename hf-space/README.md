@@ -4,7 +4,7 @@ emoji: 🤖
 colorFrom: purple
 colorTo: gray
 sdk: gradio
-app_file: main_v12.py
+app_file: space_entry.py
 pinned: false
 ---
 
@@ -14,7 +14,7 @@ Private execution runtime used by the Vercel workspace.
 
 ## V6
 
-- FastAPI entry point: `main_v12.py`;
+- ZeroGPU-aware process entry point: `space_entry.py`, serving the FastAPI platform from `main_v12.py`;
 - real active model: local Qwen (no external provider is presented as connected without a connector);
 - configurable workspace and agent profiles;
 - persistent job queue with plan → execute → verify state;
