@@ -1,10 +1,11 @@
-name: Verify 007 AI Agent Core V3
+name: Verify 007 AI Agent Core V3.1
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
+      - 'hf-space/main_v10.py'
       - 'hf-space/main_v9.py'
       - 'hf-space/main_v8.py'
       - 'hf-space/README.md'
@@ -16,12 +17,12 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Verify two-turn browser agent and recoverable JSON
+      - name: Verify local-only runtime, continuation rotation and stable JSON
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
@@ -43,26 +44,40 @@ jobs:
               with urllib.request.urlopen(req, timeout=timeout) as response:
                   return response.status, json.loads(response.read().decode() or '{}')
 
-          deadline = time.time() + 240
+          deadline = time.time() + 300
           health = None
           while time.time() < deadline:
               try:
                   _, health = request('/health', timeout=25)
-                  if health.get('version') == '3.0.0' and health.get('browser_ready'):
+                  if health.get('version') == '3.1.0' and health.get('browser_ready'):
                       break
               except Exception as exc:
-                  print('Waiting for V3:', type(exc).__name__)
+                  print('Waiting for V3.1:', type(exc).__name__)
               time.sleep(7)
           else:
-              raise SystemExit(f'Agent Core V3 did not become ready: {health}')
+              raise SystemExit(f'Agent Core V3.1 did not become ready: {health}')
+
+          assert health.get('local_only') is True, health
+          assert health.get('external_model_apis') is False, health
+          assert health.get('agent_engine') == '007-core-v3.1-local', health
 
           _, models = request('/api/models', timeout=30)
           ids = {m.get('id'): m for m in models.get('models', [])}
+          assert models.get('local_only') is True, models
+          assert models.get('external_model_apis') is False, models
           assert ids.get('007-team', {}).get('available') is True, models
+          assert ids.get('core-local', {}).get('available') is True, models
+          assert ids.get('scout-local', {}).get('available') is True, models
+          assert ids.get('forge-local', {}).get('available') is True, models
+          assert ids.get('audit-local', {}).get('available') is True, models
           assert ids.get('qwen-local', {}).get('available') is True, models
-          assert ids.get('openai', {}).get('available') is False, 'External providers must not be faked as connected'
+          assert not any(x in ids for x in ('openai', 'claude', 'kimi', 'gemini')), ids
 
-          session = 'verify-v3-' + str(int(time.time()))
+          _, team = request('/api/team', timeout=30)
+          assert team.get('local_only') is True and team.get('external_model_apis') is False, team
+          assert {m.get('id') for m in team.get('members', [])} == {'planner','researcher','builder','reviewer'}, team
+
+          session = 'verify-v31-' + str(int(time.time()))
           first_prompt = 'Procure no Google maps de pessoas que precisam de um site'
           _, first = request('/api/chat', 'POST', {
               'message': first_prompt,
@@ -72,13 +87,15 @@ jobs:
               'team_mode': True,
           }, timeout=150)
           first_exec = first.get('execution') or {}
-          first_reply = str(first.get('reply') or '')
+          first_blob = json.dumps(first, ensure_ascii=False)
           assert first.get('ok') is True, first
-          assert first.get('version') == '3.0.0', first
-          assert first_exec.get('orchestrator') == '007-core-v3', first_exec
+          assert first.get('version') == '3.1.0', first
+          assert first_exec.get('orchestrator') == '007-core-v3.1-local', first_exec
+          assert first_exec.get('local_only') is True, first_exec
+          assert first_exec.get('external_model_apis') is False, first_exec
           assert first_exec.get('requested_maps') is True, first_exec
           assert first_exec.get('browser_used') is True, first_exec
-          assert '[object Object]' not in first_reply, first_reply
+          assert '[object Object]' not in first_blob, first_blob
 
           started = time.time()
           _, second = request('/api/chat', 'POST', {
@@ -90,15 +107,15 @@ jobs:
           }, timeout=150)
           elapsed = time.time() - started
           second_exec = second.get('execution') or {}
-          second_reply = str(second.get('reply') or '')
-          second_error = str(second.get('error') or '')
+          second_blob = json.dumps(second, ensure_ascii=False)
           assert second.get('ok') is True, second
           assert second_exec.get('continuation') is True, second_exec
+          assert second_exec.get('continuation_scope'), second_exec
           assert second_exec.get('requested_maps') is True, second_exec
           assert second_exec.get('browser_used') is True, second_exec
-          assert second_exec.get('effort') == 'deep', second_exec
-          assert '[object Object]' not in second_reply + second_error, second
-          assert 'falha na execução: [object object]' not in (second_reply + second_error).lower(), second
+          assert second_exec.get('primary_role') == 'researcher', second_exec
+          assert second_exec.get('team_trace'), second_exec
+          assert '[object Object]' not in second_blob, second_blob
           assert elapsed < 58, f'Follow-up exceeded Vercel function window: {elapsed:.1f}s'
 
           _, browser = request('/api/browser/state', timeout=45)
@@ -111,10 +128,9 @@ jobs:
           assert 'Procure mais' in blob, 'UI-visible history must preserve the original follow-up text'
 
           print('HEALTH', json.dumps(health, ensure_ascii=False))
+          print('MODELS', json.dumps(models, ensure_ascii=False))
           print('FIRST', json.dumps(first_exec, ensure_ascii=False))
           print('SECOND', json.dumps(second_exec, ensure_ascii=False))
           print('SECOND_ELAPSED', round(elapsed, 2))
-          print('SECOND_REPLY', second_reply[:1800].replace('\n', ' '))
-          print('BROWSER', browser.get('title'), browser.get('url'))
-          print('VERIFY_AGENT_CORE_V3_OK')
+          print('VERIFY_AGENT_CORE_V31_OK')
           PY
