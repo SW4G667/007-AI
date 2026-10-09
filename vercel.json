@@ -11,6 +11,7 @@
     {"source": "/ui-v7.js", "destination": "/api/frontend?asset=js7"},
     {"source": "/ui-v9.css", "destination": "/hf-space/ui-v9.css"},
     {"source": "/ui-v9.js", "destination": "/hf-space/ui-v9.js"},
+    {"source": "/ui-v9-chat.js", "destination": "/hf-space/ui-v9-chat.js"},
     {"source": "/ui-v9-office-state.js", "destination": "/hf-space/ui-v9-office-state.js"},
     {"source": "/manifest.webmanifest", "destination": "/api/frontend?asset=manifest"},
     {"source": "/sw.js", "destination": "/hf-space/sw.js"},
