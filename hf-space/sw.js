@@ -1,5 +1,5 @@
-const CACHE='007-platform-v8-81';
-const SHELL=['/','/index.html','/ui-v6.css?v=81','/ui-v6.js?v=81','/ui-v7.css?v=81','/ui-v7.js?v=81','/manifest.webmanifest?v=81','/icon.svg'];
+const CACHE='007-platform-v9-90';
+const SHELL=['/','/index.html','/ui-v6.css?v=90','/ui-v6.js?v=90','/ui-v7.css?v=90','/ui-v7.js?v=90','/ui-v9.css?v=90','/ui-v9.js?v=90','/manifest.webmanifest?v=90','/icon.svg'];
 
 self.addEventListener('install',event=>{
   event.waitUntil(
@@ -24,7 +24,9 @@ self.addEventListener('fetch',event=>{
   if(url.origin!==self.location.origin||url.pathname.startsWith('/api/'))return;
   const navigation=request.mode==='navigate';
 
-  // Network-first keeps UI fixes fresh. Cache is only a PWA/offline fallback.
+  // Navigation and HTML are always network-first. Versioned static assets may use
+  // the response cache only as an offline fallback; an old deployment can no longer
+  // pin the application shell indefinitely.
   event.respondWith(
     fetch(request,{cache:navigation?'no-store':'no-cache'})
       .then(response=>{
