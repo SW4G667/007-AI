@@ -35,6 +35,26 @@ const STATIC_OPS = {
   paymentsStatus: { method: "GET", path: "/api/payments/status" },
   models: { method: "GET", path: "/api/models" },
   team: { method: "GET", path: "/api/team" },
+
+  stateV6: { method: "GET", path: "/api/v6/state" },
+  workspaceV6: { method: "GET", path: "/api/v6/workspace" },
+  workspaceSetV6: { method: "POST", path: "/api/v6/workspace" },
+  agentsV6: { method: "GET", path: "/api/v6/agents" },
+  agentsSetV6: { method: "POST", path: "/api/v6/agents" },
+  jobsV6: { method: "GET", path: "/api/v6/jobs" },
+  createJobV6: { method: "POST", path: "/api/v6/jobs" },
+  browserControlV6: { method: "POST", path: "/api/v6/browser/control" },
+  integrationsV6: { method: "GET", path: "/api/v6/integrations" },
+  githubConfigV6: { method: "POST", path: "/api/v6/github/config" },
+  githubActionV6: { method: "POST", path: "/api/v6/github/action" },
+  emailInboxV6: { method: "GET", path: "/api/v6/email/inbox" },
+  paymentConfigV6: { method: "POST", path: "/api/v6/payments/config" },
+  paymentCreateV6: { method: "POST", path: "/api/v6/payments/create" },
+  paymentCheckV6: { method: "POST", path: "/api/v6/payments/check" },
+  projectsV6: { method: "GET", path: "/api/v6/projects" },
+  notificationsV6: { method: "GET", path: "/api/v6/notifications" },
+  auditV6: { method: "GET", path: "/api/v6/audit" },
+  searchV6: { method: "GET", path: "/api/v6/search" },
 };
 
 function json(res, status, body) {
@@ -48,50 +68,76 @@ function safeBody(req) {
   if (req.body == null) return undefined;
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body;
   const encoded = JSON.stringify(body);
-  if (encoded.length > 120000) throw new Error("BODY_TOO_LARGE");
+  if (encoded.length > 160000) throw new Error("BODY_TOO_LARGE");
   return body;
+}
+
+function id(value) {
+  const out = String(value || "");
+  if (!UUID.test(out)) throw new Error("INVALID_ID");
+  return out;
 }
 
 function dynamicOperation(op, body, query) {
   if (op === "task" || op === "retryTask") {
-    const id = String(body?.id || query?.id || "");
-    if (!UUID.test(id)) throw new Error("INVALID_ID");
-    return { method: op === "task" ? "GET" : "POST", path: `/api/tasks/${id}${op === "retryTask" ? "/retry" : ""}`, stripId: true };
+    const resource = id(body?.id || query?.id);
+    return { method: op === "task" ? "GET" : "POST", path: `/api/tasks/${resource}${op === "retryTask" ? "/retry" : ""}`, stripId: true };
   }
   if (op === "approval") {
-    const id = String(body?.id || "");
-    if (!UUID.test(id)) throw new Error("INVALID_ID");
-    return { method: "POST", path: `/api/approvals/${id}`, stripId: true };
+    const resource = id(body?.id);
+    return { method: "POST", path: `/api/approvals/${resource}`, stripId: true };
   }
   if (op === "updateLead") {
-    const id = String(body?.id || "");
-    if (!UUID.test(id)) throw new Error("INVALID_ID");
-    return { method: "POST", path: `/api/leads/${id}`, stripId: true };
+    const resource = id(body?.id);
+    return { method: "POST", path: `/api/leads/${resource}`, stripId: true };
   }
   if (op === "updateSchedule") {
-    const id = String(body?.id || "");
-    if (!UUID.test(id)) throw new Error("INVALID_ID");
-    return { method: "POST", path: `/api/schedules/${id}`, stripId: true };
+    const resource = id(body?.id);
+    return { method: "POST", path: `/api/schedules/${resource}`, stripId: true };
   }
   if (op === "renameChat" || op === "deleteChat") {
-    const id = String(body?.id || query?.id || "");
-    if (!(id === "default" || UUID.test(id))) throw new Error("INVALID_ID");
-    return { method: "POST", path: `/api/chat/sessions/${encodeURIComponent(id)}${op === "deleteChat" ? "/delete" : ""}`, stripId: true };
+    const resource = String(body?.id || query?.id || "");
+    if (!(resource === "default" || UUID.test(resource))) throw new Error("INVALID_ID");
+    return { method: "POST", path: `/api/chat/sessions/${encodeURIComponent(resource)}${op === "deleteChat" ? "/delete" : ""}`, stripId: true };
   }
   if (op === "chatHistory") {
     const session = String(query?.session_id || "default").slice(0, 100);
     return { method: "GET", path: `/api/chat/history?session_id=${encodeURIComponent(session)}&limit=300` };
   }
-  if (op === "teamPulse") {
-    const session = String(query?.session_id || "default").slice(0, 100);
-    return { method: "GET", path: `/api/team/pulse?session_id=${encodeURIComponent(session)}` };
-  }
   if (op === "projectBundle") {
-    const id = String(body?.id || query?.id || "");
-    if (!UUID.test(id)) throw new Error("INVALID_ID");
-    return { method: "GET", path: `/api/projects/${id}/bundle` };
+    const resource = id(body?.id || query?.id);
+    return { method: "GET", path: `/api/projects/${resource}/bundle` };
+  }
+  if (op === "jobV6") {
+    const resource = id(body?.id || query?.id);
+    return { method: "GET", path: `/api/v6/jobs/${resource}` };
+  }
+  if (op === "jobControlV6") {
+    const resource = id(body?.id || query?.id);
+    return { method: "POST", path: `/api/v6/jobs/${resource}/control`, stripId: true };
+  }
+  if (op === "projectV6") {
+    const resource = id(body?.id || query?.id);
+    return { method: "GET", path: `/api/v6/projects/${resource}` };
+  }
+  if (op === "notificationReadV6") {
+    const resource = id(body?.id || query?.id);
+    return { method: "POST", path: `/api/v6/notifications/${resource}/read`, stripId: true };
   }
   return null;
+}
+
+function appendQuery(path, req, op) {
+  const passthrough = new URLSearchParams();
+  const skip = new Set(["op", "id"]);
+  for (const [key, value] of Object.entries(req.query || {})) {
+    if (skip.has(key) || value == null) continue;
+    if (Array.isArray(value)) value.forEach(v => passthrough.append(key, String(v)));
+    else passthrough.append(key, String(value));
+  }
+  const text = passthrough.toString();
+  if (!text || path.includes("?")) return path;
+  return path + "?" + text;
 }
 
 export default async function handler(req, res) {
@@ -118,8 +164,15 @@ export default async function handler(req, res) {
   if (spec.stripId && upstreamBody && typeof upstreamBody === "object") { upstreamBody = { ...upstreamBody }; delete upstreamBody.id; }
   const hasBody = spec.method === "POST";
   if (hasBody) headers["Content-Type"] = "application/json";
+  const path = appendQuery(spec.path, req, op);
   try {
-    const upstream = await fetch(base + spec.path, { method: spec.method, headers, body: hasBody ? JSON.stringify(upstreamBody || {}) : undefined, redirect: "follow", signal: AbortSignal.timeout(120000) });
+    const upstream = await fetch(base + path, {
+      method: spec.method,
+      headers,
+      body: hasBody ? JSON.stringify(upstreamBody || {}) : undefined,
+      redirect: "follow",
+      signal: AbortSignal.timeout(120000),
+    });
     const text = await upstream.text();
     res.statusCode = upstream.status;
     res.setHeader("Content-Type", upstream.headers.get("content-type") || "application/json; charset=utf-8");

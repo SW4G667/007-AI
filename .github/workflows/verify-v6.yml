@@ -1,0 +1,59 @@
+name: Verify 007 Platform V6
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [platform-v6-rework]
+    paths:
+      - 'index.html'
+      - 'ui-v6.css'
+      - 'ui-v6.js'
+      - 'api/**'
+      - 'hf-space/main_v12.py'
+      - 'hf-space/browser_runtime.py'
+      - 'supabase/**'
+      - '.github/workflows/verify-v6.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  static-and-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Python syntax
+        run: |
+          python -m py_compile hf-space/main_v12.py hf-space/browser_runtime.py
+      - name: JavaScript syntax
+        run: |
+          node --check ui-v6.js
+          node --check api/agent.js
+          node --check api/events.js
+          node --check api/magnus-webhook.js
+      - name: V6 UI contract
+        run: |
+          grep -q 'ui-v6.css' index.html
+          grep -q 'ui-v6.js' index.html
+          ! grep -Eiq 'Atlas|Vega|Nova|Sentinel' index.html ui-v6.js ui-v6.css
+          grep -q 'Assumir controle' index.html
+          grep -q 'AUTO' index.html
+          grep -q 'Integrações' index.html
+      - name: Runtime contract
+        run: |
+          grep -q 'platform_jobs' hf-space/main_v12.py
+          grep -q 'browser/control' hf-space/main_v12.py
+          grep -q 'magnuspay' hf-space/main_v12.py
+          grep -q 'github/action' hf-space/main_v12.py
+          grep -q 'text/event-stream' hf-space/main_v12.py
+          grep -q 'manual_action' hf-space/browser_runtime.py
+      - name: Supabase RLS contract
+        run: |
+          grep -q 'enable row level security' supabase/migrations/001_platform_v6.sql
+          grep -q 'PRIVATE' supabase/migrations/001_platform_v6.sql
+          grep -q 'SHARED_WITH_TEAM' supabase/migrations/001_platform_v6.sql
+          grep -q 'is_workspace_member' supabase/migrations/001_platform_v6.sql
