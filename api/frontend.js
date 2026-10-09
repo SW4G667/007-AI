@@ -1,5 +1,5 @@
 const HUB='https://huggingface.co/spaces/china12n/007-ai-agent-runtime/resolve/main';
-const VERSION='91';
+const VERSION='92';
 const ROUTES=new Set(['home','office','agents','tasks','automations','projects','browser','files','crm','integrations','notifications','team','settings']);
 const ASSETS={
   index:['index.html','text/html; charset=utf-8','no-cache'],
@@ -11,6 +11,11 @@ const ASSETS={
   icon:['icon.svg','image/svg+xml; charset=utf-8','public, max-age=86400, s-maxage=604800']
 };
 
+function script(out,path){
+  const escaped=path.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  if(out.includes(path))return out.replace(new RegExp(escaped+'\\?v=\\d+','g'),`${path}?v=${VERSION}`);
+  return out.replace('</body>',`  <script src="${path}?v=${VERSION}" defer></script>\n</body>`);
+}
 function injectV9(html,requestedRoute){
   let out=String(html||'');
   const route=ROUTES.has(String(requestedRoute||''))?String(requestedRoute):'office';
@@ -22,12 +27,10 @@ function injectV9(html,requestedRoute){
   else out=out.replace('</head>',`  <link rel="stylesheet" href="/ui-v7.css?v=${VERSION}" />\n</head>`);
   if(out.includes('/ui-v9.css'))out=out.replace(/\/ui-v9\.css\?v=\d+/g,`/ui-v9.css?v=${VERSION}`);
   else out=out.replace('</head>',`  <link rel="stylesheet" href="/ui-v9.css?v=${VERSION}" />\n</head>`);
-  if(out.includes('/ui-v7.js'))out=out.replace(/\/ui-v7\.js\?v=\d+/g,`/ui-v7.js?v=${VERSION}`);
-  else out=out.replace('</body>',`  <script src="/ui-v7.js?v=${VERSION}" defer></script>\n</body>`);
-  if(out.includes('/ui-v9.js'))out=out.replace(/\/ui-v9\.js\?v=\d+/g,`/ui-v9.js?v=${VERSION}`);
-  else out=out.replace('</body>',`  <script src="/ui-v9.js?v=${VERSION}" defer></script>\n</body>`);
-  if(out.includes('/ui-v9-office-state.js'))out=out.replace(/\/ui-v9-office-state\.js\?v=\d+/g,`/ui-v9-office-state.js?v=${VERSION}`);
-  else out=out.replace('</body>',`  <script src="/ui-v9-office-state.js?v=${VERSION}" defer></script>\n</body>`);
+  out=script(out,'/ui-v7.js');
+  out=script(out,'/ui-v9.js');
+  out=script(out,'/ui-v9-chat.js');
+  out=script(out,'/ui-v9-office-state.js');
 
   // Server-render the requested first screen. This removes the old Home -> Office
   // hydration flash while still preserving explicit deep links on refresh.
@@ -55,7 +58,7 @@ export default async function handler(req,res){
     res.setHeader('Content-Type',spec[1]);
     res.setHeader('Cache-Control',spec[2]);
     res.setHeader('X-Content-Type-Options','nosniff');
-    res.setHeader('X-007-Frontend','v9-stability-91');
+    res.setHeader('X-007-Frontend','v9-stability-92');
     res.end(body);
   }catch(error){
     res.status(502).json({error:'Frontend asset bridge unavailable',asset:key,message:error?.message||'bridge error'});
