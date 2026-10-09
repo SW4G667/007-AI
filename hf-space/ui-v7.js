@@ -280,6 +280,7 @@
       </div>
       <article class="officeAgent ${esc(state.mode)}" tabindex="0" role="button" aria-haspopup="dialog" data-agent="${esc(agent.id)}" data-role="${esc(agent.role_key)}" style="--agent-x:${dest.x}%;--agent-y:${dest.y}%;--agent-color:${esc(color)}">
         <svg class="worker" role="img" aria-label="${esc(agent.name||modelName(agent))} · ${esc(state.label)}" viewBox="0 0 54 82" focusable="false">
+ <defs><linearGradient id="avatarSkinGrad" x1="0" y1="0" x2="1" y2=".8"><stop stop-color="#f2c6a3"/><stop offset=".52" stop-color="#d49d7c"/><stop offset="1" stop-color="#925f49"/></linearGradient><linearGradient id="avatarClothGrad" x1="0" y1="0" x2="1" y2="1"><stop stop-color="color-mix(in srgb,var(--agent-color),white 28%)"/><stop offset=".5" stop-color="var(--agent-color)"/><stop offset="1" stop-color="color-mix(in srgb,var(--agent-color),#171b18 38%)"/></linearGradient><linearGradient id="avatarSeatGrad" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#b39a73"/><stop offset="1" stop-color="#65543e"/></linearGradient></defs>
  <ellipse class="avatarGround" cx="27" cy="76" rx="21" ry="5"/>
  <path class="avatarChair" d="M11 48Q11 43 16 43H39Q44 43 44 48V58H39V50H16V58H11ZM15 58H40L44 64H11Z"/>
  <path class="avatarLegs avatarClothesShade" d="M18 49H26L34 55Q38 58 35 61H29L23 57L22 69H17L18 56ZM28 50H35L41 55Q44 58 41 61H35L31 57L33 69H28L27 56Z"/><path class="avatarShoes" d="M16 68H23L23 72Q20 76 15 74L15 71ZM28 68H34L39 73Q38 76 32 75L28 72Z"/>
