@@ -1,5 +1,5 @@
 const HUB='https://huggingface.co/spaces/china12n/007-ai-agent-runtime/resolve/main';
-const VERSION='94';
+const VERSION='95';
 const ROUTES=new Set(['home','office','agents','tasks','automations','projects','browser','files','crm','integrations','notifications','team','settings']);
 const ASSETS={
   index:['index.html','text/html; charset=utf-8','no-cache'],
@@ -31,6 +31,12 @@ function injectV9(html,requestedRoute){
   out=script(out,'/ui-v9.js');
   out=script(out,'/ui-v9-chat.js');
   out=script(out,'/ui-v9-office-state.js');
+  // Keep these entry points in sync even while the legacy shell HTML still comes from HF.
+  out=out.replace(
+    '<div class="pageHeadActions"><button class="softBtn" data-route="browser">Abrir Browser</button><button class="softBtn" data-compose="1">Dar tarefa</button></div>',
+    '<div class="pageHeadActions"><button class="accentBtn" id="officeTalkTeam">Falar com a equipe</button><button class="softBtn" data-route="agents">Ver agentes</button><button class="softBtn" data-route="browser">Abrir Browser</button><button class="softBtn" data-compose="1">Dar tarefa</button></div>'
+  );
+  out=out.replace('<div class="workHead"><div><b>Assistente</b>', '<div class="workHead"><div><b id="workPanelTitle">Equipe</b>');
 
   // Server-render the requested first screen. This removes the old Home -> Office
   // hydration flash while still preserving explicit deep links on refresh.
