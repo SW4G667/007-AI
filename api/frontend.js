@@ -1,5 +1,5 @@
 const HUB='https://huggingface.co/spaces/china12n/007-ai-agent-runtime/resolve/main';
-const VERSION='92';
+const VERSION='93';
 const ROUTES=new Set(['home','office','agents','tasks','automations','projects','browser','files','crm','integrations','notifications','team','settings']);
 const ASSETS={
   index:['index.html','text/html; charset=utf-8','no-cache'],
@@ -58,7 +58,7 @@ export default async function handler(req,res){
     res.setHeader('Content-Type',spec[1]);
     res.setHeader('Cache-Control',spec[2]);
     res.setHeader('X-Content-Type-Options','nosniff');
-    res.setHeader('X-007-Frontend','v9-stability-92');
+    res.setHeader('X-007-Frontend','v9-office-93');
     res.end(body);
   }catch(error){
     res.status(502).json({error:'Frontend asset bridge unavailable',asset:key,message:error?.message||'bridge error'});
