@@ -1,0 +1,120 @@
+name: Verify 007 AI Agent Core V3
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'hf-space/main_v9.py'
+      - 'hf-space/main_v8.py'
+      - 'hf-space/README.md'
+      - '.github/workflows/verify-v3.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify two-turn browser agent and recoverable JSON
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, time, urllib.request
+
+          token = os.environ.get('HF_TOKEN', '').strip()
+          if not token:
+              raise SystemExit('HF_TOKEN secret is missing')
+          control = hashlib.sha256((token + '|007-ai-control-v1').encode()).hexdigest()
+          base = 'https://china12n-007-ai-agent-runtime.hf.space'
+
+          def request(path, method='GET', payload=None, timeout=150):
+              data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode()
+              headers = {'Accept': 'application/json', 'X-Agent-Token': control}
+              if data is not None:
+                  headers['Content-Type'] = 'application/json'
+              req = urllib.request.Request(base + path, data=data, headers=headers, method=method)
+              with urllib.request.urlopen(req, timeout=timeout) as response:
+                  return response.status, json.loads(response.read().decode() or '{}')
+
+          deadline = time.time() + 240
+          health = None
+          while time.time() < deadline:
+              try:
+                  _, health = request('/health', timeout=25)
+                  if health.get('version') == '3.0.0' and health.get('browser_ready'):
+                      break
+              except Exception as exc:
+                  print('Waiting for V3:', type(exc).__name__)
+              time.sleep(7)
+          else:
+              raise SystemExit(f'Agent Core V3 did not become ready: {health}')
+
+          _, models = request('/api/models', timeout=30)
+          ids = {m.get('id'): m for m in models.get('models', [])}
+          assert ids.get('007-team', {}).get('available') is True, models
+          assert ids.get('qwen-local', {}).get('available') is True, models
+          assert ids.get('openai', {}).get('available') is False, 'External providers must not be faked as connected'
+
+          session = 'verify-v3-' + str(int(time.time()))
+          first_prompt = 'Procure no Google maps de pessoas que precisam de um site'
+          _, first = request('/api/chat', 'POST', {
+              'message': first_prompt,
+              'session_id': session,
+              'effort': 'balanced',
+              'model': '007-team',
+              'team_mode': True,
+          }, timeout=150)
+          first_exec = first.get('execution') or {}
+          first_reply = str(first.get('reply') or '')
+          assert first.get('ok') is True, first
+          assert first.get('version') == '3.0.0', first
+          assert first_exec.get('orchestrator') == '007-core-v3', first_exec
+          assert first_exec.get('requested_maps') is True, first_exec
+          assert first_exec.get('browser_used') is True, first_exec
+          assert '[object Object]' not in first_reply, first_reply
+
+          started = time.time()
+          _, second = request('/api/chat', 'POST', {
+              'message': 'Procure mais',
+              'session_id': session,
+              'effort': 'deep',
+              'model': '007-team',
+              'team_mode': True,
+          }, timeout=150)
+          elapsed = time.time() - started
+          second_exec = second.get('execution') or {}
+          second_reply = str(second.get('reply') or '')
+          second_error = str(second.get('error') or '')
+          assert second.get('ok') is True, second
+          assert second_exec.get('continuation') is True, second_exec
+          assert second_exec.get('requested_maps') is True, second_exec
+          assert second_exec.get('browser_used') is True, second_exec
+          assert second_exec.get('effort') == 'deep', second_exec
+          assert '[object Object]' not in second_reply + second_error, second
+          assert 'falha na execução: [object object]' not in (second_reply + second_error).lower(), second
+          assert elapsed < 58, f'Follow-up exceeded Vercel function window: {elapsed:.1f}s'
+
+          _, browser = request('/api/browser/state', timeout=45)
+          assert bool(browser.get('screenshot')), 'Browser screenshot missing after continuation'
+          assert 'google.' in str(browser.get('url') or '').lower(), browser
+          assert 'maps' in str(browser.get('url') or '').lower(), browser
+
+          _, history = request('/api/chat/history?session_id=' + session + '&limit=30', timeout=30)
+          blob = json.dumps(history, ensure_ascii=False)
+          assert 'Procure mais' in blob, 'UI-visible history must preserve the original follow-up text'
+
+          print('HEALTH', json.dumps(health, ensure_ascii=False))
+          print('FIRST', json.dumps(first_exec, ensure_ascii=False))
+          print('SECOND', json.dumps(second_exec, ensure_ascii=False))
+          print('SECOND_ELAPSED', round(elapsed, 2))
+          print('SECOND_REPLY', second_reply[:1800].replace('\n', ' '))
+          print('BROWSER', browser.get('title'), browser.get('url'))
+          print('VERIFY_AGENT_CORE_V3_OK')
+          PY
