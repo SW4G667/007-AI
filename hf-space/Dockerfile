@@ -10,4 +10,4 @@ COPY . .
 RUN mkdir -p /data /data/browser
 ENV PORT=7860
 EXPOSE 7860
-CMD ["sh", "-c", "uvicorn main_v12:app --host 0.0.0.0 --port ${PORT:-7860}"]
+CMD ["sh", "-c", "uvicorn main_v13:app --host 0.0.0.0 --port ${PORT:-7860}"]
