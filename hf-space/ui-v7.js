@@ -7,7 +7,7 @@
   const MODEL_BY_ROLE={planner:'Qwen',researcher:'DeepSeek',builder:'Qwen Coder',reviewer:'SmolLM'};
   const SHORT={planner:'Q',researcher:'D',builder:'QC',reviewer:'S'};
   const COLORS={planner:'#8b72ff',researcher:'#36c99a',builder:'#cf6de4',reviewer:'#dfb75d'};
-  const HOME={planner:{x:20,y:29},researcher:{x:80,y:29},builder:{x:20,y:75},reviewer:{x:80,y:75}};
+  const HOME={planner:{x:20,y:34},researcher:{x:50,y:27},builder:{x:80,y:34},reviewer:{x:50,y:78}};
   const HUB={planner:{x:44,y:47},researcher:{x:56,y:47},builder:{x:45,y:59},reviewer:{x:55,y:59}};
   const nowSec=()=>Date.now()/1000;
   const uuid=()=>crypto.randomUUID?crypto.randomUUID():`r_${Date.now()}_${Math.random().toString(16).slice(2)}`;
@@ -273,16 +273,37 @@
     h.innerHTML=agents.map(agent=>{
       const state=deriveAgentState(agent),home=HOME[agent.role_key]||{x:50,y:50},dest=state.mode==='syncing'?(HUB[agent.role_key]||home):home,color=agent.model_accent||COLORS[agent.role_key]||'#7c5cff',job=state.job;
       const task=job?job.title:agent.role_label||'Disponível';const progress=job?Number(job.progress||0):0;
-      return `<article class="officeAgent ${esc(state.mode)}" data-agent="${esc(agent.id)}" data-role="${esc(agent.role_key)}" style="--agent-x:${dest.x}%;--agent-y:${dest.y}%;--agent-color:${esc(color)}">
+      return `<article class="officeAgent ${esc(state.mode)}" tabindex="0" role="button" aria-haspopup="dialog" data-agent="${esc(agent.id)}" data-role="${esc(agent.role_key)}" style="--agent-x:${dest.x}%;--agent-y:${dest.y}%;--agent-color:${esc(color)}">
         <div class="workStation"><div class="stationGlow"></div><div class="stationDesk"><div class="stationMonitor"><div class="monitorScreen">${monitorContent(agent,state)}</div><span>${esc(modelName(agent))}</span></div><div class="deskEdge"></div><div class="chair"></div></div></div>
-        <div class="worker" aria-label="${esc(modelName(agent))} ${esc(state.label)}"><span class="workerShadow"></span><span class="workerHair"></span><span class="workerHead"></span><span class="workerBody"></span><span class="workerArm left"></span><span class="workerArm right"></span><span class="workerLeg left"></span><span class="workerLeg right"></span><span class="workerBadge"></span></div>
+        <svg class="worker" role="img" aria-label="${esc(agent.name||modelName(agent))} · ${esc(state.label)}" viewBox="0 0 54 82" focusable="false">
+ <ellipse class="avatarGround" cx="27" cy="76" rx="21" ry="5"/>
+ <path class="avatarChair" d="M11 48Q11 43 16 43H39Q44 43 44 48V58H39V50H16V58H11ZM15 58H40L44 64H11Z"/>
+ <path class="avatarLegs avatarClothesShade" d="M19 53H27V69L23 75L18 72L21 65ZM29 53H36L37 66L42 72L38 76L30 70Z"/>
+ <path class="avatarTorso avatarClothes" d="M15 30Q19 25 25 24H32Q38 25 41 31L39 51Q28 57 16 51Z"/>
+ <path class="avatarClothesShade" d="M28 26L40 31L38 50L29 53Z" opacity=".6"/>
+ <path class="avatarNeck avatarSkin" d="M23 21H33V29Q28 33 23 29Z"/>
+ <g class="avatarArm left">
+  <path class="avatarSkin" d="M17 31Q13 31 11 35L8 43Q7 47 11 48Q14 48 16 44L21 37Z"/>
+  <path class="avatarSleeve avatarClothes" d="M17 29L23 31L20 39L14 37Z"/>
+ </g>
+ <g class="avatarArm right">
+  <path class="avatarSkin" d="M36 31Q40 30 43 34L47 41Q49 45 45 47Q42 48 40 44L35 38Z"/>
+  <path class="avatarSleeve avatarClothes" d="M34 30L40 32L43 38L37 41Z"/>
+ </g>
+ <path class="avatarFace avatarSkin" d="M20 10Q20 4 27 4Q35 4 35 12V19Q33 25 27 25Q21 23 20 17Z"/>
+ <path class="avatarSkinLight" d="M27 6Q33 7 33 13L32 19Q30 22 27 22Z" opacity=".62"/>
+ <path class="avatarHair" d="M19 13Q17 6 23 3Q31-1 36 6L36 12L32 10L30 14L26 10L23 15L21 13Z"/>
+ <path class="avatarEye" d="M23 16h2M30 16h2" stroke="#332d29" stroke-width="1.8" stroke-linecap="round"/>
+ <path d="M26 20Q28 21 30 20" fill="none" stroke="#8c5d4c" stroke-width="1.2" stroke-linecap="round"/>
+ <circle class="avatarBadge" cx="38" cy="31" r="3"/>
+</svg>
         <div class="agentLabel"><div><b>${esc(agent.name||modelName(agent))}</b><small>${esc(modelName(agent))}</small></div><em>${esc(state.label)}</em></div>
         <div class="agentTask"><span>${esc(cut(task,70))}</span>${job?`<small>${progress}%</small>`:''}</div>
       </article>`;
     }).join('');
-    const hub=$('.collabHub',canvas||document);if(hub){hub.classList.add('hubV81');hub.classList.toggle('busy',agents.some(a=>deriveAgentState(a).mode==='syncing'));hub.innerHTML='<span>SYNC</span><small>'+esc(active.length?`${active.length} execução(ões) ativa(s)`:'Equipe disponível')+'</small>'}
+    const hub=$('.collabHub',canvas||document);if(hub){hub.classList.add('hubV81');hub.classList.toggle('busy',agents.some(a=>deriveAgentState(a).mode==='syncing'));hub.innerHTML='<span>COLABORAÇÃO</span><small>'+esc(active.length?`${active.length} execução(ões) ativa(s)`:'Equipe disponível')+'</small>'}
     const rail=$('#agentRail');if(rail)rail.innerHTML=agents.map(a=>{const s=deriveAgentState(a),j=s.job;return `<button class="officeRailAgent" data-open-agent="${esc(a.id)}" style="--agent-color:${esc(a.model_accent||COLORS[a.role_key]||'#7c5cff')}"><span>${esc(SHORT[a.role_key]||'AI')}</span><div><b>${esc(a.name||modelName(a))}</b><p>${esc(modelName(a))} · ${esc(s.label)}</p></div><em>${j?Number(j.progress||0)+'%':'pronto'}</em></button>`}).join('');
-    $$('[data-agent]',h).forEach(el=>el.onclick=()=>openAgentPanel(el.dataset.agent));$$('[data-open-agent]').forEach(el=>el.onclick=()=>openAgentPanel(el.dataset.openAgent));
+    $('[data-agent]',h).forEach(el=>{el.onclick=()=>openAgentPanel(el.dataset.agent);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openAgentPanel(el.dataset.agent)}}});$('[data-open-agent]').forEach(el=>el.onclick=()=>openAgentPanel(el.dataset.openAgent));
     renderInternal();
   };
 
