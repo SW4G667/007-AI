@@ -405,3 +405,10 @@ button,input,textarea,select{font-size:13px}
   .officeCanvas.officeIsometric .collabHub.cafeHub{width:118px!important;height:48px!important;top:62%!important}
 }
 @media(prefers-reduced-motion:reduce){.officeCanvas.officeIsometric .officeAgent{transition:none!important}.officeCanvas.officeIsometric .officeAgent.walking .worker{animation:none!important}}
+
+/* Soft facets give the hand-drawn characters a small toy-like 3D volume. */
+.officeCanvas.officeIsometric .avatarSkin{fill:url(#avatarSkinGrad)}
+.officeCanvas.officeIsometric .avatarSkinLight{fill:#f0c09b}
+.officeCanvas.officeIsometric .avatarClothes{fill:url(#avatarClothGrad)}
+.officeCanvas.officeIsometric .avatarChair{fill:url(#avatarSeatGrad)}
+.officeCanvas.officeIsometric .avatarHead{filter:drop-shadow(0 2px 2px rgba(8,13,11,.28))}
