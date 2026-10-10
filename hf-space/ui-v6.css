@@ -34,4 +34,13 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}bu
 }
 @media(max-width:430px){.quickActions{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.stat b{font-size:18px}.officeCanvas{min-height:440px}.station{width:135px}.stationTask p{font-size:7px}.station[data-role=planner],.station[data-role=builder]{left:2%}.station[data-role=researcher],.station[data-role=reviewer]{right:2%}.page{padding-left:8px;padding-right:8px}.workspaceSwitch{max-width:155px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.toolChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;border:1px solid #303749;border-radius:10px;padding:10px;min-width:0}
+.toolChoices legend{color:#cbd0db;font-size:11px;padding:0 5px}
+.modalBody .toolChoice{display:flex;align-items:center;gap:8px;padding:8px;border:1px solid #303849;border-radius:8px;background:#181d29;font-size:11px;cursor:pointer}
+.toolChoice input,.agentEnabled input{flex:none;width:17px;height:17px;accent-color:var(--accent)}
+.toolChoice span{display:flex;flex-direction:column;gap:2px;min-width:0}.toolChoice small{font-size:9px;color:#a1a8b8}.toolChoice:has(input:disabled){opacity:.5;cursor:not-allowed}
+.modalBody .fieldError{display:block;color:#ff9b9b;min-height:0;font-size:11px;line-height:1.35;margin-top:3px}
+.modalBody [aria-invalid="true"]{border-color:#ff777b!important;box-shadow:0 0 0 2px rgba(255,119,123,.15)}
+.modalBody .agentEnabled{display:flex;align-items:center;gap:8px;font-size:12px}
+@media(max-width:720px){.modal{max-height:min(92dvh,800px)}.modalBody{max-height:calc(min(92dvh,800px) - 48px);overscroll-behavior:contain}.toolChoices{grid-template-columns:1fr 1fr}.modalBody .toolChoice{min-height:44px}.modalBody #aSave{position:sticky;bottom:0;z-index:1;width:100%;height:44px}}
 @media(min-width:721px){.shell.panelClosed{grid-template-columns:var(--side) minmax(0,1fr) 0}.shell.panelClosed .workPanel{width:0;overflow:hidden;border-left:0}}

@@ -138,7 +138,7 @@
     for(const [x,z] of [[-8.8,-6.6],[8.9,6.4]]){c(x,.29,z,.52,.48,.52,'#9a6f55');b(x,.65,z,.07,.52,.07,'#425d43');for(let i=0;i<6;i++){const a=i*Math.PI/3;o(x+Math.cos(a)*.27,.9+Math.sin(i*3)*.08,z+Math.sin(a)*.27,.18,.53,.3,'#587e54')}}
     // Round meeting / coffee table and three chairs.
     c(5.6,.68,-3.65,1.75,.14,1.75,'#ebe9d8');c(5.6,.35,-3.65,.22,.65,.22,'#283d33');
-    for(const {x,z} of CAFE_SEATS)chair(draw,x,z);
+    for(const {x,z,heading} of CAFE_SEATS)chair(draw,x,z,heading);
     b(5.6,.78,-3.65,.32,.025,.23,'#c8b486');
     for(const [x,z] of [[5.15,-3.65],[5.98,-3.7]]){c(x,.87,z,.17,.19,.17,'#f4ead3');c(x,.91,z,.13,.025,.13,'#6e4930')}
     if([...people.values()].some(p=>p.stage==='brewing')){c(8.4,1.69,-5.85,.025,.24,.025,'#a96c3d');b(8.08,1.9,-5.9,.09,.06,.04,'#86e0a6')}
@@ -146,12 +146,15 @@
     b(.1,3.45,-2.2,.035,1.8,.035,'#24342c');c(.1,2.52,-2.2,.74,.35,.74,'#26372f');
     for(const p of PLACES.slice(0,Math.max(3,Math.min(PLACES.length,people.size))))desk(draw,p.x,p.z);
   }
-  function chair(draw,x,z){
-    const b=(...a)=>draw('box',...a);
-    b(x,.44,z,.61,.12,.57,'#405647');
-    b(x,.83,z+.26,.61,.48,.1,'#354c40');
-    for(const dx of [-.23,.23])for(const dz of [-.21,.21])b(x+dx,.22,z+dz,.055,.44,.055,'#263a31');
-    for(const dx of [-.29,.29]){b(x+dx,.59,z,.055,.27,.055,'#263a31');b(x+dx,.73,z,.075,.055,.42,'#405647')}
+  function chair(draw,x,z,heading=0){
+    const ca=Math.cos(heading),sa=Math.sin(heading);
+    const b=(dx,y,dz,w,h,d,tint)=>draw('box',x+dx*ca+dz*sa,y,z-dx*sa+dz*ca,w,h,d,tint,heading);
+    // One anchored, oriented chair per seat: feet contact the floor, back sits
+    // behind the character and the arms do not pass through the tabletop.
+    b(0,.46,0,.67,.14,.65,'#3e594b');b(0,.49,-.10,.54,.07,.38,'#77937b');
+    b(0,.89,.32,.67,.72,.12,'#314c40');b(0,.95,.24,.53,.41,.07,'#66816b');
+    for(const dx of [-.26,.26])for(const dz of [-.22,.24])b(dx,.22,dz,.07,.44,.07,'#2b4037');
+    for(const dx of [-.34,.34]){b(dx,.65,.02,.06,.27,.06,'#30483c');b(dx,.78,.02,.10,.05,.44,'#496453')}
   }
   function desk(draw,x,z){
     const b=(...a)=>draw('box',...a),c=(...a)=>draw('cyl',...a);
@@ -168,7 +171,7 @@
     b(x+.57,.83,z+.25,.12,.055,.12,'#c9c4ab');
     b(x-.68,.8,z-.3,.14,.2,.18,'#d1b184');
     // Chair stays in scene even when the worker stands.
-    chair(draw,x,z+.95);
+    chair(draw,x,z+.95,0);
   }
   function worker(draw,x,z,pose,gait,activity,accent,heading,coffee=false,variant=0,walkAmount=0){
     const sit=clamp(pose,0,1),walking=walkAmount>.05,cycle=Math.sin(gait),bob=walking?Math.abs(cycle)*.052*walkAmount:Math.sin(gait*.35)*.008;
@@ -205,13 +208,38 @@
     if(coffee){const hand=at(.32,-.25);draw('cyl',hand[0],.79+sit*.06+bob,hand[1],.18,.21,.18,'#f1e7d0');draw('cyl',hand[0],.90+sit*.06+bob,hand[1],.13,.025,.13,'#6e482e')}
     if(activity&&sit>.9)o(.20,1.69+sit*.08+bob,-.09,.08,.08,.08,'#d6b771');
   }
-  let canvas,renderer,overlay,labels,scene,raf,last=0,yaw=.71,pitch=.64,zoom=25,drag=null;
+  let canvas,renderer,overlay,labels,scene,raf,last=0,yaw=.71,pitch=.64,zoom=25,drag=null,panMode=false,focusX=0,focusZ=0;
   const people=new Map();
+  function walkPath(from,to){
+    const step=.43,minX=-9.3,minZ=-6.6,maxX=9.3,maxZ=6.7;
+    const nx=Math.round((maxX-minX)/step),nz=Math.round((maxZ-minZ)/step);
+    const cell=p=>({i:clamp(Math.round((p.x-minX)/step),0,nx),j:clamp(Math.round((p.z-minZ)/step),0,nz)});
+    const point=(i,j)=>({x:minX+i*step,z:minZ+j*step});
+    const start=cell(from),goal=cell(to),key=(i,j)=>i+','+j;
+    const blocked=(i,j)=>{const p=point(i,j);return PLACES.slice(0,4).some(d=>Math.abs(p.x-d.x)<1.27&&p.z>d.z-1.06&&p.z<d.z+1.13)||Math.hypot(p.x-5.6,p.z+3.65)<.97||p.x>6.0&&p.x<7.2&&p.z< -5.55||p.x>7.25&&p.z< -5.7};
+    const open=[{...start,f:0}],came=new Map(),cost=new Map([[key(start.i,start.j),0]]),closed=new Set();
+    const dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+    while(open.length){open.sort((a,b)=>a.f-b.f);const cur=open.shift(),ck=key(cur.i,cur.j);if(closed.has(ck))continue;closed.add(ck);
+      if(cur.i===goal.i&&cur.j===goal.j){const route=[];let k=ck;while(k!==key(start.i,start.j)){const [i,j]=k.split(',').map(Number);route.unshift(point(i,j));k=came.get(k);if(!k)break}route.push(to);return route}
+      for(const [di,dj] of dirs){const i=cur.i+di,j=cur.j+dj,nk=key(i,j);if(i<0||i>nx||j<0||j>nz||closed.has(nk))continue;
+        if(blocked(i,j)&&nk!==key(goal.i,goal.j))continue;
+        if(di&&dj&&(blocked(cur.i+di,cur.j)||blocked(cur.i,cur.j+dj)))continue;
+        const next=(cost.get(ck)||0)+(di&&dj?1.414:1);if(next>=(cost.get(nk)??Infinity))continue;
+        came.set(nk,ck);cost.set(nk,next);open.push({i,j,f:next+Math.hypot(goal.i-i,goal.j-j)})}
+    }
+    return [to];
+  }
   function journey(p,stage){
     p.stage=stage;
-    if(stage==='to_machine')p.path=[{x:p.x,z:Math.min(5.1,p.z+1.2)},{x:7.7,z:4.5},{x:7.7,z:-4.9},{x:8.35,z:-4.88}];
-    else if(stage==='to_table')p.path=[{x:7.5,z:-4.8},{x:7.5,z:-2.25},{x:CAFE_SEATS[p.seatIndex].x,z:CAFE_SEATS[p.seatIndex].z}];
-    else if(stage==='to_desk')p.path=[{x:7.7,z:-2.2},{x:7.7,z:4.5},{x:p.home.x,z:Math.min(5.1,p.home.z+2.1)},{x:p.home.x,z:p.home.z+.95}];
+    if(stage==='to_machine'){
+      const exit={x:p.home.x,z:p.home.z+1.48},machine={x:8.35,z:-4.88};
+      p.path=[exit,...walkPath(exit,machine)];
+    }
+    else if(stage==='to_table')p.path=walkPath(p,{x:CAFE_SEATS[p.seatIndex].x,z:CAFE_SEATS[p.seatIndex].z});
+    else if(stage==='to_desk'){
+      const entry={x:p.home.x,z:p.home.z+1.48};
+      p.path=[...walkPath(p,entry),{x:p.home.x,z:p.home.z+.95}];
+    }
     else p.path=[];
     p.target=p.path[0]||{x:p.x,z:p.z};
   }
@@ -238,11 +266,9 @@
       const bubble=p.button.querySelector('.office3dBubble');
       const partner=arr(window.S?.agents).find(a=>String(a.id)===String(latest?.to_agent_id))?.name||'Equipe';
       // Coordination events prove the exchange; captions never expose raw model output.
-      let speech=latest?(latest.event_type==='conversation'?String(latest.summary||'').replace(/<think>[\s\S]*?<\/think>/gi,'').trim().slice(0,120):({delegation:`${partner}, organizei o plano. Vamos executar?`,result:`${partner}, concluí minha parte. Pode conferir?`,handoff:`${partner}, revise este resultado, por favor.`}[latest.event_type]||`${partner}, temos uma atualização da tarefa.`)):'';
-      if(!speech&&p.stage==='table'){
-        const others=[...people.values()].filter(other=>other!==p&&other.stage==='table');
-        if(others.length&&Math.floor(now/4500)%2===index%2)speech=`${others[0].agent?.name||'Equipe'}, pausa para um café?`;
-      }
+      let speech=latest?String(latest.summary||'').replace(/<think>[\s\S]*?<\/think>/gi,'').trim().slice(0,120):'';
+      // Only actual coordination events may become words above a character.
+      p.talking=!!latest;
       bubble.hidden=!speech;if(speech&&bubble.textContent!==speech)bubble.textContent=speech;
       const name=agent.name||agent.role_label||'Agente';
       const label=breakTime?(p.stage==='brewing'?'Pegando café':p.stage==='table'?'No café':'Indo ao café'):p.state.label;
@@ -264,9 +290,9 @@
     const pixelRatio=Math.min(devicePixelRatio||1,1.7),w=Math.min(1900,Math.round(rect.width*pixelRatio)),h=Math.min(1400,Math.round(rect.height*pixelRatio));
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
     const {gl,u,draw}=renderer;
-    const aspect=rect.width/rect.height,eye=[Math.sin(yaw)*zoom*Math.cos(pitch),zoom*Math.sin(pitch),Math.cos(yaw)*zoom*Math.cos(pitch)];
-    const height=(aspect<.7?28:Math.max(19,Math.min(34,22/aspect)))*zoom/25;
-    const vp=multiply(ortho(height*aspect,height),view(eye,[aspect<.7?1.4:0,.8,0]));
+    const aspect=rect.width/rect.height,eye=[focusX+Math.sin(yaw)*zoom*Math.cos(pitch),zoom*Math.sin(pitch),focusZ+Math.cos(yaw)*zoom*Math.cos(pitch)];
+    const height=(aspect<.7?Math.max(42,22/aspect):Math.max(19,Math.min(34,22/aspect)))*zoom/25;
+    const vp=multiply(ortho(height*aspect,height),view(eye,[focusX+(aspect<.7?1.4:0),.8,focusZ]));
     if(renderer.software)renderer.begin(vp,w,h);
     else{gl.viewport(0,0,w,h);gl.clearColor(.055,.075,.075,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(u.vp,false,vp)}
     sceneRoom(draw);
@@ -287,7 +313,7 @@
       if(seated){const facing=p.stage==='table'?CAFE_SEATS[p.seatIndex].heading:0;p.heading+=Math.atan2(Math.sin(facing-p.heading),Math.cos(facing-p.heading))*Math.min(1,dt*5)}
       p.gait+=dt*(walking?9:1.5);
       const variant=n++%4;
-      worker(draw,p.x,p.z,p.pose,p.gait,!!p.state.job,['#b8a071','#82ab8d','#b797a6','#c8a478'][variant],p.heading,['to_table','table'].includes(p.stage),variant,p.walkAmount);
+      worker(draw,p.x,p.z,p.pose,p.gait,!!p.state.job||p.talking,['#b8a071','#82ab8d','#b797a6','#c8a478'][variant],p.heading,['to_table','table'].includes(p.stage),variant,p.walkAmount);
       const [px,py]=project(vp,[p.x,1.9,p.z],rect.width,rect.height);
       p.button.style.transform='translate(-50%,-100%) translate('+px.toFixed(1)+'px,'+py.toFixed(1)+'px)';
     }
@@ -298,7 +324,7 @@
     scene=$('#officeCanvas');if(!scene||scene.querySelector('.office3dLayer'))return;
     scene.classList.add('office3dRoom');
     const layer=document.createElement('div');layer.className='office3dLayer';
-    layer.innerHTML='<canvas id="office3dCanvas" aria-label="Escritório de agentes em 3D"></canvas><div class="office3dLabels"></div><nav class="office3dNav" aria-label="Controles do escritório"><button id="office3dMenu" aria-label="Abrir menu">☰</button><strong id="office3dTitle">AGENT OFFICE</strong><button id="office3dChat">CHAT DA EQUIPE</button><button id="office3dBrowser">BROWSER PREVIEW</button><button id="office3dTasks">TAREFAS</button><small id="office3dCount">Carregando agentes…</small></nav><div class="office3dZoom"><button id="office3dIn" aria-label="Aproximar">+</button><button id="office3dOut" aria-label="Afastar">−</button></div><div class="office3dHint">Arraste para girar · toque em um agente para conversar</div><div class="office3dError" hidden></div>';
+    layer.innerHTML='<canvas id="office3dCanvas" aria-label="Escritório de agentes em 3D"></canvas><div class="office3dLabels"></div><nav class="office3dNav" aria-label="Controles do escritório"><button id="office3dMenu" aria-label="Abrir menu">☰</button><strong id="office3dTitle">AGENT OFFICE</strong><button id="office3dChat">CHAT DA EQUIPE</button><button id="office3dBrowser">BROWSER PREVIEW</button><button id="office3dTasks">TAREFAS</button><small id="office3dCount">Carregando agentes…</small></nav><div class="office3dZoom"><button id="office3dPan" aria-label="Mover câmera">Mover</button><button id="office3dCenter" aria-label="Centralizar câmera">⌖</button><button id="office3dIn" aria-label="Aproximar">+</button><button id="office3dOut" aria-label="Afastar">−</button></div><div class="office3dHint">Arraste para girar · toque em um agente para conversar</div><div class="office3dError" hidden></div>';
     scene.appendChild(layer);canvas=layer.querySelector('canvas');overlay=layer;labels=layer.querySelector('.office3dLabels');
     try{renderer=graphics(canvas)}catch(error){
       const replacement=canvas.cloneNode();canvas.replaceWith(replacement);canvas=replacement;
@@ -311,8 +337,10 @@
     $('#office3dTasks').onclick=()=>openPanel('tasks');
     $('#office3dIn').onclick=()=>zoom=clamp(zoom-2,17,36);
     $('#office3dOut').onclick=()=>zoom=clamp(zoom+2,17,36);
-    canvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,yaw,pitch};canvas.setPointerCapture(e.pointerId)});
-    canvas.addEventListener('pointermove',e=>{if(!drag)return;yaw=clamp(drag.yaw+(e.clientX-drag.x)*.004,-.1,1.55);pitch=clamp(drag.pitch+(e.clientY-drag.y)*.003,.38,1.1)});
+    $('#office3dCenter').onclick=()=>{focusX=0;focusZ=0;yaw=.71;pitch=.64;zoom=25};
+    $('#office3dPan').onclick=()=>{panMode=!panMode;$('#office3dPan').classList.toggle('active',panMode);$('#office3dPan').setAttribute('aria-pressed',String(panMode))};
+    canvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,yaw,pitch,focusX,focusZ,pan:panMode||e.shiftKey};canvas.setPointerCapture(e.pointerId)});
+    canvas.addEventListener('pointermove',e=>{if(!drag)return;if(drag.pan){const scale=zoom/Math.max(360,canvas.clientWidth);focusX=clamp(drag.focusX-(e.clientX-drag.x)*scale,-7,7);focusZ=clamp(drag.focusZ+(e.clientY-drag.y)*scale,-5,5)}else{yaw=clamp(drag.yaw+(e.clientX-drag.x)*.004,-.1,1.55);pitch=clamp(drag.pitch+(e.clientY-drag.y)*.003,.38,1.1)}});
     canvas.addEventListener('pointerup',()=>drag=null);
     canvas.addEventListener('pointercancel',()=>drag=null);
     canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=clamp(zoom+Math.sign(e.deltaY)*1.5,17,36)},{passive:false});

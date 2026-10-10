@@ -36,9 +36,12 @@ body.officeImmersive #sideScrim.open{z-index:140}
 .office3dNav small{padding:3px 6px;background:rgba(16,24,21,.7);border-radius:5px;color:#d5e0cf;font-size:10px;line-height:1.2}
 .office3dZoom{position:absolute;right:16px;bottom:24px;z-index:9;display:flex;gap:5px}
 .office3dZoom button{width:34px;height:34px;border:1px solid rgba(205,214,191,.45);border-radius:9px;background:rgba(20,29,25,.87);color:#eee;font-size:18px}
+.office3dZoom #office3dPan{width:auto;min-width:51px;padding:0 6px;font-size:10px;font-weight:800}.office3dZoom #office3dPan.active{background:#466b50;border-color:#d2c28c}
 .office3dHint{position:absolute;bottom:18px;left:18px;z-index:2;color:#f1f2e7;font-size:11px;text-shadow:0 1px 4px #10201c;pointer-events:none}
 .office3dError{position:absolute;inset:20% 15% auto;z-index:10;padding:20px;background:#202b28;border-radius:12px;text-align:center;font-size:15px}
 .office3dError[hidden]{display:none}
+.browserHandoffCard{margin:12px;padding:13px;border:1px solid #a58a56;border-radius:12px;background:rgba(36,42,31,.87);font-size:12px;line-height:1.4;color:#f4edda}
+.browserHandoffCard b{display:block;font-size:13px}.browserHandoffCard p{margin:6px 0 10px;color:#d2d6c8}.browserHandoffCard button{border:1px solid #bca97b;background:#425948;color:#fff;padding:9px 11px;border-radius:8px;font-weight:700}
 /* The existing real chat, browser and task panels stay functional as drawers. */
 body.officeImmersive #workPanel{display:flex!important;position:fixed!important;z-index:80!important;left:16px!important;top:16px!important;right:auto!important;bottom:16px!important;width:min(390px,calc(100vw - 32px))!important;max-width:none!important;height:calc(100dvh - 32px)!important;border-radius:14px!important;transform:translateX(calc(-100% - 24px))!important;transition:transform .22s ease!important;box-shadow:15px 10px 55px rgba(0,0,0,.38)!important}
 body.officeImmersive #workPanel.open{transform:translateX(0)!important}

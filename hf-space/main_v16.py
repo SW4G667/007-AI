@@ -33,6 +33,20 @@ BUILD_ACTION_RE = re.compile(r"\b(crie|construa|implemente|corrija|edite|altere|
 COMM_ACTION_RE = re.compile(r"\b(email|e-mail|gmail|enviar|responder|mensagem|notifica[cç][aã]o|pagamento|pix|magnus)\w*\b", re.I)
 MULTI_STEP_RE = re.compile(r"\b(e depois|depois disso|em seguida|tamb[eé]m|al[eé]m disso|ao mesmo tempo|junto com|e pesquise|e publique|e faça deploy)\b", re.I)
 GREETING_RE = re.compile(r"^\s*(oi+|ol[aá]+|opa+|e\s*a[ií]+|bom dia|boa tarde|boa noite|valeu|obrigad[oa]|thanks|hello|hi)[!?.\s]*$", re.I)
+BROWSER_DIRECT_RE = re.compile(r"\b(abra|abrir|acesse|acessar|entre\s+no|v[aá]\s+ao|crie\s+(?:uma?\s+)?conta|cadastro|cadastrar)\b", re.I)
+INSTAGRAM_RE = re.compile(r"\binstagram\b", re.I)
+CONTINUE_BROWSER_RE = re.compile(r"^\s*(continue|continuar|pode\s+continuar|pronto|fiz\s+login|j[aá]\s+entrei|devolvi\s+o\s+controle)[.!\s]*$", re.I)
+
+
+def _waiting_browser_job(job: dict[str, Any]) -> str | None:
+    conversation = str(job.get("conversation_id") or job.get("session_id") or "default")
+    with v12._db() as conn:
+        rows = conn.execute("SELECT id,execution FROM platform_jobs WHERE conversation_id=? AND status='waiting_user' ORDER BY updated_at DESC LIMIT 5", (conversation,)).fetchall()
+    for row in rows:
+        execution = v12._loads(row["execution"], {}) or {}
+        if execution.get("orchestrator") == "browser-direct":
+            return str(row["id"])
+    return None
 
 
 def _routing_meta(job: dict[str, Any]) -> dict[str, Any]:
@@ -46,6 +60,12 @@ def _classify(job: dict[str, Any]) -> tuple[str, str]:
     text = str(job.get("request") or "").strip()
     meta = _routing_meta(job)
     explicit = meta.get("routing") == "explicit"
+    if CONTINUE_BROWSER_RE.match(text) and _waiting_browser_job(job):
+        return "browser_resume", "retomar Browser após intervenção"
+    # Browser navigation is a tool action, even when the user selected a model
+    # explicitly or mentioned the team. Never ask an LLM to simulate this step.
+    if INSTAGRAM_RE.search(text) and BROWSER_DIRECT_RE.search(text):
+        return "browser_direct", "navegação solicitada no Instagram"
     if explicit:
         action = bool(RESEARCH_ACTION_RE.search(text) or BUILD_ACTION_RE.search(text) or COMM_ACTION_RE.search(text))
         return ("normal" if action else "simple", "agente/modelo escolhido diretamente")
@@ -411,6 +431,9 @@ async def _execute_single(job_id: str, complexity: str, reason: str) -> None:
         f"Você é {agent.get('display_model') or agent.get('name')}, atuando como {agent.get('role_label') or role}. "
         "Responda diretamente ao usuário em português do Brasil. Não exponha cadeia de pensamento, rascunhos, raciocínio privado ou mensagens internas entre agentes. "
         "Não afirme que usou uma ferramenta, pesquisou, criou, enviou, publicou ou alterou algo sem evidência nos dados reais fornecidos. "
+        "Você integra um runtime com navegador e ferramentas. Nunca se descreva como incapaz de acessar sites por ser um assistente de texto. "
+        "Se o resultado de ferramenta não comprovar uma conta criada, login, contato enviado ou projeto publicado, diga precisamente o que ocorreu e o que falta. "
+        "Não invente credenciais nem repita dados pessoais do histórico. Seja breve, natural e use português correto. "
         "Se uma ferramenta falhou ou expirou, diga isso de forma curta e útil. "
         + str(agent.get("instructions") or "")
     )
@@ -445,6 +468,52 @@ async def _execute_single(job_id: str, complexity: str, reason: str) -> None:
     v14._emit_event(job_id, "agent_finished", stage=role, agent_id=agent["id"], model_id=agent["model"], detail={"summary": "Resposta concluída", "tools": execution["tools_used"]}, correlation_id=cid)
     v12._set_job(job_id, status="completed", phase="completed", progress=100, result=reply, execution=execution, finished=True)
     v12._notify("task_completed", "Tarefa concluída", job["title"], "job", job_id)
+
+
+async def _execute_browser_direct(job_id: str, *, resume: bool = False) -> None:
+    """Navigate first; hold identity, credentials and consent for the owner."""
+    job = v14._job(job_id)
+    if not job:
+        return
+    agent = v13._agent_for_v7("researcher")
+    _assign_agent(job_id, agent, "researcher")
+    cid = job.get("correlation_id") or v12._corr()
+    tools = set(agent.get("tools") or [])
+    if "browser" not in tools:
+        v12._set_job(job_id, status="failed", phase="failed", progress=100, error="O agente de pesquisa não possui permissão Browser.", finished=True)
+        return
+    v12._set_job(job_id, status="executing", phase="browser", progress=20)
+    v14._set_run(job_id, agent, "running", "Verificando sessão" if resume else "Abrindo Instagram", tool="browser")
+    target = "https://www.instagram.com/accounts/emailsignup/" if re.search(r"\b(crie|criar|cadastro|cadastrar|registrar)\b", job["request"], re.I) else "https://www.instagram.com/"
+    try:
+        snapshot = await legacy.browser.state(include_screenshot=True) if resume else await legacy.browser.open(target)
+        v14._sync_browser_session(snapshot, conversation_id=str(job.get("conversation_id") or job.get("session_id") or "default"), job_id=job_id)
+        url = str(snapshot.get("url") or "")
+        if not url.startswith("https://www.instagram.com/"):
+            raise RuntimeError("O navegador não confirmou a página do Instagram")
+        needs_owner = (not resume and "emailsignup" in target) or "login" in url.lower() or "emailsignup" in url.lower() or bool(re.search(r"\b(log\s*in|entrar|cadastre-se|sign\s*up)\b", str(snapshot.get("text") or "")[:1800], re.I))
+        if needs_owner:
+            reply = "A página do Instagram ainda pede autenticação/cadastro. Use Browser Preview → Assumir controle para senha, código e confirmação. Depois devolva o controle e peça para continuar. Não criei a conta nem enviei mensagens."
+            status, phase, progress = "waiting_user", "authentication", 60
+            v12._notify("user_action_required", "Instagram precisa da sua intervenção", "Abra Browser Preview e use Assumir controle.", "job", job_id)
+        else:
+            reply = "Verifiquei o Instagram no Browser Preview. A página está pronta para navegação; nenhuma mensagem foi enviada."
+            status, phase, progress = "completed", "completed", 100
+        mid = _ensure_assistant_message(job, agent)
+        _update_assistant_message(mid, reply, "completed")
+        v14._emit_event(job_id, "browser_navigation", stage=phase, agent_id=agent["id"], model_id=agent["model"], detail={"summary": reply, "url": url}, progress=progress, correlation_id=cid)
+        v14._set_run(job_id, agent, "waiting_user" if needs_owner else "completed", "Aguardando autenticação" if needs_owner else "Página aberta", summary=reply, finished=not needs_owner)
+        v12._set_job(job_id, status=status, phase=phase, progress=progress, result=reply, execution={"orchestrator":"browser-direct", "tool":"browser", "url":url, "account_created":False}, finished=not needs_owner)
+        if resume and not needs_owner:
+            previous = _waiting_browser_job(job)
+            if previous and previous != job_id:
+                v12._set_job(previous, status="completed", phase="completed", progress=100, result="Intervenção encerrada; sessão do Browser verificada.", finished=True)
+    except Exception as exc:
+        message = "Não consegui abrir o Instagram neste navegador: " + str(exc)[:240]
+        mid = _ensure_assistant_message(job, agent)
+        _update_assistant_message(mid, message, "completed")
+        v12._set_job(job_id, status="failed", phase="browser", progress=100, error=message, finished=True)
+        v14._set_run(job_id, agent, "failed", "Falha no Browser", summary=message, finished=True)
 
 
 async def _execute_dialogue(job_id: str) -> None:
@@ -499,6 +568,12 @@ async def _execute_job_v9(job_id: str) -> None:
     if not job:
         return
     complexity, reason = _classify(job)
+    if complexity == "browser_direct":
+        await _execute_browser_direct(job_id)
+        return
+    if complexity == "browser_resume":
+        await _execute_browser_direct(job_id, resume=True)
+        return
     if complexity == "dialogue":
         try:
             await _execute_dialogue(job_id)

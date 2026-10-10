@@ -18,7 +18,7 @@
   function activeJobForConversation(){return currentConversationJobs().find(j=>activeStatuses.has(j.status))||null}
   function agentById(id){return (S.agents||[]).find(a=>a.id===id)}
   function latestRun(agentId){return (S.agentRuns||[]).filter(r=>r.agent_id===agentId).sort((a,b)=>Number(b.updated_at||0)-Number(a.updated_at||0))[0]||null}
-  function phaseText(job){if(!job)return'Pronto';return({queued:'Na fila',recovered:'Retomando',planning:'Planejando',executing:'Executando',verifying:'Verificando',paused:'Pausada',completed:'Concluído',failed:'Falhou',canceled:'Cancelado'})[job.status]||job.status}
+  function phaseText(job){if(!job)return'Pronto';return({queued:'Na fila',recovered:'Retomando',planning:'Planejando',executing:'Executando',verifying:'Verificando',waiting_user:'Aguardando você',paused:'Pausada',completed:'Concluído',failed:'Falhou',canceled:'Cancelado'})[job.status]||job.status}
 
   function ensureChrome(){
     const panel=$('#workPanel');if(!panel)return;

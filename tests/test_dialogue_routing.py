@@ -20,4 +20,6 @@ assert route({"request": "Conversem entre vocês.", "meta": {}})[0] == "dialogue
 assert route({"request": "Conversem entre vocês. Cada agente deve responder ao anterior.", "meta": {}})[0] == "dialogue"
 assert route({"request": "Equipe, criem um site e publiquem.", "meta": {}})[0] == "team"
 assert route({"request": "Oi", "meta": {}})[0] == "simple"
+assert route({"request": "Abra o Instagram.", "meta": {}})[0] == "browser_direct"
+assert route({"request": "Equipe, crie uma conta no Instagram", "meta": {}})[0] == "browser_direct"
 print("DIALOGUE_ROUTING_OK")

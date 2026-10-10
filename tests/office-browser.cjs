@@ -69,8 +69,8 @@ async function main() {
             to_agent_id: window.S.agents[1].id, summary: 'Podemos revisar esta etapa juntos.', created_at: Date.now() / 1000 });
         });
         const expectedBubble=page.locator('.office3dAgent').first().locator('.office3dBubble');
-        await page.waitForFunction(() => document.querySelector('.office3dAgent .office3dBubble')?.textContent?.includes('Vamos executar?'));
-        assert.ok((await expectedBubble.innerText()).includes('Vamos executar?'), 'Visible speech is a safe caption of a real exchange');
+        await page.waitForFunction(() => document.querySelector('.office3dAgent .office3dBubble')?.textContent?.includes('Podemos revisar esta etapa juntos.'));
+        assert.ok((await expectedBubble.innerText()).includes('Podemos revisar esta etapa juntos.'), 'Visible speech reflects the persisted exchange');
         await page.screenshot({ path: '/tmp/office-evidence/' + mode + '-' + name + '-scene.png' });
         await page.locator('.office3dAgent').first().tap();
         await page.waitForFunction(() => document.querySelector('#workPanel').classList.contains('open'));
