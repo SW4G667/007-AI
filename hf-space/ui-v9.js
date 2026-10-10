@@ -20,7 +20,7 @@
     for(const el of [document.querySelector('#workPanelStatus'),document.querySelector('#runStrip small')])if(el){const n=clean(el.textContent);if(n!==el.textContent)el.textContent=n}
     const bar=document.querySelector('#runStrip .runStripProgress');if(bar)bar.hidden=true;
   };
-  V.updateStatus=()=>{const el=document.querySelector('#workPanelStatus'),job=V.currentJob();if(el)el.textContent=job?V.phase(job):(S.v9SendPending?'Enviando…':'Pronto');document.querySelector('#chatLiveDot')?.classList.toggle('on',!!job);V.cleanProgress()};
+  V.updateStatus=()=>{const el=document.querySelector('#workPanelStatus'),job=V.currentJob();if(el)el.textContent=job?V.phase(job):(S.v9SendPending?'Enviando…':'Pronto');document.querySelector('#chatLiveDot')?.classList.toggle('on',!!job&&job.status!=='waiting_user');if(job?.status==='waiting_user'){const send=document.querySelector('#chatSend');if(send)send.disabled=false;const strip=document.querySelector('#runStrip');if(strip)strip.hidden=true}V.cleanProgress()};
   V.updateConnection=()=>{const text=document.querySelector('#runtimeText'),dot=document.querySelector('#runtimeDot');if(S.v9Connection==='connected'){dot?.classList.add('on');if(text&&!/V\d|realtime/i.test(text.textContent||''))text.textContent='Conectado'}else if(S.v9Connection==='reconnecting'){dot?.classList.remove('on');if(text)text.textContent='Reconectando…'}};
 
   function route(){const requested=new URLSearchParams(location.search).get('view');if(typeof setRoute==='function')setRoute(requested&&routes.has(requested)?requested:'office',false)}

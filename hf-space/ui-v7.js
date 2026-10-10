@@ -16,7 +16,7 @@
   const jobConversation=j=>j?.conversation_id||j?.session_id||'default';
   const currentConversation=()=>arr(S.conversations).find(c=>c.id===S.session)||null;
   const conversationJobs=()=>arr(S.jobs).filter(j=>jobConversation(j)===S.session);
-  const currentJob=()=>conversationJobs().find(j=>ACTIVE.has(j.status))||null;
+  const currentJob=()=>conversationJobs().find(j=>ACTIVE.has(j.status)&&j.status!=='waiting_user')||null;
 
   Object.assign(S,{
     conversations:[],
