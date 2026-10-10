@@ -105,9 +105,9 @@ jobs:
           grep -Fq '"destination": "/hf-space/ui-v9.js"' vercel.json
           grep -Fq '"destination": "/hf-space/ui-v9-chat.js"' vercel.json
           grep -Fq '"destination": "/hf-space/ui-v9-office-state.js"' vercel.json
-          grep -Fq '007-platform-v10-99' hf-space/sw.js
-          grep -Fq '/ui-v9-chat.js?v=99' hf-space/sw.js
-          grep -Fq '/ui-v9-office-state.js?v=99' hf-space/sw.js
+          grep -Fq '007-platform-v10-100' hf-space/sw.js
+          grep -Fq '/ui-v9-chat.js?v=100' hf-space/sw.js
+          grep -Fq '/ui-v9-office-state.js?v=100' hf-space/sw.js
           echo V9_STABILITY_INVARIANTS_OK
 
       - name: No stale frontend rewrites

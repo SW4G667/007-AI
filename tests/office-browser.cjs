@@ -62,6 +62,10 @@ async function main() {
         await page.locator('.office3dAgent').first().tap();
         await page.waitForFunction(() => document.querySelector('#workPanel').classList.contains('open'));
         await page.waitForFunction(() => { const r=document.querySelector('#workPanel').getBoundingClientRect(); return r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1; });
+        await page.locator('#conversationButton').tap();
+        await page.locator('#conversationDrawer.open').waitFor({ state: 'visible' });
+        await page.locator('#conversationButton').tap();
+        await page.locator('#conversationDrawer').waitFor({ state: 'hidden' });
         assert.ok((await page.locator('#chatInput').boundingBox()).width > 220, 'Chat composer must occupy the drawer width');
         await page.screenshot({ path: '/tmp/office-evidence/' + mode + '-' + name + '-chat.png' });
         await page.locator('#minimizeChat').tap();

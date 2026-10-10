@@ -108,7 +108,7 @@
       $('#newConversation').onclick=createConversation;
       $('#conversationSearch').oninput=renderConversationList;
     }
-    $('#conversationButton')?.addEventListener('click',()=>$('#conversationDrawer')?.classList.toggle('open'));
+    if($('#conversationButton'))$('#conversationButton').onclick=()=>$('#conversationDrawer')?.classList.toggle('open');
     const tabs=$('.workTabs',panel);
     if(tabs&&!$('[data-work-tab="files"]',tabs)){
       const btn=document.createElement('button');btn.dataset.workTab='files';btn.textContent='Arquivos';tabs.appendChild(btn);
