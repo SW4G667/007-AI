@@ -1,0 +1,79 @@
+name: Verify production history survives restart
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verify-history-restart.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-hf-space
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install --upgrade huggingface_hub
+      - name: Checkpoint, restart and verify the same messages
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python -u - <<'PY'
+          import hashlib, json, os, time, urllib.request, uuid
+          from huggingface_hub import HfApi
+          token = os.environ['HF_TOKEN']
+          control = hashlib.sha256((token + '|007-ai-control-v1').encode()).hexdigest()
+          api = HfApi(token=token)
+          repo = 'china12n/007-ai-agent-runtime'
+          def request(path, method='GET', payload=None):
+              body = None if payload is None else json.dumps(payload).encode()
+              req = urllib.request.Request('https://china12n-007-ai-agent-runtime.hf.space' + path,
+                  data=body, method=method, headers={'X-Agent-Token': control, 'Content-Type': 'application/json'})
+              with urllib.request.urlopen(req, timeout=45) as res:
+                  return json.load(res)
+          health = request('/health')
+          assert health['durable_storage']['enabled'] and not health['durable_storage']['error']
+          conversation = request('/api/v8/conversations', 'POST', {'title':'Verificação de persistência'})
+          cid = conversation['id']
+          ack = request('/api/v6/jobs', 'POST', {'message':'Oi', 'session_id':cid, 'model':'qwen-planner', 'idempotency_key':str(uuid.uuid4())})
+          for _ in range(60):
+              job = request('/api/v6/jobs/' + ack['id'])
+              if job['status'] in ('done','completed','failed','cancelled'):
+                  break
+              time.sleep(3)
+          assert job['status'] in ('done','completed'), job['status']
+          before = request('/api/v8/conversations/' + cid + '/messages')['messages']
+          assert any(m['role'] == 'assistant' and m['content'].strip() for m in before)
+          existing = {c['id'] for c in request('/api/v8/conversations')}
+          # Do not interrupt unrelated work if the owner is using the workspace.
+          counts = request('/api/v6/state')['counts']
+          assert counts['jobs_running'] == 0 and counts['jobs_waiting'] == 0, 'Other jobs are active; restart skipped'
+          checkpoint = request('/api/storage/checkpoint', 'POST', {})
+          assert checkpoint['enabled'] and not checkpoint['error']
+          print('CHECKPOINT_OK', len(before), 'messages;', len(existing), 'conversations')
+          api.restart_space(repo_id=repo)
+          time.sleep(15)
+          for _ in range(60):
+              try:
+                  after_health = request('/health')
+                  storage = after_health.get('durable_storage', {})
+                  if storage.get('restored') and storage.get('last_saved_at') and not storage.get('error'):
+                      break
+              except Exception:
+                  pass
+              time.sleep(5)
+          else:
+              raise SystemExit('Runtime did not restore durable state')
+          after = request('/api/v8/conversations/' + cid + '/messages')['messages']
+          assert [(m['id'],m['content']) for m in after] == [(m['id'],m['content']) for m in before]
+          assert existing.issubset({c['id'] for c in request('/api/v8/conversations')})
+          print('REAL_RESTART_HISTORY_OK')
+          PY
