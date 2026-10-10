@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import Header
@@ -244,14 +245,20 @@ async def health_v17_alias():
     return await health_v17()
 
 
-@app.on_event("startup")
-async def start_durable_state():
-    await asyncio.to_thread(durable_state.start)
+_original_lifespan = app.router.lifespan_context
 
 
-@app.on_event("shutdown")
-async def close_durable_state():
-    await asyncio.to_thread(durable_state.close)
+@asynccontextmanager
+async def durable_lifespan(application):
+    async with _original_lifespan(application):
+        await asyncio.to_thread(durable_state.start)
+        try:
+            yield
+        finally:
+            await asyncio.to_thread(durable_state.close)
+
+
+app.router.lifespan_context = durable_lifespan
 
 
 @app.post("/api/storage/checkpoint")

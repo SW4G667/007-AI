@@ -123,6 +123,7 @@ jobs:
     env:
       AGENT_CONTROL_TOKEN: ci-control-token
       AGENT_DB_PATH: /tmp/007-v17-smoke.db
+      AGENT_SNAPSHOT_DIR: /tmp/007-v17-durable
       BROWSER_DATA_DIR: /tmp/007-v17-browser
       MODEL_QWEN_PLANNER: sshleifer/tiny-gpt2
       MODEL_DEEPSEEK_RESEARCH: sshleifer/tiny-gpt2
@@ -146,6 +147,7 @@ jobs:
       - name: Start V17 runtime
         working-directory: hf-space
         run: |
+          mkdir -p /tmp/007-v17-durable
           uvicorn main_v17:app --host 127.0.0.1 --port 7860 > /tmp/007-v17.log 2>&1 &
           echo $! > /tmp/007-v17.pid
           for i in $(seq 1 90); do
@@ -180,6 +182,7 @@ jobs:
           assert info.get('complexity_router') is True,info
           assert info.get('realtime_backlog_replay') is False,info
           assert info.get('greeting_context_reset') is True,info
+          assert info['durable_storage']['enabled'] and info['durable_storage']['last_saved_at'],info
 
           conv=requests.post(base+'/api/chat/sessions',headers={**headers,'Content-Type':'application/json'},json={'title':'V17 smoke','privacy':'private'},timeout=10)
           conv.raise_for_status()
