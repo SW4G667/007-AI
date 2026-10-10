@@ -61,12 +61,16 @@ async function main() {
         await page.waitForFunction(() => !document.querySelector('.office3dAgent small')?.textContent.includes('café'));
         await page.locator('.office3dAgent').first().tap();
         await page.waitForFunction(() => document.querySelector('#workPanel').classList.contains('open'));
+        assert.ok((await page.locator('#chatInput').boundingBox()).width > 220, 'Chat composer must occupy the drawer width');
+        await page.screenshot({ path: '/tmp/office-evidence/' + mode + '-' + name + '-chat.png' });
         await page.locator('#minimizeChat').tap();
+        await page.waitForFunction(() => {const r=document.querySelector('#workPanel').getBoundingClientRect();return r.right<=0||r.top>=innerHeight});
         await page.waitForFunction(() => !document.querySelector('#workPanel').classList.contains('open'));
         for (const [id, tab] of [['office3dTasks','tasks'],['office3dBrowser','browser']]) {
           await page.locator('#' + id).tap();
           await page.waitForFunction(tab => document.querySelector('[data-work-panel="' + tab + '"]').classList.contains('active'), tab);
           await page.locator('#minimizeChat').tap();
+        await page.waitForFunction(() => {const r=document.querySelector('#workPanel').getBoundingClientRect();return r.right<=0||r.top>=innerHeight});
         }
         const before = await page.locator('.office3dAgent').first().getAttribute('style');
         await page.mouse.move(width * .55, height * .65); await page.mouse.down();

@@ -73,6 +73,14 @@ body.officeImmersive #genericModal,body.officeImmersive #modalBackdrop{z-index:1
 /* Reset legacy fixed dimensions so a rotation cannot retain the old shell width. */
 body.officeImmersive #shell,body.officeImmersive .workspace,body.officeImmersive .content{width:100%!important;min-width:0!important;max-width:none!important;margin:0!important}
 body.officeImmersive #officeCanvas.office3dRoom{aspect-ratio:auto!important;transform:none!important}
+body.officeImmersive #workPanel{flex-direction:column!important;background:#0c0f14!important;overflow:hidden!important}
+body.officeImmersive #workPanel .workHead{flex:0 0 62px;width:100%;min-width:0}
+body.officeImmersive #workPanel .workTabs{flex:0 0 42px;width:100%;min-width:0}
+body.officeImmersive #workPanel .workTab.active{flex:1 1 auto;width:100%;min-width:0;min-height:0}
+body.officeImmersive #workPanel .workTabs button{font-size:12px}
+body.officeImmersive #workPanel .conversationButton b{font-size:13px}
+body.officeImmersive #workPanel .composer textarea{font-size:16px!important}
+body.officeImmersive #workPanel .composerFoot select{font-size:11px;min-width:0;max-width:122px}
 .office3dAgent{min-height:38px;touch-action:manipulation}
 .office3dNav button{min-height:36px;touch-action:manipulation}
 .office3dZoom button{width:40px;height:40px;touch-action:manipulation}
