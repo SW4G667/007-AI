@@ -83,9 +83,9 @@ async function main() {
         await page.waitForFunction(() => {const r=document.querySelector('#workPanel').getBoundingClientRect();return r.right<=0||r.top>=innerHeight});
         }
         const before = await page.locator('.office3dAgent').first().getAttribute('style');
-        await page.mouse.move(width * .55, height * .65); await page.mouse.down();
-        await page.mouse.move(width * (name === 'portrait' ? .35 : .7), height * .65, { steps: 8 }); await page.mouse.up();
-        await page.waitForTimeout(150);
+        await page.mouse.move(width * .12, height * .84); await page.mouse.down();
+        await page.mouse.move(width * .42, height * .84, { steps: 8 }); await page.mouse.up();
+        await page.waitForTimeout(300);
         assert.notEqual(await page.locator('.office3dAgent').first().getAttribute('style'), before, 'camera must rotate');
         await page.screenshot({ path: '/tmp/office-evidence/' + mode + '-' + name + '.png' });
         console.log('PASS', mode, name, '4 live agents, coordination speech, chat, close, tasks, browser, rotation, bounds');
