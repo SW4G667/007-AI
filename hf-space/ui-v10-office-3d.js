@@ -227,9 +227,11 @@
       const now=Date.now();
       if(p.state.job){if(!['desk','to_desk'].includes(p.stage))journey(p,'to_desk');p.nextBreakAt=Math.max(p.nextBreakAt,now+45000)}
       else if(now>=p.nextBreakAt&&p.stage==='desk'){
+        // The machine serves one character at a time; nearby agents can still meet at the table.
+        const machineBusy=[...people.values()].some(other=>other!==p&&['to_machine','brewing'].includes(other.stage));
         const occupied=new Set([...people.values()].filter(other=>other!==p&&['to_table','table'].includes(other.stage)).map(other=>other.seatIndex));
         const open=[0,1,2].find(i=>!occupied.has(i));
-        if(open!==undefined){p.seatIndex=open;journey(p,'to_machine');p.nextBreakAt=now+145000+index*13000}
+        if(!machineBusy&&open!==undefined){p.seatIndex=open;journey(p,'to_machine');p.nextBreakAt=now+145000+index*13000}
       }
       const breakTime=!['desk','to_desk'].includes(p.stage);
       const latest=arr(window.S?.coordination).filter(c=>String(c.from_agent_id)===id&&now/1000-Number(c.created_at||0)<28).sort((a,b)=>Number(b.created_at)-Number(a.created_at))[0];
@@ -247,7 +249,7 @@
       if(p.button.querySelector('b').textContent!==name)p.button.querySelector('b').textContent=name;
       if(p.button.querySelector('small').textContent!==label)p.button.querySelector('small').textContent=label;
       p.button.title=name+' · '+p.state.label;
-      p.button.setAttribute('aria-label','Conversar com '+name+'. '+p.state.label);
+      p.button.setAttribute('aria-label','Conversar com '+name+'. '+label);
       p.button.dataset.mode=p.state.mode;
     });
     const summary=$('#office3dCount');if(summary)summary.textContent=agents.length?agents.length+' agentes · '+agents.filter(a=>status(a).job).length+' em tarefa':'Nenhum agente configurado';
