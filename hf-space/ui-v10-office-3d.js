@@ -184,12 +184,25 @@
     scene=$('#officeCanvas');if(!scene||scene.querySelector('.office3dLayer'))return;
     scene.classList.add('office3dRoom');
     const layer=document.createElement('div');layer.className='office3dLayer';
-    layer.innerHTML='<canvas id="office3dCanvas" aria-label="Escritório de agentes em 3D"></canvas><div class="office3dLabels"></div><nav class="office3dNav" aria-label="Controles do escritório"><button id="office3dMenu" aria-label="Abrir menu">☰</button><strong id="office3dTitle">AGENT OFFICE</strong><button id="office3dChat">CHAT DA EQUIPE</button><button id="office3dBrowser">BROWSER PREVIEW</button><button id="office3dTasks">TAREFAS</button><small id="office3dCount">Carregando agentes…</small></nav><div class="office3dZoom"><button id="office3dIn" aria-label="Aproximar">+</button><button id="office3dOut" aria-label="Afastar">−</button></div><div class="office3dHint">Arraste para girar · toque em um agente para conversar</div><div class="office3dError" hidden></div>';
+    layer.innerHTML='<canvas id="office3dCanvas" aria-label="Escritório de agentes em 3D"></canvas><div class="office3dLabels"></div><nav class="office3dNav" aria-label="Controles do escritório"><button id="office3dMenu" aria-label="Abrir menu">☰</button><strong id="office3dTitle">AGENT OFFICE</strong><button id="office3dChat">CHAT DA EQUIPE</button><button id="office3dCoffee">MESA DE CAFÉ</button><button id="office3dBrowser">BROWSER PREVIEW</button><button id="office3dTasks">TAREFAS</button><small id="office3dCount">Carregando agentes…</small><div id="office3dCoffeeMenu" class="office3dCoffeeMenu" hidden></div></nav><div class="office3dZoom"><button id="office3dIn" aria-label="Aproximar">+</button><button id="office3dOut" aria-label="Afastar">−</button></div><div class="office3dHint">Arraste para girar · toque em um agente para conversar</div><div class="office3dError" hidden></div>';
     scene.appendChild(layer);canvas=layer.querySelector('canvas');overlay=layer;labels=layer.querySelector('.office3dLabels');
     try{renderer=graphics(canvas)}catch(error){layer.querySelector('.office3dError').hidden=false;layer.querySelector('.office3dError').textContent=error.message;return}
     $('#office3dTitle').textContent=window.S?.workspace?.name||'AGENT OFFICE';
     $('#office3dMenu').onclick=()=>window.openSidebar?.();
     $('#office3dChat').onclick=()=>{if(window.S)window.S.selectedAgentId=null;openPanel('chat')};
+    $('#office3dCoffee').onclick=()=>{
+      const menu=$('#office3dCoffeeMenu');menu.hidden=!menu.hidden;if(menu.hidden)return;
+      menu.replaceChildren();
+      for(const [id,p] of people){
+        const button=document.createElement('button');button.type='button';
+        const onBreak=!!window.S?.officeCoffeeBreaks?.[id];
+        button.textContent=(p.agent.name||p.agent.role_label||'Agente')+' · '+(p.state.job?'Em tarefa':onBreak?'Voltar à mesa':'Ir ao café');
+        button.disabled=!!p.state.job;
+        button.onclick=()=>{const s=window.S;if(!s)return;s.officeCoffeeBreaks=s.officeCoffeeBreaks||{};s.officeCoffeeBreaks[id]=!onBreak;menu.hidden=true;window.renderOffice?.();sync()};
+        menu.appendChild(button);
+      }
+      if(!people.size)menu.textContent='Nenhum agente disponível.';
+    };
     $('#office3dBrowser').onclick=()=>openPanel('browser');
     $('#office3dTasks').onclick=()=>openPanel('tasks');
     $('#office3dIn').onclick=()=>zoom=clamp(zoom-2,17,36);
