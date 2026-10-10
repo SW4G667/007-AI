@@ -64,7 +64,7 @@
           const center=project(vp,[x,y+sy/2,z],w,h),a=project(vp,[x+sx/2,y+sy/2,z],w,h),b=project(vp,[x,y+sy/2,z+sz/2],w,h);
           const rx=Math.max(1,Math.hypot(a[0]-center[0],b[0]-center[0])),ry=Math.max(1,Math.hypot(a[1]-center[1],b[1]-center[1]));
           const bottom=project(vp,[x,y-sy/2,z],w,h);
-          faces.push({layer:2,depth:depth([x,y,z]),ellipse:[...bottom,rx,ry],fill:shade(tint,.73)});
+          faces.push({layer:2,depth:depth([x,y,z]),points:[[center[0]-rx,center[1]],[center[0]+rx,center[1]],[bottom[0]+rx,bottom[1]],[bottom[0]-rx,bottom[1]]],fill:shade(tint,.73)});
           faces.push({layer:2,depth:depth([x,y,z])-.01,ellipse:[...center,rx,ry],fill:shade(tint,.98)});return;
         }
         // Boxes also provide a lightweight faceted approximation for cylinders.
@@ -225,7 +225,7 @@
     raf=requestAnimationFrame(frame);
     if(!canvas?.isConnected||!document.body.classList.contains('officeImmersive'))return;
     if(t-last<(renderer.software?50:32))return;
-    const dt=clamp((t-last)/1000,0,.04);last=t;
+    const dt=clamp((t-last)/1000,0,renderer.software?.16:.08);last=t;
     const rect=canvas.getBoundingClientRect();
     if(!rect.width||!rect.height)return;
     const pixelRatio=Math.min(devicePixelRatio||1,1.7),w=Math.min(1900,Math.round(rect.width*pixelRatio)),h=Math.min(1400,Math.round(rect.height*pixelRatio));
