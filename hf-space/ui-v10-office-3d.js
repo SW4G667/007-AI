@@ -44,6 +44,35 @@
     function draw(name,x,y,z,w,h,d,tint,r=0){const mesh=meshes[name];gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);for(let i=0;i<2;i++){gl.enableVertexAttribArray(attrs[i]);gl.vertexAttribPointer(attrs[i],3,gl.FLOAT,false,24,i*12)}gl.uniformMatrix4fv(u.model,false,model(x,y,z,w,h,d,r));gl.uniform3fv(u.color,color(tint));gl.drawArrays(gl.TRIANGLES,0,mesh.count)}
     return{gl,u,draw};
   }
+  // Keep the same room and live agents usable when the device has no WebGL.
+  function softwareGraphics(canvas){
+    const ctx=canvas.getContext('2d',{alpha:false});
+    if(!ctx)throw Error('Não foi possível iniciar o escritório neste navegador');
+    let vp,w,h,faces=[];
+    const point=(m,p)=>[m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12],m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13],m[2]*p[0]+m[6]*p[1]+m[10]*p[2]+m[14]];
+    const depth=p=>vp[2]*p[0]+vp[6]*p[1]+vp[10]*p[2]+vp[14];
+    const shade=(t,l)=>'rgb('+color(t).map(v=>Math.round(v*255*l)).join(',')+')';
+    const box=cube();
+    return{software:true,begin(matrix,width,height){vp=matrix;w=width;h=height;faces=[];ctx.fillStyle='#141d1b';ctx.fillRect(0,0,w,h)},
+      draw(name,x,y,z,sx,sy,sz,tint,r=0){
+        const m=model(x,y,z,sx,sy,sz,r);
+        if(name==='ball'){
+          const p=project(vp,[x,y,z],w,h),rx=Math.max(1,Math.hypot(vp[0]*sx,vp[8]*sz)*w/4),ry=Math.max(1,Math.hypot(vp[1]*sx,vp[5]*sy,vp[9]*sz)*h/4);
+          faces.push({depth:depth([x,y,z]),ellipse:[...p,rx,ry],fill:shade(tint,.94)});return;
+        }
+        // Boxes also provide a lightweight faceted approximation for cylinders.
+        for(let i=0;i<box.length;i+=36){
+          const vertices=[0,6,12,30].map(k=>point(m,[box[i+k],box[i+k+1],box[i+k+2]]));
+          const points=vertices.map(p=>project(vp,p,w,h));
+          const winding=(points[1][0]-points[0][0])*(points[2][1]-points[0][1])-(points[1][1]-points[0][1])*(points[2][0]-points[0][0]);
+          if(winding>=0)continue;
+          const n=norm([m[0]*box[i+3]+m[8]*box[i+5],m[5]*box[i+4],m[2]*box[i+3]+m[10]*box[i+5]]);
+          faces.push({depth:vertices.reduce((s,p)=>s+depth(p),0)/4,points,fill:shade(tint,.64+.36*Math.max(0,dot(n,norm([-.45,.9,.6]))))});
+        }
+      },
+      end(){faces.sort((a,b)=>b.depth-a.depth);for(const f of faces){ctx.fillStyle=f.fill;ctx.beginPath();if(f.ellipse)ctx.ellipse(...f.ellipse,0,0,Math.PI*2);else{f.points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath()}ctx.fill()}}
+    };
+  }
   function status(agent){
     const s=window.S||{},jobs=arr(s.jobs),runs=arr(s.agentRuns);
     const belongs=j=>j.agent_id===agent.id||j.role_key===agent.role_key||arr(j.agent_runs).some(r=>r.agent_id===agent.id&&r.status==='running');
@@ -76,20 +105,35 @@
     for(let i=0;i<2;i++){b(-7.7+i*.8,1.04,-6.65,.72,2.05,.65,'#bec8b5');for(let j=0;j<4;j++)b(-7.7+i*.8,.35+j*.43,-6.26,.56,.025,.025,'#849b89')}
     c(5.5,3.1,-7.18,.62,.1,.62,'#273530');c(5.5,3.1,-7.11,.43,.055,.43,'#eee9d8');
     b(5.51,3.24,-7.06,.018,.23,.02,'#273530');
-    // Coffee machine and counter.
-    b(8.15,.95,-6.55,2.6,1.9,.75,'#34493d');
-    b(7.25,1.97,-6.48,.63,2.65,.72,'#253a32');
-    for(let i=0;i<5;i++)b(7.25,2.92-i*.34,-6.07,.38,.15,.05,['#b97451','#d4ad60','#738d71','#e5ca7e','#a46849'][i]);
-    b(8.55,2.12,-6.3,.7,.6,.72,'#d5d7c9');
+    // Separate snack dispenser and a coffee machine with a cup and spout.
+    b(8.5,.63,-6.35,2,1.26,.95,'#34493d');
+    b(8.5,1.31,-6.35,2.1,.12,1.05,'#d4cbb1');
+    b(8.4,1.78,-6.35,.9,.86,.68,'#d5d7c9');
+    b(8.4,1.76,-5.99,.61,.44,.06,'#283b32');
+    b(8.4,1.87,-5.86,.12,.1,.27,'#a0a59a');
+    c(8.4,1.52,-5.91,.19,.22,.19,'#eee8ce');
+    b(8.76,1.98,-5.98,.07,.07,.06,'#dcb471');
+    b(6.55,1.32,-6.45,1.15,2.64,.85,'#253a32');
+    b(6.45,1.65,-5.99,.74,1.5,.04,'#102b28');
+    for(let row=0;row<4;row++)for(let col=0;col<3;col++)b(6.2+col*.24,2.16-row*.32,-5.94,.16,.19,.09,['#cf985a','#d4b96d','#9da67c'][col]);
+    b(6.98,1.85,-5.98,.12,.3,.05,'#a4cdb0');
+    b(6.5,.43,-5.96,.66,.22,.08,'#13231e');
     // Plants: solid pots and low poly leaves.
     for(const [x,z] of [[-8.8,-6.6],[8.9,6.4]]){c(x,.29,z,.52,.48,.52,'#9a6f55');b(x,.65,z,.07,.52,.07,'#425d43');for(let i=0;i<6;i++){const a=i*Math.PI/3;o(x+Math.cos(a)*.27,.9+Math.sin(i*3)*.08,z+Math.sin(a)*.27,.18,.53,.3,'#587e54')}}
     // Round meeting / coffee table and three chairs.
     c(5.6,.68,-3.65,1.75,.14,1.75,'#ebe9d8');c(5.6,.35,-3.65,.22,.65,.22,'#283d33');
-    for(const [x,z,r] of [[4.45,-3.65,0],[6.7,-3.65,0],[5.6,-2.42,0]]){b(x,.44,z,.53,.12,.5,'#425849',r);b(x,.72,z-.24,.53,.6,.1,'#364d41',r);for(const sx of [-.18,.18])b(x+sx,.19,z,.06,.4,.06,'#263d33')}
+    for(const [x,z] of [[4.45,-3.65],[6.7,-3.65],[5.6,-2.42]])chair(draw,x,z);
     b(5.6,.78,-3.65,.32,.025,.23,'#c8b486');
     // One warm hanging lamp over the rear station.
     b(.1,3.45,-2.2,.035,1.8,.035,'#24342c');c(.1,2.52,-2.2,.74,.35,.74,'#26372f');
     for(const p of PLACES.slice(0,Math.max(3,Math.min(PLACES.length,people.size))))desk(draw,p.x,p.z);
+  }
+  function chair(draw,x,z){
+    const b=(...a)=>draw('box',...a);
+    b(x,.44,z,.61,.12,.57,'#405647');
+    b(x,.83,z+.26,.61,.48,.1,'#354c40');
+    for(const dx of [-.23,.23])for(const dz of [-.21,.21])b(x+dx,.22,z+dz,.055,.44,.055,'#263a31');
+    for(const dx of [-.29,.29]){b(x+dx,.59,z,.055,.27,.055,'#263a31');b(x+dx,.73,z,.075,.055,.42,'#405647')}
   }
   function desk(draw,x,z){
     const b=(...a)=>draw('box',...a),c=(...a)=>draw('cyl',...a);
@@ -104,9 +148,7 @@
     b(x+.57,.83,z+.25,.12,.055,.12,'#c9c4ab');
     b(x-.68,.8,z-.3,.14,.2,.18,'#d1b184');
     // Chair stays in scene even when the worker stands.
-    b(x,.43,z+.95,.56,.12,.52,'#405647');
-    b(x,.73,z+1.2,.56,.57,.11,'#354c40');
-    for(const dx of [-.2,.2])b(x+dx,.18,z+.95,.06,.39,.06,'#263a31');
+    chair(draw,x,z+.95);
   }
   function worker(draw,x,z,kind,step,activity,accent){
     const b=(...a)=>draw('box',...a),o=(...a)=>draw('ball',...a),c=(...a)=>draw('cyl',...a);
@@ -141,13 +183,15 @@
     for(const [id,p] of people)if(!keys.has(id)){p.button.remove();people.delete(id)}
     agents.forEach((agent,index)=>{
       const id=String(agent.id),place=PLACES[index]||{x:-7+(index%4)*4.5,z:-3+Math.floor(index/4)*3.2};
-      let p=people.get(id);if(!p){const button=document.createElement('button');button.type='button';button.className='office3dAgent';button.addEventListener('click',()=>{document.body.dataset.officeTab='chat';const el=[...document.querySelectorAll('#officeStations .officeAgent')].find(e=>e.dataset.agent===id);el?.click()});labels.appendChild(button);p={x:place.x,z:place.z+1,button,step:0};people.set(id,p)}
+      let p=people.get(id);if(!p){const button=document.createElement('button');button.type='button';button.className='office3dAgent';button.innerHTML='<b></b><small></small>';button.addEventListener('click',()=>{if(window.S)window.S.selectedAgentId=id;const title=$('#workPanelTitle');if(title)title.textContent=people.get(id)?.agent.name||'Agente';openPanel('chat')});labels.appendChild(button);p={x:place.x,z:place.z+1,button,step:0};people.set(id,p)}
       p.agent=agent;p.home=place;p.state=status(agent);
       const breakTime=!!window.S?.officeCoffeeBreaks?.[agent.id]&&!p.state.job;
       const meeting=arr(window.S?.coordination).some(c=>c.job_id===p.state.job?.id&&Date.now()/1000-Number(c.created_at||0)<7&&(c.from_agent_id===id||c.to_agent_id===id));
       p.target=breakTime?{x:7.3,z:-4.6}:meeting?{x:5.6+(index%2?-.7:.7),z:-2.45}:{x:place.x,z:place.z+1};
       const name=agent.name||agent.role_label||'Agente';
-      p.button.innerHTML='<b></b><small></small>';p.button.querySelector('b').textContent=name;p.button.querySelector('small').textContent=p.state.label;
+      const label=breakTime?'No café':p.state.label;
+      if(p.button.querySelector('b').textContent!==name)p.button.querySelector('b').textContent=name;
+      if(p.button.querySelector('small').textContent!==label)p.button.querySelector('small').textContent=label;
       p.button.title=name+' · '+p.state.label;
       p.button.setAttribute('aria-label','Conversar com '+name+'. '+p.state.label);
       p.button.dataset.mode=p.state.mode;
@@ -156,17 +200,19 @@
   }
   function frame(t){
     raf=requestAnimationFrame(frame);
-    if(!canvas?.isConnected)return;
+    if(!canvas?.isConnected||!document.body.classList.contains('officeImmersive'))return;
+    if(t-last<(renderer.software?50:32))return;
     const dt=clamp((t-last)/1000,0,.04);last=t;
     const rect=canvas.getBoundingClientRect();
     if(!rect.width||!rect.height)return;
     const pixelRatio=Math.min(devicePixelRatio||1,1.7),w=Math.min(1900,Math.round(rect.width*pixelRatio)),h=Math.min(1400,Math.round(rect.height*pixelRatio));
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
-    const {gl,u,draw}=renderer;gl.viewport(0,0,w,h);gl.clearColor(.055,.075,.075,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    const {gl,u,draw}=renderer;
     const aspect=rect.width/rect.height,eye=[Math.sin(yaw)*zoom*Math.cos(pitch),zoom*Math.sin(pitch),Math.cos(yaw)*zoom*Math.cos(pitch)];
-    const height=(aspect>1.6?17:aspect>1?19:34)*zoom/25;
+    const height=Math.max(18,29/aspect)*zoom/25;
     const vp=multiply(ortho(height*aspect,height),view(eye,[0,.8,0]));
-    gl.uniformMatrix4fv(u.vp,false,vp);
+    if(renderer.software)renderer.begin(vp,w,h);
+    else{gl.viewport(0,0,w,h);gl.clearColor(.055,.075,.075,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(u.vp,false,vp)}
     sceneRoom(draw);
     let n=0;
     for(const p of people.values()){
@@ -178,6 +224,7 @@
       const [px,py]=project(vp,[p.x,1.85,p.z],rect.width,rect.height);
       p.button.style.transform='translate(-50%,-100%) translate('+px.toFixed(1)+'px,'+py.toFixed(1)+'px)';
     }
+    renderer.end?.();
   }
   function openPanel(tab){document.body.dataset.officeTab=tab;window.openChat?.(true);window.setWorkTab?.(tab);if(tab==='chat')$('#chatInput')?.focus()}
   function controls(){
@@ -186,7 +233,10 @@
     const layer=document.createElement('div');layer.className='office3dLayer';
     layer.innerHTML='<canvas id="office3dCanvas" aria-label="Escritório de agentes em 3D"></canvas><div class="office3dLabels"></div><nav class="office3dNav" aria-label="Controles do escritório"><button id="office3dMenu" aria-label="Abrir menu">☰</button><strong id="office3dTitle">AGENT OFFICE</strong><button id="office3dChat">CHAT DA EQUIPE</button><button id="office3dCoffee">MESA DE CAFÉ</button><button id="office3dBrowser">BROWSER PREVIEW</button><button id="office3dTasks">TAREFAS</button><small id="office3dCount">Carregando agentes…</small><div id="office3dCoffeeMenu" class="office3dCoffeeMenu" hidden></div></nav><div class="office3dZoom"><button id="office3dIn" aria-label="Aproximar">+</button><button id="office3dOut" aria-label="Afastar">−</button></div><div class="office3dHint">Arraste para girar · toque em um agente para conversar</div><div class="office3dError" hidden></div>';
     scene.appendChild(layer);canvas=layer.querySelector('canvas');overlay=layer;labels=layer.querySelector('.office3dLabels');
-    try{renderer=graphics(canvas)}catch(error){layer.querySelector('.office3dError').hidden=false;layer.querySelector('.office3dError').textContent=error.message;return}
+    try{renderer=graphics(canvas)}catch(error){
+      const replacement=canvas.cloneNode();canvas.replaceWith(replacement);canvas=replacement;
+      try{renderer=softwareGraphics(canvas)}catch(fallbackError){layer.querySelector('.office3dError').hidden=false;layer.querySelector('.office3dError').textContent=fallbackError.message}
+    }
     $('#office3dTitle').textContent=window.S?.workspace?.name||'AGENT OFFICE';
     $('#office3dMenu').onclick=()=>window.openSidebar?.();
     $('#office3dChat').onclick=()=>{if(window.S)window.S.selectedAgentId=null;openPanel('chat')};
@@ -212,7 +262,7 @@
     canvas.addEventListener('pointerup',()=>drag=null);
     canvas.addEventListener('pointercancel',()=>drag=null);
     canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=clamp(zoom+Math.sign(e.deltaY)*1.5,17,36)},{passive:false});
-    sync();raf=requestAnimationFrame(frame);
+    sync();if(renderer)raf=requestAnimationFrame(frame);
   }
   function route(){
     const office=$('.page[data-page="office"]')?.classList.contains('active');
@@ -231,3 +281,4 @@
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
+

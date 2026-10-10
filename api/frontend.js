@@ -1,5 +1,6 @@
-const HUB='https://huggingface.co/spaces/china12n/007-ai-agent-runtime/resolve/main';
-const VERSION='98';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+const VERSION='99';
 const ROUTES=new Set(['home','office','agents','tasks','automations','projects','browser','files','crm','integrations','notifications','team','settings']);
 const ASSETS={
   index:['index.html','text/html; charset=utf-8','no-cache'],
@@ -55,22 +56,18 @@ export default async function handler(req,res){
   const spec=ASSETS[key];
   if(!spec){res.status(404).json({error:'Unknown asset'});return;}
   try{
-    // Legacy shell/assets still come from the currently running HF Space. Recovery
-    // assets are deployed with Vercel itself (see vercel.json), so a preview never
-    // depends on production HF already containing code from this branch.
-    const upstream=await fetch(`${HUB}/${encodeURIComponent(spec[0])}?download=true&v=${VERSION}`,{
-      headers:{Accept:'*/*'},redirect:'follow',signal:AbortSignal.timeout(12000)
-    });
-    if(!upstream.ok){res.status(upstream.status).json({error:'Frontend asset unavailable',asset:key});return;}
-    const body=key==='index'?Buffer.from(injectV9(await upstream.text(),req.query?.view),'utf8'):Buffer.from(await upstream.arrayBuffer());
+    // Serve the shell from this exact deployment, independently of HF availability.
+    const asset=await readFile(join(process.cwd(),'hf-space',spec[0]));
+    const body=key==='index'?Buffer.from(injectV9(asset.toString('utf8'),req.query?.view),'utf8'):asset;
     res.statusCode=200;
     res.setHeader('Content-Type',spec[1]);
     res.setHeader('Cache-Control',spec[2]);
     res.setHeader('X-Content-Type-Options','nosniff');
-    res.setHeader('X-007-Frontend','v10-office-98');
+    res.setHeader('X-007-Frontend','v10-office-99');
     res.end(body);
   }catch(error){
     res.status(502).json({error:'Frontend asset bridge unavailable',asset:key,message:error?.message||'bridge error'});
   }
 }
+
 

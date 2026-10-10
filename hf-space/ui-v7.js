@@ -3,7 +3,7 @@
   if(window.__workspaceV81Loaded)return;
   window.__workspaceV81Loaded=true;
 
-  const ACTIVE=new Set(['queued','planning','executing','verifying','recovered','paused']);
+  const ACTIVE=new Set(['queued','planning','executing','responding','verifying','recovered','paused','waiting_user']);
   const MODEL_BY_ROLE={planner:'Qwen',researcher:'DeepSeek',builder:'Qwen Coder',reviewer:'SmolLM'};
   const SHORT={planner:'Q',researcher:'D',builder:'QC',reviewer:'S'};
   const COLORS={planner:'#8b72ff',researcher:'#36c99a',builder:'#cf6de4',reviewer:'#dfb75d'};
@@ -361,7 +361,7 @@
 
   async function bootCompat(){
     ensureChatChrome();
-    document.title='007 Workspace V8';
+    document.title='007 Workspace';
     const brandMode=$('#brandMode');if(brandMode)brandMode.textContent='V8.1 · Local models';
     const internalBtn=$('#toggleInternal');if(internalBtn)internalBtn.onclick=()=>{S.internalOpen=!S.internalOpen;renderInternal()};
     await refreshState();await loadConversations();await loadJobs();await refreshBrowser(false);connectRealtime();
@@ -378,3 +378,4 @@
   ensureChatChrome();
   setTimeout(()=>bootCompat().catch(e=>toast(e,true)),80);
 })();
+

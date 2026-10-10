@@ -69,3 +69,24 @@ body.officeImmersive #genericModal,body.officeImmersive #modalBackdrop{z-index:1
   body.officeImmersive #workPanel.open{transform:translateX(0)!important}
 }
 @media(prefers-reduced-motion:reduce){body.officeImmersive #workPanel{transition:none!important}}
+
+/* Reset legacy fixed dimensions so a rotation cannot retain the old shell width. */
+body.officeImmersive #shell,body.officeImmersive .workspace,body.officeImmersive .content{width:100%!important;min-width:0!important;max-width:none!important;margin:0!important}
+body.officeImmersive #officeCanvas.office3dRoom{aspect-ratio:auto!important;transform:none!important}
+.office3dAgent{min-height:38px;touch-action:manipulation}
+.office3dNav button{min-height:36px;touch-action:manipulation}
+.office3dZoom button{width:40px;height:40px;touch-action:manipulation}
+@media(max-width:720px) and (orientation:portrait){
+  .office3dNav{right:8px;max-width:none;display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px;top:max(8px,env(safe-area-inset-top));}
+  .office3dNav strong{flex:1;max-width:none;min-width:65%}
+  .office3dNav small{flex-basis:100%;background:transparent}
+  .office3dCoffeeMenu{position:absolute;top:100%;left:0;max-width:100%}
+  .office3dAgent{min-width:60px;max-width:92px}
+  .office3dHint{bottom:max(14px,env(safe-area-inset-bottom))}
+}
+@media(max-height:430px) and (orientation:landscape){
+  .office3dNav{max-width:150px;gap:3px}
+  .office3dNav button{min-height:30px}
+  body.officeImmersive #workPanel,body.officeImmersive #workPanel.sheet25,body.officeImmersive #workPanel.sheet50,body.officeImmersive #workPanel.sheet90,body.officeImmersive #workPanel.sheetFull,body.officeImmersive[data-office-tab="browser"] #workPanel{right:auto!important;width:min(390px,52vw)!important;height:calc(100dvh - 12px)!important;min-height:0!important}
+}
+

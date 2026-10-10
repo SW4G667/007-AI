@@ -163,7 +163,7 @@
     if(host&&!host.dataset.v9StateObserver){
       host.dataset.v9StateObserver='1';
       let pending=false;
-      new MutationObserver(()=>{if(pending)return;pending=true;queueMicrotask(()=>{pending=false;syncOffice()})}).observe(host,{childList:true,subtree:true});
+      new MutationObserver(()=>{if(pending)return;pending=true;queueMicrotask(()=>{pending=false;syncOffice()})}).observe(host,{childList:true});
     }
     // V7 may finish its compatibility boot just after this file executes.
     setTimeout(()=>{wrapRenderer();syncOffice()},180);
@@ -171,3 +171,4 @@
 
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
+

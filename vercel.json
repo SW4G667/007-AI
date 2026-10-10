@@ -3,40 +3,111 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "rewrites": [
-    {"source": "/", "destination": "/api/frontend?asset=index"},
-    {"source": "/office", "destination": "/api/frontend?asset=index&view=office"},
-    {"source": "/index.html", "destination": "/api/frontend?asset=index"},
-    {"source": "/ui-v6.css", "destination": "/hf-space/ui-v6.css"},
-    {"source": "/ui-v6.js", "destination": "/hf-space/ui-v6.js"},
-    {"source": "/ui-v7.css", "destination": "/hf-space/ui-v7.css"},
-    {"source": "/ui-v7.js", "destination": "/hf-space/ui-v7.js"},
-    {"source": "/ui-v9.css", "destination": "/hf-space/ui-v9.css"},
-    {"source": "/ui-v9.js", "destination": "/hf-space/ui-v9.js"},
-    {"source": "/ui-v9-chat.js", "destination": "/hf-space/ui-v9-chat.js"},
-    {"source": "/ui-v9-office-state.js", "destination": "/hf-space/ui-v9-office-state.js"},
-    {"source": "/ui-v10-office.css", "destination": "/hf-space/ui-v10-office.css"},
-    {"source": "/ui-v10-office-3d.js", "destination": "/hf-space/ui-v10-office-3d.js"},
-    {"source": "/manifest.webmanifest", "destination": "/api/frontend?asset=manifest"},
-    {"source": "/sw.js", "destination": "/hf-space/sw.js"},
-    {"source": "/icon.svg", "destination": "/api/frontend?asset=icon"}
+    {
+      "source": "/",
+      "destination": "/api/frontend?asset=index"
+    },
+    {
+      "source": "/office",
+      "destination": "/api/frontend?asset=index&view=office"
+    },
+    {
+      "source": "/index.html",
+      "destination": "/api/frontend?asset=index"
+    },
+    {
+      "source": "/ui-v6.css",
+      "destination": "/hf-space/ui-v6.css"
+    },
+    {
+      "source": "/ui-v6.js",
+      "destination": "/hf-space/ui-v6.js"
+    },
+    {
+      "source": "/ui-v7.css",
+      "destination": "/hf-space/ui-v7.css"
+    },
+    {
+      "source": "/ui-v7.js",
+      "destination": "/hf-space/ui-v7.js"
+    },
+    {
+      "source": "/ui-v9.css",
+      "destination": "/hf-space/ui-v9.css"
+    },
+    {
+      "source": "/ui-v9.js",
+      "destination": "/hf-space/ui-v9.js"
+    },
+    {
+      "source": "/ui-v9-chat.js",
+      "destination": "/hf-space/ui-v9-chat.js"
+    },
+    {
+      "source": "/ui-v9-office-state.js",
+      "destination": "/hf-space/ui-v9-office-state.js"
+    },
+    {
+      "source": "/ui-v10-office.css",
+      "destination": "/hf-space/ui-v10-office.css"
+    },
+    {
+      "source": "/ui-v10-office-3d.js",
+      "destination": "/hf-space/ui-v10-office-3d.js"
+    },
+    {
+      "source": "/manifest.webmanifest",
+      "destination": "/api/frontend?asset=manifest"
+    },
+    {
+      "source": "/sw.js",
+      "destination": "/hf-space/sw.js"
+    },
+    {
+      "source": "/icon.svg",
+      "destination": "/api/frontend?asset=icon"
+    }
   ],
   "functions": {
-    "api/agent.js": {"maxDuration": 120},
-    "api/events.js": {"maxDuration": 60},
-    "api/magnus-webhook.js": {"maxDuration": 60},
-    "api/frontend.js": {"maxDuration": 30}
+    "api/agent.js": {
+      "maxDuration": 120
+    },
+    "api/events.js": {
+      "maxDuration": 60
+    },
+    "api/magnus-webhook.js": {
+      "maxDuration": 60
+    },
+    "api/frontend.js": {
+      "maxDuration": 30,
+      "includeFiles": "hf-space/**"
+    }
   },
   "headers": [
     {
       "source": "/(.*)",
       "headers": [
-        {"key": "X-Content-Type-Options", "value": "nosniff"},
-        {"key": "X-Frame-Options", "value": "DENY"},
-        {"key": "Referrer-Policy", "value": "no-referrer"},
-        {"key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(), payment=()"},
-        {"key": "Content-Security-Policy", "value": "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=(), payment=()"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        }
       ]
     }
   ]
 }
-
