@@ -54,6 +54,9 @@ jobs:
             hf-space/main_v17.py \
             hf-space/space_entry.py
 
+      - name: Dialogue routing
+        run: python tests/test_dialogue_routing.py
+
       - name: Durable state recovery
         run: python tests/test_durable_state.py
 

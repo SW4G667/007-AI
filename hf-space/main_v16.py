@@ -49,7 +49,10 @@ def _classify(job: dict[str, Any]) -> tuple[str, str]:
     if explicit:
         action = bool(RESEARCH_ACTION_RE.search(text) or BUILD_ACTION_RE.search(text) or COMM_ACTION_RE.search(text))
         return ("normal" if action else "simple", "agente/modelo escolhido diretamente")
-    if DIALOGUE_RE.search(text) and not (BUILD_ACTION_RE.search(text) or COMM_ACTION_RE.search(text)):
+    # "Responder ao colega" is part of a dialogue, not a request to send a message
+    # through an external integration. Route explicit conversation before team planning.
+    external_action = re.search(r"\b(envie|enviar|publique|publicar|pagamento|pix|email|e-mail|gmail)\b", text, re.I)
+    if DIALOGUE_RE.search(text) and not BUILD_ACTION_RE.search(text) and not external_action:
         return "dialogue", "conversa entre agentes solicitada"
     if TEAM_RE.search(text):
         return "team", "colaboração solicitada explicitamente"
@@ -454,10 +457,9 @@ async def _execute_dialogue(job_id: str) -> None:
     v12._set_job(job_id, status="executing", phase="conversando", progress=5)
     previous = ""
     turns: list[str] = []
-    context = _conversation_history(job, limit=3)
     topic = str(job.get("request") or "").strip()
     if len(topic) < 45:
-        topic += " Tema: estado atual do escritório, tarefas e próximos passos, somente com fatos conhecidos."
+        topic += " Tema: o escritório virtual 007 AI, fluxo de tarefas e próximos passos verificáveis."
     for index, agent in enumerate(agents):
         if v12._cancel_requested(job_id):
             v12._set_job(job_id, status="canceled", phase="canceled", progress=0, finished=True)
@@ -469,8 +471,8 @@ async def _execute_dialogue(job_id: str) -> None:
                   f"Dirija uma resposta a {target['name']} em até duas frases, acrescentando algo útil e específico.")
         reply, _ = await v13._run_model(
             agent["model"], prompt,
-            system=f"Você é {agent['name']} ({agent.get('role_label') or agent['role_key']}). Converse naturalmente em português. Não invente ações, dados ou resultados; não produza um plano longo. Apenas a fala deste agente.",
-            history=context if index == 0 else [], max_new_tokens=120,
+            system=f"Você é {agent['name']} ({agent.get('role_label') or agent['role_key']}) no escritório VIRTUAL 007 AI. Converse naturalmente em português com o próximo agente. Você conhece somente este pedido e a fala anterior; não conhece o estado físico de um prédio nem resultados de tarefas anteriores. Não invente ações, dados ou resultados; se faltar evidência, diga o que precisa ser conferido. Apenas a fala deste agente, sem simular outros personagens.",
+            history=[], max_new_tokens=120,
         )
         reply = _safe_visible(reply, final=True).strip()[:500]
         if not reply:
