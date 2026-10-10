@@ -43,7 +43,13 @@ async function main() {
       page.on('pageerror', e => errors.push(e.message));
       await page.goto('http://127.0.0.1:4173/office', { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => document.querySelectorAll('.office3dAgent').length === 4, { timeout: 35000 });
+      await page.waitForFunction(() => !!document.querySelector('.office3dAgent')?.style.transform);
       assert.equal(await page.title(), '007 Workspace');
+      const assignedStation = await page.locator('.office3dAgent').first().getAttribute('style');
+      await page.evaluate(() => window.S.agents.reverse());
+      await page.waitForTimeout(1500);
+      assert.equal(await page.locator('.office3dAgent').first().getAttribute('style'), assignedStation, 'Agent keeps its desk when backend order changes');
+      await page.evaluate(() => window.S.agents.reverse());
       for (const [name, width, height] of [['desktop',1365,900],['portrait',390,844],['landscape',844,390]]) {
         await page.setViewportSize({ width, height });
         await page.waitForTimeout(350);

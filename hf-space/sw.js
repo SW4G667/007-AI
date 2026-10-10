@@ -1,5 +1,5 @@
-const CACHE='007-platform-v10-103';
-const SHELL=['/','/office','/ui-v6.css?v=103','/ui-v6.js?v=103','/ui-v7.css?v=103','/ui-v7.js?v=103','/ui-v9.css?v=103','/ui-v9.js?v=103','/ui-v9-chat.js?v=103','/ui-v9-office-state.js?v=103','/ui-v10-office.css?v=103','/ui-v10-office-3d.js?v=103','/manifest.webmanifest?v=103','/icon.svg'];
+const CACHE='007-platform-v10-104';
+const SHELL=['/','/office','/ui-v6.css?v=104','/ui-v6.js?v=104','/ui-v7.css?v=104','/ui-v7.js?v=104','/ui-v9.css?v=104','/ui-v9.js?v=104','/ui-v9-chat.js?v=104','/ui-v9-office-state.js?v=104','/ui-v10-office.css?v=104','/ui-v10-office-3d.js?v=104','/manifest.webmanifest?v=104','/icon.svg'];
 
 self.addEventListener('install',event=>{
   event.waitUntil(

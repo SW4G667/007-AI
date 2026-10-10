@@ -194,8 +194,8 @@
     const keys=new Set(agents.map(a=>String(a.id)));
     for(const [id,p] of people)if(!keys.has(id)){p.button.remove();people.delete(id)}
     agents.forEach((agent,index)=>{
-      const id=String(agent.id),place=PLACES[index]||{x:-7+(index%4)*4.5,z:-3+Math.floor(index/4)*3.2};
-      let p=people.get(id);if(!p){const button=document.createElement('button');button.type='button';button.className='office3dAgent';button.innerHTML='<span class="office3dBubble" hidden></span><b></b><small></small>';button.addEventListener('click',()=>{if(window.S)window.S.selectedAgentId=id;const title=$('#workPanelTitle');if(title)title.textContent=people.get(id)?.agent.name||'Agente';openPanel('chat')});labels.appendChild(button);p={x:place.x,z:place.z+1,button,gait:0,pose:1,heading:0,nextBreakAt:Date.now()+(index===agents.length-1?1000:47000+index*21000),breakUntil:0,path:[],destination:'desk'};people.set(id,p)}
+      const id=String(agent.id),existing=people.get(id),place=existing?.home||PLACES[index]||{x:-7+(index%4)*4.5,z:-3+Math.floor(index/4)*3.2};
+      let p=existing;if(!p){const button=document.createElement('button');button.type='button';button.className='office3dAgent';button.innerHTML='<span class="office3dBubble" hidden></span><b></b><small></small>';button.addEventListener('click',()=>{if(window.S)window.S.selectedAgentId=id;const title=$('#workPanelTitle');if(title)title.textContent=people.get(id)?.agent.name||'Agente';openPanel('chat')});labels.appendChild(button);p={x:place.x,z:place.z+1,button,gait:0,pose:1,heading:0,home:place,nextBreakAt:Date.now()+(index===agents.length-1?1000:47000+index*21000),breakUntil:0,path:[],destination:'desk'};people.set(id,p)}
       p.agent=agent;p.home=place;p.state=status(agent);
       const now=Date.now();
       if(p.state.job){p.breakUntil=0;p.nextBreakAt=Math.max(p.nextBreakAt,now+45000)}
