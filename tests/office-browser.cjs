@@ -83,8 +83,10 @@ async function main() {
         await page.waitForFunction(() => {const r=document.querySelector('#workPanel').getBoundingClientRect();return r.right<=0||r.top>=innerHeight});
         }
         const before = await page.locator('.office3dAgent').first().getAttribute('style');
-        await page.mouse.move(width * .12, height * .84); await page.mouse.down();
-        await page.mouse.move(width * .42, height * .84, { steps: 8 }); await page.mouse.up();
+        const startX = width * (name === 'portrait' ? .1 : .7), endX = width * (name === 'portrait' ? .5 : .4);
+        assert.equal(await page.evaluate(([x,y]) => document.elementFromPoint(x,y)?.id, [startX,height*.84]), 'office3dCanvas');
+        await page.mouse.move(startX, height * .84); await page.mouse.down();
+        await page.mouse.move(endX, height * .84, { steps: 8 }); await page.mouse.up();
         await page.waitForTimeout(300);
         assert.notEqual(await page.locator('.office3dAgent').first().getAttribute('style'), before, 'camera must rotate');
         await page.screenshot({ path: '/tmp/office-evidence/' + mode + '-' + name + '.png' });

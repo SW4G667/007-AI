@@ -60,6 +60,13 @@
           const p=project(vp,[x,y,z],w,h),rx=Math.max(1,Math.hypot(vp[0]*sx,vp[8]*sz)*w/4),ry=Math.max(1,Math.hypot(vp[1]*sx,vp[5]*sy,vp[9]*sz)*h/4);
           faces.push({layer:2,depth:depth([x,y,z]),ellipse:[...p,rx,ry],fill:shade(tint,.94)});return;
         }
+        if(name==='cyl'){
+          const center=project(vp,[x,y+sy/2,z],w,h),a=project(vp,[x+sx/2,y+sy/2,z],w,h),b=project(vp,[x,y+sy/2,z+sz/2],w,h);
+          const rx=Math.max(1,Math.hypot(a[0]-center[0],b[0]-center[0])),ry=Math.max(1,Math.hypot(a[1]-center[1],b[1]-center[1]));
+          const bottom=project(vp,[x,y-sy/2,z],w,h);
+          faces.push({layer:2,depth:depth([x,y,z]),ellipse:[...bottom,rx,ry],fill:shade(tint,.73)});
+          faces.push({layer:2,depth:depth([x,y,z])-.01,ellipse:[...center,rx,ry],fill:shade(tint,.98)});return;
+        }
         // Boxes also provide a lightweight faceted approximation for cylinders.
         for(let i=0;i<box.length;i+=36){
           const vertices=[0,6,12,30].map(k=>point(m,[box[i+k],box[i+k+1],box[i+k+2]]));
@@ -192,7 +199,7 @@
       p.agent=agent;p.home=place;p.state=status(agent);
       const now=Date.now();
       if(p.state.job){p.breakUntil=0;p.nextBreakAt=Math.max(p.nextBreakAt,now+45000)}
-      else if(now>=p.nextBreakAt&&now>=p.breakUntil){p.breakUntil=now+18000;p.nextBreakAt=now+95000+index*13000}
+      else if(now>=p.nextBreakAt&&now>=p.breakUntil){p.breakUntil=now+42000;p.nextBreakAt=now+145000+index*13000}
       const breakTime=!p.state.job&&now<p.breakUntil;
       const latest=arr(window.S?.coordination).filter(c=>String(c.from_agent_id)===id&&now/1000-Number(c.created_at||0)<20).sort((a,b)=>Number(b.created_at)-Number(a.created_at))[0];
       const bubble=p.button.querySelector('.office3dBubble');
