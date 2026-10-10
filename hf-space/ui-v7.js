@@ -3,11 +3,11 @@
   if(window.__workspaceV81Loaded)return;
   window.__workspaceV81Loaded=true;
 
-  const ACTIVE=new Set(['queued','planning','executing','verifying','recovered','paused']);
+  const ACTIVE=new Set(['queued','planning','executing','responding','verifying','recovered','paused','waiting_user']);
   const MODEL_BY_ROLE={planner:'Qwen',researcher:'DeepSeek',builder:'Qwen Coder',reviewer:'SmolLM'};
   const SHORT={planner:'Q',researcher:'D',builder:'QC',reviewer:'S'};
   const COLORS={planner:'#8b72ff',researcher:'#36c99a',builder:'#cf6de4',reviewer:'#dfb75d'};
-  const HOME={planner:{x:20,y:29},researcher:{x:80,y:29},builder:{x:20,y:75},reviewer:{x:80,y:75}};
+  const HOME={planner:{x:25,y:38},researcher:{x:75,y:38},builder:{x:30,y:78},reviewer:{x:70,y:78}};
   const HUB={planner:{x:44,y:47},researcher:{x:56,y:47},builder:{x:45,y:59},reviewer:{x:55,y:59}};
   const nowSec=()=>Date.now()/1000;
   const uuid=()=>crypto.randomUUID?crypto.randomUUID():`r_${Date.now()}_${Math.random().toString(16).slice(2)}`;
@@ -30,6 +30,8 @@
     internalOpen:false,
     browserFallback:null,
   });
+  // V9 visual adapters subscribe to the same runtime state object.
+  window.S=S;
 
   function mergeById(target,rows){
     for(const row of arr(rows)){
@@ -273,22 +275,50 @@
     h.innerHTML=agents.map(agent=>{
       const state=deriveAgentState(agent),home=HOME[agent.role_key]||{x:50,y:50},dest=state.mode==='syncing'?(HUB[agent.role_key]||home):home,color=agent.model_accent||COLORS[agent.role_key]||'#7c5cff',job=state.job;
       const task=job?job.title:agent.role_label||'Disponível';const progress=job?Number(job.progress||0):0;
-      return `<article class="officeAgent ${esc(state.mode)}" data-agent="${esc(agent.id)}" data-role="${esc(agent.role_key)}" style="--agent-x:${dest.x}%;--agent-y:${dest.y}%;--agent-color:${esc(color)}">
+      return `<div class="agentStation" data-station-agent="${esc(agent.id)}" aria-hidden="true" style="--agent-x:${home.x}%;--agent-y:${home.y}%;--agent-color:${esc(color)}">
         <div class="workStation"><div class="stationGlow"></div><div class="stationDesk"><div class="stationMonitor"><div class="monitorScreen">${monitorContent(agent,state)}</div><span>${esc(modelName(agent))}</span></div><div class="deskEdge"></div><div class="chair"></div></div></div>
-        <div class="worker" aria-label="${esc(modelName(agent))} ${esc(state.label)}"><span class="workerShadow"></span><span class="workerHair"></span><span class="workerHead"></span><span class="workerBody"></span><span class="workerArm left"></span><span class="workerArm right"></span><span class="workerLeg left"></span><span class="workerLeg right"></span><span class="workerBadge"></span></div>
+      </div>
+      <article class="officeAgent ${esc(state.mode)}" tabindex="0" role="button" aria-haspopup="dialog" data-agent="${esc(agent.id)}" data-role="${esc(agent.role_key)}" style="--agent-x:${dest.x}%;--agent-y:${dest.y}%;--agent-color:${esc(color)}">
+        <svg class="worker" role="img" aria-label="${esc(agent.name||modelName(agent))} · ${esc(state.label)}" viewBox="0 0 54 82" focusable="false">
+ <defs><linearGradient id="avatarSkinGrad" x1="0" y1="0" x2="1" y2=".8"><stop stop-color="#f2c6a3"/><stop offset=".52" stop-color="#d49d7c"/><stop offset="1" stop-color="#925f49"/></linearGradient><linearGradient id="avatarClothGrad" x1="0" y1="0" x2="1" y2="1"><stop stop-color="color-mix(in srgb,var(--agent-color),white 28%)"/><stop offset=".5" stop-color="var(--agent-color)"/><stop offset="1" stop-color="color-mix(in srgb,var(--agent-color),#171b18 38%)"/></linearGradient><linearGradient id="avatarSeatGrad" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#b39a73"/><stop offset="1" stop-color="#65543e"/></linearGradient></defs>
+ <ellipse class="avatarGround" cx="27" cy="76" rx="21" ry="5"/>
+ <path class="avatarChair" d="M11 48Q11 43 16 43H39Q44 43 44 48V58H39V50H16V58H11ZM15 58H40L44 64H11Z"/>
+ <path class="avatarLegs avatarClothesShade" d="M18 49H26L34 55Q38 58 35 61H29L23 57L22 69H17L18 56ZM28 50H35L41 55Q44 58 41 61H35L31 57L33 69H28L27 56Z"/><path class="avatarShoes" d="M16 68H23L23 72Q20 76 15 74L15 71ZM28 68H34L39 73Q38 76 32 75L28 72Z"/>
+ <path class="avatarTorso avatarClothes" d="M15 30Q19 25 25 24H32Q38 25 41 31L39 51Q28 57 16 51Z"/>
+ <path class="avatarClothesShade" d="M28 26L40 31L38 50L29 53Z" opacity=".6"/>
+ <path class="avatarNeck avatarSkin" d="M23 21H33V29Q28 33 23 29Z"/>
+ <g class="avatarArm left">
+  <path class="avatarSkin" d="M17 31Q13 31 11 35L8 43Q7 47 11 48Q14 48 16 44L21 37Z"/>
+  <path class="avatarSleeve avatarClothes" d="M17 29L23 31L20 39L14 37Z"/>
+ </g>
+ <g class="avatarArm right">
+  <path class="avatarSkin" d="M36 31Q40 30 43 34L47 41Q49 45 45 47Q42 48 40 44L35 38Z"/>
+  <path class="avatarSleeve avatarClothes" d="M34 30L40 32L43 38L37 41Z"/>
+ </g>
+ <g class="avatarHead">
+  <path class="avatarFace avatarSkin" d="M20 10Q20 4 27 4Q35 4 35 12V19Q33 25 27 25Q21 23 20 17Z"/>
+  <path class="avatarSkinLight" d="M27 6Q33 7 33 13L32 19Q30 22 27 22Z" opacity=".62"/>
+  <path class="avatarHair" d="M19 13Q17 6 23 3Q31-1 36 6L36 12L32 10L30 14L26 10L23 15L21 13Z"/>
+  <path class="avatarEye" d="M23 16h2M30 16h2" stroke="#332d29" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M26 20Q28 21 30 20" fill="none" stroke="#8c5d4c" stroke-width="1.2" stroke-linecap="round"/>
+ </g>
+ <circle class="avatarBadge" cx="38" cy="31" r="3"/>
+</svg>
         <div class="agentLabel"><div><b>${esc(agent.name||modelName(agent))}</b><small>${esc(modelName(agent))}</small></div><em>${esc(state.label)}</em></div>
         <div class="agentTask"><span>${esc(cut(task,70))}</span>${job?`<small>${progress}%</small>`:''}</div>
       </article>`;
     }).join('');
-    const hub=$('.collabHub',canvas||document);if(hub){hub.classList.add('hubV81');hub.classList.toggle('busy',agents.some(a=>deriveAgentState(a).mode==='syncing'));hub.innerHTML='<span>SYNC</span><small>'+esc(active.length?`${active.length} execução(ões) ativa(s)`:'Equipe disponível')+'</small>'}
+    const hub=$('.collabHub',canvas||document);if(hub){hub.classList.add('hubV81');hub.classList.toggle('busy',agents.some(a=>deriveAgentState(a).mode==='syncing'));hub.innerHTML='<span>COLABORAÇÃO</span><small>'+esc(active.length?`${active.length} execução(ões) ativa(s)`:'Equipe disponível')+'</small>'}
     const rail=$('#agentRail');if(rail)rail.innerHTML=agents.map(a=>{const s=deriveAgentState(a),j=s.job;return `<button class="officeRailAgent" data-open-agent="${esc(a.id)}" style="--agent-color:${esc(a.model_accent||COLORS[a.role_key]||'#7c5cff')}"><span>${esc(SHORT[a.role_key]||'AI')}</span><div><b>${esc(a.name||modelName(a))}</b><p>${esc(modelName(a))} · ${esc(s.label)}</p></div><em>${j?Number(j.progress||0)+'%':'pronto'}</em></button>`}).join('');
-    $$('[data-agent]',h).forEach(el=>el.onclick=()=>openAgentPanel(el.dataset.agent));$$('[data-open-agent]').forEach(el=>el.onclick=()=>openAgentPanel(el.dataset.openAgent));
+    $$('[data-agent]',h).forEach(el=>{el.onclick=()=>openAgentPanel(el.dataset.agent);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openAgentPanel(el.dataset.agent)}}});$$('[data-open-agent]').forEach(el=>el.onclick=()=>openAgentPanel(el.dataset.openAgent));
     renderInternal();
   };
 
   function openAgentPanel(id){
-    const a=agentById(id);if(!a)return;const s=deriveAgentState(a),j=s.job,run=s.run;
-    openModal(a.name||modelName(a),`<div class="agentLivePanel"><div class="agentLiveIdentity"><span style="--agent-color:${esc(a.model_accent||COLORS[a.role_key]||'#7c5cff')}">${esc(SHORT[a.role_key]||'AI')}</span><div><b>${esc(modelName(a))}</b><p>${esc(a.role_label||'Agente')}</p></div></div><div class="agentLiveGrid"><div><span>Estado</span><b>${esc(s.label)}</b></div><div><span>Tarefa</span><b>${esc(j?cut(j.title,80):'Nenhuma ativa')}</b></div><div><span>Ferramenta</span><b>${esc(run?.tool||'—')}</b></div><div><span>Progresso</span><b>${j?Number(j.progress||0)+'%':'—'}</b></div></div><p class="agentLiveSummary">${esc(run?.summary||run?.activity||'Aguardando uma tarefa real.')}</p><div class="modalActionRow"><button class="accentBtn" id="agentBrowser">Ver Browser</button><button class="softBtn" id="agentTask">Ver tarefa</button><button class="softBtn" id="agentConfigure">Configurar</button></div></div>`,()=>{
+    const a=agentById(id);if(!a)return;const s=deriveAgentState(a),j=s.job,run=s.run,busy=!!j&&ACTIVE.has(String(j.status||'')),coffeeLabel=busy?'Em tarefa':(S.officeCoffeeBreaks?.[a.id]?'Voltar à estação':'Ir à máquina de café');
+    openModal(a.name||modelName(a),`<div class="agentLivePanel"><div class="agentLiveIdentity"><span style="--agent-color:${esc(a.model_accent||COLORS[a.role_key]||'#7c5cff')}">${esc(SHORT[a.role_key]||'AI')}</span><div><b>${esc(modelName(a))}</b><p>${esc(a.role_label||'Agente')}</p></div></div><div class="agentLiveGrid"><div><span>Estado</span><b>${esc(s.label)}</b></div><div><span>Tarefa</span><b>${esc(j?cut(j.title,80):'Nenhuma ativa')}</b></div><div><span>Ferramenta</span><b>${esc(run?.tool||'—')}</b></div><div><span>Progresso</span><b>${j?Number(j.progress||0)+'%':'—'}</b></div></div><p class="agentLiveSummary">${esc(run?.summary||run?.activity||'Aguardando uma tarefa real.')}</p><div class="modalActionRow"><button class="accentBtn" id="agentChat">Conversar</button><button class="softBtn" id="agentCoffee" ${busy?'disabled':''}>${coffeeLabel}</button><button class="softBtn" id="agentBrowser">Ver Browser</button><button class="softBtn" id="agentTask">Ver tarefa</button><button class="softBtn" id="agentConfigure">Configurar</button></div></div>`,()=>{
+      $('#agentChat').onclick=()=>{S.selectedAgentId=a.id;const title=$('#workPanelTitle');if(title)title.textContent=a.name||modelName(a);closeModal();openChat(true);setWorkTab('chat');$('#chatInput')?.focus()};
+      $('#agentCoffee').onclick=()=>{if(busy)return;S.officeCoffeeBreaks=S.officeCoffeeBreaks||{};S.officeCoffeeBreaks[a.id]=!S.officeCoffeeBreaks[a.id];closeModal();renderOffice()};
       $('#agentBrowser').onclick=()=>{closeModal();setRoute('browser');refreshBrowser(true)};$('#agentTask').onclick=()=>{closeModal();setRoute('tasks')};$('#agentConfigure').onclick=()=>{closeModal();setRoute('agents')};
     });
   }
@@ -316,7 +346,7 @@
       if(d.browser){const rev=Number(d.browser.revision||0);if(rev!==S.browserRevision){S.browserRevision=rev;refreshBrowser(false)}}
       renderOffice();updateChatHeader();
     });
-    es.onopen=()=>setRuntime(true,'V8.1 · realtime');
+    es.onopen=()=>{const resync=!!S.realtimeEverConnected;S.realtimeEverConnected=true;setRuntime(true,'V8.1 · realtime');if(resync)Promise.allSettled([refreshState(),loadConversations(),loadJobs(),refreshBrowser(false)])};
     es.onerror=()=>{try{es.close()}catch{};S.realtimeReconnect=setTimeout(connectRealtime,1800)};
   }
 
@@ -331,7 +361,7 @@
 
   async function bootCompat(){
     ensureChatChrome();
-    document.title='007 Workspace V8';
+    document.title='007 Workspace';
     const brandMode=$('#brandMode');if(brandMode)brandMode.textContent='V8.1 · Local models';
     const internalBtn=$('#toggleInternal');if(internalBtn)internalBtn.onclick=()=>{S.internalOpen=!S.internalOpen;renderInternal()};
     await refreshState();await loadConversations();await loadJobs();await refreshBrowser(false);connectRealtime();
@@ -348,3 +378,4 @@
   ensureChatChrome();
   setTimeout(()=>bootCompat().catch(e=>toast(e,true)),80);
 })();
+

@@ -1,0 +1,27 @@
+name: Verify Office interactions
+on:
+  push:
+    branches: [recovery-chat-office-2026-10-09, main]
+    paths: ['tests/office-browser.cjs', '.github/workflows/verify-office-browser.yml', 'hf-space/ui-v10-office*', 'hf-space/ui-v9-office-state.js']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix /tmp/office-test playwright@1.56.0
+      - run: /tmp/office-test/node_modules/.bin/playwright install --with-deps chromium
+      - run: node tests/office-browser.cjs
+        env:
+          NODE_PATH: /tmp/office-test/node_modules
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: office-browser-evidence
+          path: /tmp/office-evidence
+          retention-days: 3

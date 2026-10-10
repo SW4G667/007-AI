@@ -1,5 +1,5 @@
-const CACHE='007-platform-v8-81';
-const SHELL=['/','/index.html','/ui-v6.css?v=81','/ui-v6.js?v=81','/ui-v7.css?v=81','/ui-v7.js?v=81','/manifest.webmanifest?v=81','/icon.svg'];
+const CACHE='007-platform-v10-99';
+const SHELL=['/','/office','/ui-v6.css?v=99','/ui-v6.js?v=99','/ui-v7.css?v=99','/ui-v7.js?v=99','/ui-v9.css?v=99','/ui-v9.js?v=99','/ui-v9-chat.js?v=99','/ui-v9-office-state.js?v=99','/ui-v10-office.css?v=99','/ui-v10-office-3d.js?v=99','/manifest.webmanifest?v=99','/icon.svg'];
 
 self.addEventListener('install',event=>{
   event.waitUntil(
@@ -23,8 +23,6 @@ self.addEventListener('fetch',event=>{
   const url=new URL(request.url);
   if(url.origin!==self.location.origin||url.pathname.startsWith('/api/'))return;
   const navigation=request.mode==='navigate';
-
-  // Network-first keeps UI fixes fresh. Cache is only a PWA/offline fallback.
   event.respondWith(
     fetch(request,{cache:navigation?'no-store':'no-cache'})
       .then(response=>{
@@ -34,8 +32,10 @@ self.addEventListener('fetch',event=>{
       .catch(async()=>{
         const cached=await caches.match(request);
         if(cached)return cached;
-        if(navigation)return caches.match('/index.html');
+        if(navigation)return caches.match('/');
         return Response.error();
       })
   );
 });
+
+
