@@ -58,7 +58,7 @@
         const m=model(x,y,z,sx,sy,sz,r);
         if(name==='ball'){
           const p=project(vp,[x,y,z],w,h),rx=Math.max(1,Math.hypot(vp[0]*sx,vp[8]*sz)*w/4),ry=Math.max(1,Math.hypot(vp[1]*sx,vp[5]*sy,vp[9]*sz)*h/4);
-          faces.push({depth:depth([x,y,z]),ellipse:[...p,rx,ry],fill:shade(tint,.94)});return;
+          faces.push({layer:2,depth:depth([x,y,z]),ellipse:[...p,rx,ry],fill:shade(tint,.94)});return;
         }
         // Boxes also provide a lightweight faceted approximation for cylinders.
         for(let i=0;i<box.length;i+=36){
@@ -67,10 +67,10 @@
           const winding=(points[1][0]-points[0][0])*(points[2][1]-points[0][1])-(points[1][1]-points[0][1])*(points[2][0]-points[0][0]);
           if(winding>=0)continue;
           const n=norm([m[0]*box[i+3]+m[8]*box[i+5],m[5]*box[i+4],m[2]*box[i+3]+m[10]*box[i+5]]);
-          faces.push({depth:vertices.reduce((s,p)=>s+depth(p),0)/4,points,fill:shade(tint,.64+.36*Math.max(0,dot(n,norm([-.45,.9,.6]))))});
+          faces.push({layer:y<.05&&sx>15?0:(sx>15||sz>10)?1:2,depth:vertices.reduce((s,p)=>s+depth(p),0)/4,points,fill:shade(tint,.64+.36*Math.max(0,dot(n,norm([-.45,.9,.6]))))});
         }
       },
-      end(){faces.sort((a,b)=>b.depth-a.depth);for(const f of faces){ctx.fillStyle=f.fill;ctx.beginPath();if(f.ellipse)ctx.ellipse(...f.ellipse,0,0,Math.PI*2);else{f.points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath()}ctx.fill()}}
+      end(){faces.sort((a,b)=>a.layer-b.layer||b.depth-a.depth);for(const f of faces){ctx.fillStyle=f.fill;ctx.beginPath();if(f.ellipse)ctx.ellipse(...f.ellipse,0,0,Math.PI*2);else{f.points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath()}ctx.fill()}}
     };
   }
   function status(agent){
@@ -209,7 +209,7 @@
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
     const {gl,u,draw}=renderer;
     const aspect=rect.width/rect.height,eye=[Math.sin(yaw)*zoom*Math.cos(pitch),zoom*Math.sin(pitch),Math.cos(yaw)*zoom*Math.cos(pitch)];
-    const height=Math.max(18,29/aspect)*zoom/25;
+    const height=Math.max(20,29/aspect)*zoom/25;
     const vp=multiply(ortho(height*aspect,height),view(eye,[0,.8,0]));
     if(renderer.software)renderer.begin(vp,w,h);
     else{gl.viewport(0,0,w,h);gl.clearColor(.055,.075,.075,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(u.vp,false,vp)}
