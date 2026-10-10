@@ -21,6 +21,9 @@ from pydantic import BaseModel, Field
 
 from browser_runtime import BrowserRuntime
 from core import AgentCore
+from durable_state import state as durable_state
+
+durable_state.restore()
 
 VERSION = "0.7.0"
 DB_PATH = os.getenv("AGENT_DB_PATH", "/data/agent.db" if os.path.isdir("/data") else "agent.db")

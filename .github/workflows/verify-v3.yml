@@ -1,19 +1,13 @@
-name: Verify 007 AI Agent Core V3.2
+name: Verify 007 runtime contract
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - 'hf-space/main_v11.py'
-      - 'hf-space/main_v10.py'
-      - 'hf-space/main_v9.py'
-      - 'hf-space/README.md'
-      - 'index.html'
-      - 'ui-v4.js'
-      - 'ui-v4.css'
-      - 'manifest.webmanifest'
-      - 'sw.js'
+      - 'hf-space/main_v17.py'
+      - 'hf-space/durable_state.py'
+      - 'hf-space/model_pool.py'
       - 'api/agent.js'
       - '.github/workflows/verify-v3.yml'
 
@@ -23,140 +17,24 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Static frontend checks
+      - name: Check current runtime and bridge
         run: |
-          node --check ui-v4.js
+          python -m py_compile hf-space/app.py hf-space/main_v17.py hf-space/durable_state.py
+          python tests/test_durable_state.py
           node --check api/agent.js
-          node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest','utf8')); console.log('manifest ok')"
-          grep -q 'Atlas' index.html
-          grep -q 'Vega' index.html
-          grep -q 'Nova' index.html
-          grep -q 'Sentinel' index.html
-          ! grep -q 'ChatGPT / OpenAI' ui-v4.js
-          ! grep -q 'Claude' ui-v4.js
-      - name: Verify local-only runtime, named team, pulse and stable continuation
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-        run: |
           python - <<'PY'
-          import hashlib, json, os, time, urllib.request
-
-          token = os.environ.get('HF_TOKEN', '').strip()
-          if not token:
-              raise SystemExit('HF_TOKEN secret is missing')
-          control = hashlib.sha256((token + '|007-ai-control-v1').encode()).hexdigest()
-          base = 'https://china12n-007-ai-agent-runtime.hf.space'
-
-          def request(path, method='GET', payload=None, timeout=150):
-              data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode()
-              headers = {'Accept': 'application/json', 'X-Agent-Token': control}
-              if data is not None:
-                  headers['Content-Type'] = 'application/json'
-              req = urllib.request.Request(base + path, data=data, headers=headers, method=method)
-              with urllib.request.urlopen(req, timeout=timeout) as response:
-                  return response.status, json.loads(response.read().decode() or '{}')
-
-          deadline = time.time() + 360
-          health = None
-          while time.time() < deadline:
-              try:
-                  _, health = request('/health', timeout=25)
-                  if health.get('version') == '3.2.0' and health.get('browser_ready'):
-                      break
-              except Exception as exc:
-                  print('Waiting for V3.2:', type(exc).__name__)
-              time.sleep(7)
-          else:
-              raise SystemExit(f'Agent Core V3.2 did not become ready: {health}')
-
-          assert health.get('local_only') is True, health
-          assert health.get('external_model_apis') is False, health
-          assert health.get('agent_engine') == '007-core-v3.2-local-team', health
-          assert set(health.get('team_names') or []) == {'Atlas','Vega','Nova','Sentinel'}, health
-
-          _, models = request('/api/models', timeout=30)
-          ids = {m.get('id'): m for m in models.get('models', [])}
-          assert models.get('local_only') is True, models
-          assert models.get('external_model_apis') is False, models
-          for model_id in ('007-team','atlas-local','vega-local','nova-local','sentinel-local','qwen-local'):
-              assert ids.get(model_id, {}).get('available') is True, (model_id, models)
-          assert not any(x in ids for x in ('openai','claude','kimi','gemini','core-local','scout-local','forge-local','audit-local')), ids
-
-          _, team = request('/api/team', timeout=30)
-          assert team.get('local_only') is True and team.get('external_model_apis') is False, team
-          names = {m.get('name') for m in team.get('members', [])}
-          assert names == {'Atlas','Vega','Nova','Sentinel'}, team
-          assert team.get('office', {}).get('walking') is True, team
-          assert team.get('office', {}).get('autonomy') is True, team
-
-          _, pulse = request('/api/team/pulse?session_id=verify-v32', timeout=35)
-          assert pulse.get('ok') is True, pulse
-          assert len(pulse.get('members') or []) == 4, pulse
-          assert len(pulse.get('conversation') or []) >= 2, pulse
-          assert {m.get('name') for m in pulse.get('members', [])} == {'Atlas','Vega','Nova','Sentinel'}, pulse
-
-          session = 'verify-v32-' + str(int(time.time()))
-          first_prompt = 'Procure no Google maps de pessoas que precisam de um site'
-          _, first = request('/api/chat', 'POST', {
-              'message': first_prompt,
-              'session_id': session,
-              'effort': 'balanced',
-              'model': '007-team',
-              'team_mode': True,
-          }, timeout=150)
-          first_exec = first.get('execution') or {}
-          first_blob = json.dumps(first, ensure_ascii=False)
-          assert first.get('ok') is True, first
-          assert first.get('version') == '3.2.0', first
-          assert first_exec.get('orchestrator') == '007-core-v3.2-local-team', first_exec
-          assert first_exec.get('local_only') is True, first_exec
-          assert first_exec.get('external_model_apis') is False, first_exec
-          assert first_exec.get('requested_maps') is True, first_exec
-          assert first_exec.get('browser_used') is True, first_exec
-          team_messages = first.get('team_messages') or []
-          assert {x.get('name') for x in team_messages} == {'Atlas','Vega','Nova','Sentinel'}, team_messages
-          assert '[object Object]' not in first_blob, first_blob
-
-          started = time.time()
-          _, second = request('/api/chat', 'POST', {
-              'message': 'Procure mais',
-              'session_id': session,
-              'effort': 'deep',
-              'model': '007-team',
-              'team_mode': True,
-          }, timeout=150)
-          elapsed = time.time() - started
-          second_exec = second.get('execution') or {}
-          second_blob = json.dumps(second, ensure_ascii=False)
-          assert second.get('ok') is True, second
-          assert second_exec.get('continuation') is True, second_exec
-          assert second_exec.get('continuation_scope'), second_exec
-          assert second_exec.get('requested_maps') is True, second_exec
-          assert second_exec.get('browser_used') is True, second_exec
-          assert second_exec.get('primary_role') == 'researcher', second_exec
-          assert '[object Object]' not in second_blob, second_blob
-          assert elapsed < 58, f'Follow-up exceeded Vercel function window: {elapsed:.1f}s'
-
-          _, browser = request('/api/browser/state', timeout=45)
-          assert bool(browser.get('screenshot')), 'Browser screenshot missing after continuation'
-          assert 'google.' in str(browser.get('url') or '').lower(), browser
-          assert 'maps' in str(browser.get('url') or '').lower(), browser
-
-          _, history = request('/api/chat/history?session_id=' + session + '&limit=30', timeout=30)
-          blob = json.dumps(history, ensure_ascii=False)
-          assert 'Procure mais' in blob, 'UI-visible history must preserve the original follow-up text'
-
-          print('HEALTH', json.dumps(health, ensure_ascii=False))
-          print('MODELS', json.dumps(models, ensure_ascii=False))
-          print('PULSE', json.dumps(pulse, ensure_ascii=False))
-          print('FIRST', json.dumps(first_exec, ensure_ascii=False))
-          print('SECOND', json.dumps(second_exec, ensure_ascii=False))
-          print('SECOND_ELAPSED', round(elapsed, 2))
-          print('VERIFY_AGENT_CORE_V32_OK')
+          from pathlib import Path
+          entry = Path('hf-space/space_entry.py').read_text()
+          assert 'import main_v17 as v17' in entry
+          registry = Path('hf-space/model_pool.py').read_text()
+          assert registry.count('ModelSpec(') >= 4
+          for model in ['Qwen/Qwen2.5-1.5B-Instruct', 'deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B', 'Qwen/Qwen2.5-Coder-1.5B-Instruct', 'HuggingFaceTB/SmolLM2-1.7B-Instruct']:
+              assert model in registry
+          print('CURRENT_RUNTIME_CONTRACT_OK')
           PY
+

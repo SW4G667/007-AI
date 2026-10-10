@@ -25,13 +25,15 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install --upgrade huggingface_hub
+      - name: Verify durable state before deployment
+        run: python tests/test_durable_state.py
       - name: Deploy runtime to existing Gradio Space
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           python - <<'PY'
-          import hashlib, os, time
-          from huggingface_hub import HfApi
+          import hashlib, json, os, time, urllib.request
+          from huggingface_hub import HfApi, Volume
 
           token = os.environ.get('HF_TOKEN')
           if not token:
@@ -40,6 +42,35 @@ jobs:
           api = HfApi(token=token)
           repo_id = 'china12n/007-ai-agent-runtime'
           control = hashlib.sha256((token + '|007-ai-control-v1').encode()).hexdigest()
+
+          # The bucket is private and mounted by HF; no Hub token is given to the app.
+          bucket = 'china12n/007-ai-private-state'
+          api.create_bucket(bucket, private=True, exist_ok=True)
+          if not api.bucket_info(bucket).private:
+              raise SystemExit('Refusing to store history in a public bucket')
+          volumes = list(api.get_space_runtime(repo_id).volumes or [])
+          mount = '/data/007-history'
+          previous = next((v for v in volumes if v.mount_path == mount), None)
+          if previous and (previous.source != bucket or previous.read_only):
+              raise SystemExit('History mount is occupied by another volume')
+
+          def request(path, method='GET', payload=None):
+              body = None if payload is None else json.dumps(payload).encode()
+              req = urllib.request.Request('https://china12n-007-ai-agent-runtime.hf.space' + path,
+                  data=body, method=method, headers={'X-Agent-Token': control, 'Content-Type': 'application/json'})
+              with urllib.request.urlopen(req, timeout=60) as response:
+                  return json.load(response)
+
+          # Flush the previous app before settings changes or a rolling rebuild.
+          if previous:
+              checkpoint = request('/api/storage/checkpoint', 'POST', {})
+              if not checkpoint.get('enabled') or checkpoint.get('error'):
+                  raise SystemExit('Existing history could not be checkpointed')
+
+          api.add_space_variable(repo_id=repo_id, key='AGENT_DB_PATH', value='/tmp/007-state/agent.db')
+          api.add_space_variable(repo_id=repo_id, key='AGENT_SNAPSHOT_DIR', value=mount)
+          if not previous:
+              api.set_space_volumes(repo_id, volumes=volumes + [Volume(type='bucket', source=bucket, mount_path=mount)])
 
           api.add_space_secret(repo_id=repo_id, key='AGENT_CONTROL_TOKEN', value=control, description='Private dashboard control token')
           api.add_space_variable(repo_id=repo_id, key='LOCAL_MODEL', value='Qwen/Qwen2.5-3B-Instruct')
@@ -85,4 +116,18 @@ jobs:
               raise SystemExit(f'Hugging Face Space did not become RUNNING: {stage}')
 
           print('HF_RUNTIME_OK')
+
+          for _ in range(36):
+              try:
+                  health = request('/health')
+                  storage = health.get('durable_storage', {})
+                  if health.get('version') == '6.2.2' and storage.get('enabled') and storage.get('last_saved_at') and not storage.get('error'):
+                      break
+              except Exception:
+                  pass
+              time.sleep(5)
+          else:
+              raise SystemExit('Durable storage did not become healthy')
+          print('DURABLE_STORAGE_OK')
           PY
+

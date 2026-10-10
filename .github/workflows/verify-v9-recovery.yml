@@ -9,6 +9,8 @@ on:
     paths:
       - 'hf-space/main_v16.py'
       - 'hf-space/main_v17.py'
+      - 'hf-space/durable_state.py'
+      - 'tests/test_durable_state.py'
       - 'hf-space/space_entry.py'
       - 'hf-space/ui-v10-office-3d.js'
       - 'hf-space/ui-v10-office.css'
@@ -51,6 +53,9 @@ jobs:
             hf-space/main_v16.py \
             hf-space/main_v17.py \
             hf-space/space_entry.py
+
+      - name: Durable state recovery
+        run: python tests/test_durable_state.py
 
       - name: Frontend and Vercel syntax
         run: |

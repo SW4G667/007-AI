@@ -62,6 +62,7 @@ jobs:
           grep -q 'messages_v8' hf-space/main_v15.py
           grep -q 'idempotency_v8' hf-space/main_v15.py
           grep -q 'ui-v7.js' api/frontend.js
-          grep -q 'asset=js7' vercel.json
+          node -e "const c=require('./vercel.json'); if(!c.rewrites.some(r=>r.source==='/ui-v7.js' && r.destination==='/hf-space/ui-v7.js')) process.exit(1)"
           grep -Eq 'main_v(13|15):app|space_entry' hf-space/Dockerfile
           echo V81_PERSISTENT_UI_OK
+

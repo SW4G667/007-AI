@@ -6,6 +6,7 @@ from typing import Any
 
 from fastapi import Header
 from fastapi.responses import StreamingResponse
+from durable_state import state as durable_state
 
 import main_v16 as v16
 
@@ -211,6 +212,7 @@ except Exception:
 @app.get("/health")
 async def health_v17():
     base = await v16.health_v9()
+    base["durable_storage"] = durable_state.status()
     base.update(
         {
             "version": VERSION,
@@ -240,6 +242,23 @@ async def health_v17():
 @app.get("/health-v2")
 async def health_v17_alias():
     return await health_v17()
+
+
+@app.on_event("startup")
+async def start_durable_state():
+    await asyncio.to_thread(durable_state.start)
+
+
+@app.on_event("shutdown")
+async def close_durable_state():
+    await asyncio.to_thread(durable_state.close)
+
+
+@app.post("/api/storage/checkpoint")
+async def checkpoint_state(x_agent_token: str | None = Header(default=None)):
+    legacy.require_token(x_agent_token)
+    await asyncio.to_thread(durable_state.save)
+    return durable_state.status()
 
 
 v12._audit(
