@@ -86,11 +86,11 @@ function json(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-function safeBody(req) {
+function safeBody(req, limit = 160000) {
   if (req.body == null) return undefined;
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body;
   const encoded = JSON.stringify(body);
-  if (encoded.length > 160000) throw new Error("BODY_TOO_LARGE");
+  if (encoded.length > limit) throw new Error("BODY_TOO_LARGE");
   return body;
 }
 
@@ -185,7 +185,7 @@ export default async function handler(req, res) {
   }
   const op = String(req.query?.op || "");
   let body;
-  try { body = safeBody(req); }
+  try { body = safeBody(req, op === "createJobV6" ? 1400000 : 160000); }
   catch (error) { return json(res, error.message === "BODY_TOO_LARGE" ? 413 : 400, { error: "Invalid request body" }); }
   let spec = STATIC_OPS[op] || null;
   try { spec ||= dynamicOperation(op, body, req.query || {}); }

@@ -8,6 +8,7 @@ from fastapi import Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
 import main_v14 as v14
+import vision_runtime
 
 app = v14.app
 v13 = v14.v13
@@ -94,6 +95,7 @@ class CompatJobCreateIn(BaseModel):
     autonomy: Literal["assisted", "balanced", "autonomous"] | None = None
     idempotency_key: str | None = Field(default=None, min_length=8, max_length=120)
     client_request_id: str | None = Field(default=None, min_length=8, max_length=120)
+    image_base64: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -244,6 +246,8 @@ async def jobs_create_v81(body: CompatJobCreateIn, x_agent_token: str | None = H
                     out["duplicate"] = True
                     return out
 
+    image = vision_runtime.decode_image(body.image_base64) if body.image_base64 else None
+
     role = v13._role_for_model(body.model) or v12._intent_role(body.message)
     agent = v13._agent_for_v7(role)
     explicit = body.model != "auto"
@@ -263,6 +267,8 @@ async def jobs_create_v81(body: CompatJobCreateIn, x_agent_token: str | None = H
     initial_execution = v12._json({"routing": "explicit" if explicit else "auto", "compat_bridge": "v8.1"})
 
     with v12._db() as conn:
+        if image:
+            vision_runtime.save(conn, job_id, body.session_id, image)
         conn.execute(
             "INSERT INTO messages_v8(id,conversation_id,role,content,status,job_id,created_at) VALUES(?,?,?,?,?,?,?)",
             (message_id, body.session_id, "user", body.message, "completed", job_id, now),

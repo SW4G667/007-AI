@@ -12,6 +12,7 @@ from typing import Any, AsyncIterator
 from fastapi import Header
 
 import main_v15 as v15
+import vision_runtime
 
 app = v15.app
 v14 = v15.v14
@@ -563,9 +564,54 @@ async def _execute_dialogue(job_id: str) -> None:
     v12._notify("task_completed", "Conversa concluída", job["title"], "job", job_id)
 
 
+async def _execute_vision(job: dict[str, Any], image: bytes) -> None:
+    """Use an actual multimodal model; expose only its bounded observations."""
+    job_id = job["id"]
+    agent = v13._agent_for_v7("planner")
+    _assign_agent(job_id, agent, "planner")
+    mid = _ensure_assistant_message(job, agent)
+    cid = job.get("correlation_id") or v12._corr()
+    v12._set_job(job_id, status="executing", phase="vision", progress=15)
+    v14._set_run(job_id, agent, "running", "Analisando imagem", tool="vision")
+    try:
+        observations = await vision_runtime.inspect(pool, image, job["request"])
+        if not observations:
+            raise RuntimeError("O modelo de visão não descreveu a imagem")
+        v14._emit_event(job_id, "vision_analyzed", stage="vision", agent_id=agent["id"],
+                         model_id=vision_runtime.MODEL_REPO, detail={"summary": "Imagem inspecionada pelo modelo multimodal"},
+                         progress=70, correlation_id=cid)
+        reply = await pool.generate(
+            "qwen-planner", job["request"],
+            system=("Responda em português brasileiro, de modo curto e claro, usando SOMENTE as observações "
+                    "visuais fornecidas. Não invente texto ou detalhes não observados. Se pedirem correção de "
+                    "código, indique o que se vê e peça acesso ou identificação do projeto quando necessário; "
+                    "não diga que corrigiu algo sem edição real. Nunca exponha raciocínio privado."),
+            tool_context="OBSERVAÇÕES DO MODELO MULTIMODAL SOBRE A IMAGEM: " + observations,
+            max_new_tokens=300,
+        )
+        _update_assistant_message(mid, reply, "completed")
+        v14._set_run(job_id, agent, "completed", "Imagem analisada", summary=reply[:1000], finished=True)
+        v12._set_job(job_id, status="completed", phase="completed", progress=100, result=reply,
+                      execution={"orchestrator": "vision-router", "vision_model": vision_runtime.MODEL_REPO,
+                                 "response_model": "qwen-planner", "attachment_count": 1}, finished=True)
+    except Exception as exc:
+        # No silent text-only fallback: the user must know vision did not run.
+        reply = "Não consegui analisar a imagem agora. O modelo de visão está indisponível; tente novamente em instantes."
+        _update_assistant_message(mid, reply, "completed")
+        v14._set_run(job_id, agent, "failed", "Visão indisponível", summary=reply, finished=True)
+        v12._set_job(job_id, status="failed", phase="vision", progress=100,
+                      error=f"VISION_FAILED: {type(exc).__name__}: {str(exc)[:240]}", result=reply, finished=True)
+        v14._emit_event(job_id, "error", stage="vision", detail={"summary": reply}, correlation_id=cid)
+
+
 async def _execute_job_v9(job_id: str) -> None:
     job = v14._job(job_id)
     if not job:
+        return
+    with v12._db() as conn:
+        image = vision_runtime.read(conn, job_id)
+    if image:
+        await _execute_vision(job, image)
         return
     complexity, reason = _classify(job)
     if complexity == "browser_direct":
