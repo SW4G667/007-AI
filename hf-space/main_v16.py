@@ -27,6 +27,7 @@ v12.VERSION = VERSION
 # durable queue/browser/database surface, but chooses the smallest execution path
 # that can truthfully complete the request.
 TEAM_RE = re.compile(r"\b(equipe|team|todos os agentes|v[aá]rios agentes|colabore|colabora[cç][aã]o|em paralelo)\b", re.I)
+DIALOGUE_RE = re.compile(r"\b(conversem|conversar\s+entre\s+(voc[eê]s|si)|falem\s+entre\s+(voc[eê]s|si)|dialoguem|discutam\s+entre\s+(voc[eê]s|si))\b", re.I)
 RESEARCH_ACTION_RE = re.compile(r"\b(pesquis|procure|busque|encontre|naveg|browser|google|site|url|fonte|not[ií]cia|hoje|agora|atual|lead|prospect|empresa|mercado|concorrent|crm)\w*\b", re.I)
 BUILD_ACTION_RE = re.compile(r"\b(crie|construa|implemente|corrija|edite|altere|refator|c[oó]digo|frontend|backend|site|landing|app|bot|github|repo|commit|deploy|vercel|supabase|arquivo|projeto)\w*\b", re.I)
 COMM_ACTION_RE = re.compile(r"\b(email|e-mail|gmail|enviar|responder|mensagem|notifica[cç][aã]o|pagamento|pix|magnus)\w*\b", re.I)
@@ -48,6 +49,8 @@ def _classify(job: dict[str, Any]) -> tuple[str, str]:
     if explicit:
         action = bool(RESEARCH_ACTION_RE.search(text) or BUILD_ACTION_RE.search(text) or COMM_ACTION_RE.search(text))
         return ("normal" if action else "simple", "agente/modelo escolhido diretamente")
+    if DIALOGUE_RE.search(text) and not (BUILD_ACTION_RE.search(text) or COMM_ACTION_RE.search(text)):
+        return "dialogue", "conversa entre agentes solicitada"
     if TEAM_RE.search(text):
         return "team", "colaboração solicitada explicitamente"
     domains = sum(bool(rx.search(text)) for rx in (RESEARCH_ACTION_RE, BUILD_ACTION_RE, COMM_ACTION_RE))
@@ -441,11 +444,65 @@ async def _execute_single(job_id: str, complexity: str, reason: str) -> None:
     v12._notify("task_completed", "Tarefa concluída", job["title"], "job", job_id)
 
 
+async def _execute_dialogue(job_id: str) -> None:
+    job = v14._job(job_id)
+    if not job:
+        return
+    agents = [v13._agent_for_v7(role) for role in ("planner", "researcher", "reviewer")]
+    cid = job.get("correlation_id") or v12._corr()
+    _assign_agent(job_id, agents[0], "planner")
+    v12._set_job(job_id, status="executing", phase="conversando", progress=5)
+    previous = ""
+    turns: list[str] = []
+    context = _conversation_history(job, limit=3)
+    topic = str(job.get("request") or "").strip()
+    if len(topic) < 45:
+        topic += " Tema: estado atual do escritório, tarefas e próximos passos, somente com fatos conhecidos."
+    for index, agent in enumerate(agents):
+        if v12._cancel_requested(job_id):
+            v12._set_job(job_id, status="canceled", phase="canceled", progress=0, finished=True)
+            return
+        target = agents[(index + 1) % len(agents)]
+        v14._set_run(job_id, agent, "running", "Conversando com a equipe", tool="conversation")
+        prompt = (f"Pedido do usuário: {topic[:1000]}\n" +
+                  (f"Mensagem anterior de {agents[index-1]['name']}: {previous[:650]}\n" if previous else "") +
+                  f"Dirija uma resposta a {target['name']} em até duas frases, acrescentando algo útil e específico.")
+        reply, _ = await v13._run_model(
+            agent["model"], prompt,
+            system=f"Você é {agent['name']} ({agent.get('role_label') or agent['role_key']}). Converse naturalmente em português. Não invente ações, dados ou resultados; não produza um plano longo. Apenas a fala deste agente.",
+            history=context if index == 0 else [], max_new_tokens=120,
+        )
+        reply = _safe_visible(reply, final=True).strip()[:500]
+        if not reply:
+            reply = "Precisamos verificar as tarefas reais antes de decidir o próximo passo."
+        v14._coordinate(job_id, agent, target, "conversation", reply)
+        v14._emit_event(job_id, "coordination", stage="conversation", agent_id=agent["id"], model_id=agent["model"], detail={"from": agent["id"], "to": target["id"], "summary": reply}, progress=25+index*25, correlation_id=cid)
+        v14._set_run(job_id, agent, "completed", "Conversa concluída", summary=reply, finished=True)
+        v12._set_job(job_id, progress=25+index*25)
+        turns.append(f"{agent['name']}: {reply}")
+        previous = reply
+    result = "\n\n".join(turns)
+    mid = _ensure_assistant_message(job, agents[0])
+    _update_assistant_message(mid, result, "completed")
+    with v12._db() as conn:
+        conn.execute("UPDATE conversations SET updated_at=? WHERE id=?", (time.time(), job.get("conversation_id") or job["session_id"]))
+        conn.commit()
+    v14._emit_event(job_id, "message_created", stage="final", agent_id=agents[0]["id"], model_id=agents[0]["model"], detail={"role": "assistant", "message_id": mid}, progress=100, correlation_id=cid)
+    v12._set_job(job_id, status="completed", phase="completed", progress=100, result=result, execution={"orchestrator": "bounded-agent-dialogue", "agents": [a["id"] for a in agents], "real_model_calls": len(turns)}, finished=True)
+    v12._notify("task_completed", "Conversa concluída", job["title"], "job", job_id)
+
+
 async def _execute_job_v9(job_id: str) -> None:
     job = v14._job(job_id)
     if not job:
         return
     complexity, reason = _classify(job)
+    if complexity == "dialogue":
+        try:
+            await _execute_dialogue(job_id)
+        except Exception as exc:
+            v12._set_job(job_id, status="failed", phase="failed", progress=100, error=f"{type(exc).__name__}: {exc}"[:3000], finished=True)
+        return
     if complexity in {"complex", "team"}:
         v14._emit_event(
             job_id,

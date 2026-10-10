@@ -79,12 +79,19 @@
 
   renderChat=function(){
     const h=$('#chatMessages');if(!h)return;const rows=(S.messages||[]).filter(m=>m.role==='user'||m.role==='assistant').sort(byCreated);
+    const nearBottom=h.scrollHeight-h.scrollTop-h.clientHeight<56;
+    const previousTop=h.scrollTop;
+    const previousHeight=h.scrollHeight;
     if(!rows.length){h.innerHTML='<div class="chatEmpty v8Empty"><span>✦</span><b>O que a equipe deve entregar?</b><p>A conversa e a execução ficam salvas no backend. Você pode fechar o app e voltar depois.</p></div>';updateConversationHead();return}
     h.innerHTML=rows.slice(-160).map(m=>{
       if(m.role==='user')return `<article class="message user v8Message"><div class="msgBody">${esc(m.content)}</div><small>${time(m.created_at)}</small></article>`;
       const a=agentById(m.agent_id);const name=a?modelName(a):'Equipe';
       return `<article class="message v8Message"><span class="msgAvatar">✦</span><div><div class="msgBody">${esc(m.content)}</div><div class="msgMeta">${esc(name)} · ${time(m.created_at)}${m.status==='failed'?' · incompleta':''}</div></div></article>`;
-    }).join('');requestAnimationFrame(()=>h.scrollTop=h.scrollHeight);updateConversationHead();
+    }).join('');
+    // Live updates must respect the reader's position; only follow when already at the end.
+    if(nearBottom||!previousHeight)h.scrollTop=h.scrollHeight;
+    else h.scrollTop=previousTop;
+    updateConversationHead();
   };
 
   sendChat=async function(textOverride){

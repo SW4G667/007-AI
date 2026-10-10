@@ -79,6 +79,14 @@ async function main() {
         await page.locator('#conversationButton').tap();
         await page.locator('#conversationDrawer').waitFor({ state: 'hidden' });
         assert.ok((await page.locator('#chatInput').boundingBox()).width > 220, 'Chat composer must occupy the drawer width');
+        await page.evaluate(() => {
+          const h=document.querySelector('#chatMessages');
+          window.S.messages=Array.from({length:24},(_,i)=>({id:'scroll-fixture-'+i,role:'assistant',content:'Mensagem de teste '+i+' '.repeat(180),created_at:Date.now()/1000+i}));
+          renderChat();h.scrollTop=90;
+          window.S.messages.push({id:'scroll-fixture-new',role:'assistant',content:'Atualização sem deslocar a leitura',created_at:Date.now()/1000+30});
+          renderChat();
+        });
+        assert.equal(await page.locator('#chatMessages').evaluate(h=>Math.round(h.scrollTop)),90,'Live chat preserves manual scroll position');
         await page.screenshot({ path: '/tmp/office-evidence/' + mode + '-' + name + '-chat.png' });
         await page.locator('#minimizeChat').tap();
         await page.waitForFunction(() => {const r=document.querySelector('#workPanel').getBoundingClientRect();return r.right<=0||r.top>=innerHeight});
@@ -86,6 +94,12 @@ async function main() {
         for (const [id, tab] of [['office3dTasks','tasks'],['office3dBrowser','browser']]) {
           await page.locator('#' + id).tap();
           await page.waitForFunction(tab => document.querySelector('[data-work-panel="' + tab + '"]').classList.contains('active'), tab);
+          if(tab==='browser'){
+            assert.ok(await page.locator('#workBrowserAddress').isVisible(),'Browser address is available inside office drawer');
+            await page.locator('#workBrowserAddress').fill('https://example.org');
+            await page.evaluate(()=>{window.S.browser={...window.S.browser,url:'https://agent.example'};renderWorkBrowser()});
+            assert.equal(await page.locator('#workBrowserAddress').inputValue(),'https://example.org','Polling cannot overwrite the address being edited');
+          }
           await page.locator('#minimizeChat').tap();
         await page.waitForFunction(() => {const r=document.querySelector('#workPanel').getBoundingClientRect();return r.right<=0||r.top>=innerHeight});
         }

@@ -8,6 +8,7 @@
     {x:-3.7,z:.2},{x:.1,z:-2.2},{x:3.6,z:.5},{x:-.4,z:3.4},
     {x:-6.6,z:3.5},{x:6.5,z:3.4},{x:-6,z:-2.8},{x:2.5,z:-4.8}
   ];
+  const CAFE_SEATS=[{x:4.45,z:-3.65,heading:-Math.PI/2},{x:6.7,z:-3.65,heading:Math.PI/2},{x:5.6,z:-2.42,heading:0}];
   const $=s=>document.querySelector(s), arr=v=>Array.isArray(v)?v:[];
   const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
   const color=h=>{const n=parseInt(String(h).replace('#',''),16);return Number.isFinite(n)?[(n>>16&255)/255,(n>>8&255)/255,(n&255)/255]:[.7,.7,.7]};
@@ -112,7 +113,7 @@
     for(let i=0;i<2;i++){b(-7.7+i*.8,1.04,-6.65,.72,2.05,.65,'#bec8b5');for(let j=0;j<4;j++)b(-7.7+i*.8,.35+j*.43,-6.26,.56,.025,.025,'#849b89')}
     c(5.5,3.1,-7.18,.62,.1,.62,'#273530');c(5.5,3.1,-7.11,.43,.055,.43,'#eee9d8');
     b(5.51,3.24,-7.06,.018,.23,.02,'#273530');
-    // Separate snack dispenser and a coffee machine with a cup and spout.
+    // Café counter: beans, control panel, portafilter, drip tray and waiting cups.
     b(8.5,.63,-6.35,2,1.26,.95,'#34493d');
     b(8.5,1.31,-6.35,2.1,.12,1.05,'#d4cbb1');
     b(8.4,1.78,-6.35,.9,.86,.68,'#d5d7c9');
@@ -120,17 +121,27 @@
     b(8.4,1.87,-5.86,.12,.1,.27,'#a0a59a');
     c(8.4,1.52,-5.91,.19,.22,.19,'#eee8ce');
     b(8.76,1.98,-5.98,.07,.07,.06,'#dcb471');
+    b(8.4,1.38,-5.95,.7,.055,.38,'#25352c');
+    b(8.18,1.92,-5.94,.1,.11,.05,'#d9b671');
+    b(8.58,1.92,-5.94,.1,.11,.05,'#6ba389');
+    c(9.13,1.55,-6.35,.26,.64,.26,'#483b31');c(9.13,1.92,-6.35,.29,.12,.29,'#d7c4a0');
+    for(let i=0;i<3;i++)c(7.7+i*.32,1.44,-6.3,.18,.17,.18,'#f5edda');
     b(6.55,1.32,-6.45,1.15,2.64,.85,'#253a32');
     b(6.45,1.65,-5.99,.74,1.5,.04,'#102b28');
     for(let row=0;row<4;row++)for(let col=0;col<3;col++)b(6.2+col*.24,2.16-row*.32,-5.94,.16,.19,.09,['#cf985a','#d4b96d','#9da67c'][col]);
     b(6.98,1.85,-5.98,.12,.3,.05,'#a4cdb0');
     b(6.5,.43,-5.96,.66,.22,.08,'#13231e');
+    b(6.55,2.72,-6.43,1.22,.09,.94,'#182b26');
+    b(6.5,.72,-5.92,.78,.05,.18,'#d1c2a1');
+    for(let row=0;row<4;row++)for(let col=0;col<3;col++)b(6.18+col*.24,2.16-row*.32,-5.885,.11,.045,.02,'#504435');
     // Plants: solid pots and low poly leaves.
     for(const [x,z] of [[-8.8,-6.6],[8.9,6.4]]){c(x,.29,z,.52,.48,.52,'#9a6f55');b(x,.65,z,.07,.52,.07,'#425d43');for(let i=0;i<6;i++){const a=i*Math.PI/3;o(x+Math.cos(a)*.27,.9+Math.sin(i*3)*.08,z+Math.sin(a)*.27,.18,.53,.3,'#587e54')}}
     // Round meeting / coffee table and three chairs.
     c(5.6,.68,-3.65,1.75,.14,1.75,'#ebe9d8');c(5.6,.35,-3.65,.22,.65,.22,'#283d33');
-    for(const [x,z] of [[4.45,-3.65],[6.7,-3.65],[5.6,-2.42]])chair(draw,x,z);
+    for(const {x,z} of CAFE_SEATS)chair(draw,x,z);
     b(5.6,.78,-3.65,.32,.025,.23,'#c8b486');
+    for(const [x,z] of [[5.15,-3.65],[5.98,-3.7]]){c(x,.87,z,.17,.19,.17,'#f4ead3');c(x,.91,z,.13,.025,.13,'#6e4930')}
+    if([...people.values()].some(p=>p.stage==='brewing')){c(8.4,1.69,-5.85,.025,.24,.025,'#a96c3d');b(8.08,1.9,-5.9,.09,.06,.04,'#86e0a6')}
     // One warm hanging lamp over the rear station.
     b(.1,3.45,-2.2,.035,1.8,.035,'#24342c');c(.1,2.52,-2.2,.74,.35,.74,'#26372f');
     for(const p of PLACES.slice(0,Math.max(3,Math.min(PLACES.length,people.size))))desk(draw,p.x,p.z);
@@ -159,35 +170,51 @@
     // Chair stays in scene even when the worker stands.
     chair(draw,x,z+.95);
   }
-  function worker(draw,x,z,pose,gait,activity,accent,heading){
-    const sit=clamp(pose,0,1),walking=sit<.2,cycle=Math.sin(gait),bob=walking?Math.abs(cycle)*.055:Math.sin(gait*.35)*.012;
+  function worker(draw,x,z,pose,gait,activity,accent,heading,coffee=false,variant=0,walkAmount=0){
+    const sit=clamp(pose,0,1),walking=walkAmount>.05,cycle=Math.sin(gait),bob=walking?Math.abs(cycle)*.052*walkAmount:Math.sin(gait*.35)*.008;
     const ca=Math.cos(heading),sa=Math.sin(heading);
     const at=(dx,dz)=>[x+dx*ca+dz*sa,z-dx*sa+dz*ca];
     const b=(dx,y,dz,w,h,d,tint)=>{const p=at(dx,dz);draw('box',p[0],y,p[1],w,h,d,tint,heading)};
     const o=(dx,y,dz,w,h,d,tint)=>{const p=at(dx,dz);draw('ball',p[0],y,p[1],w,h,d,tint)};
     const p=at(0,0);draw('cyl',p[0],.012,p[1],.64,.012,.38,'#839d83');
     for(const sign of [-1,1]){
-      const stride=walking?cycle*sign*.16:0,footLift=walking?Math.max(0,cycle*sign)*.12:0;
+      const stride=walking?cycle*sign*.16*walkAmount:0,footLift=walking?Math.max(0,cycle*sign)*.12*walkAmount:0;
       // A seated character has horizontal thighs, bent knees and feet on the floor.
       b(sign*.13,.31+sit*.17,-.03-sit*.18+stride*.55,.16,.42-sit*.24,.19+sit*.30,'#343c3c');
       b(sign*.13,.26,-.04-sit*.42+stride,.15,.43,.16,'#343c3c');
       o(sign*.13,.07+footLift,-.14-sit*.43+stride,.22,.12,.30,'#252b2c');
     }
-    b(0,.89+sit*.09+bob,0,.45,.60,.30,'#e8e6d6');
-    b(0,.86+sit*.09+bob,.16,.31,.20,.035,accent);
+    b(0,.88+sit*.08+bob,0,.48,.58,.32,['#eee9db','#d9e5d9','#f0e4cf','#e5e5d9'][variant%4]);
+    b(0,.85+sit*.08+bob,.17,.31,.22,.035,accent);
+    b(0,1.12+sit*.08+bob,-.16,.29,.045,.025,'#fff5dc');
     for(const sign of [-1,1]){
-      const swing=walking?cycle*sign*.12:activity?Math.sin(gait*2+sign)*.035:0;
-      b(sign*.30,.85+sit*.06+bob+swing,-.02-sit*.11,.15,.42,.17,'#e8e6d6');
+      const swing=walking?cycle*sign*.12*walkAmount:coffee&&sign===1?.12:activity?Math.sin(gait*2+sign)*.035:0;
+      b(sign*.30,.85+sit*.06+bob+swing,-.02-sit*.11,.16,.42,.18,'#eee9db');
       o(sign*.31,.61+sit*.06+bob+swing,-.03-sit*.22,.15,.15,.15,'#c69b7f');
     }
-    o(0,1.39+sit*.08+bob,0,.62,.59,.61,'#d4ac8e');
-    o(0,1.62+sit*.08+bob,.06,.68,.38,.66,'#252321');
-    b(0,1.61+sit*.08+bob,-.24,.51,.10,.10,'#292522');
-    for(const sign of [-1,1])o(sign*.12,1.38+sit*.08+bob,-.28,.036,.042,.028,'#242928');
+    // Larger head, layered hair and facial features read clearly at mobile scale.
+    o(0,1.41+sit*.08+bob,0,.78,.72,.73,['#d4ac8e','#e2bc9b','#bb896f','#d6a789'][variant%4]);
+    o(0,1.70+sit*.08+bob,.07,.82,.43,.77,['#242420','#463029','#32241e','#292a25'][variant%4]);
+    for(const sign of [-1,1]){
+      o(sign*.37,1.44+sit*.08+bob,.02,.13,.23,.15,'#c99e82');
+      o(sign*.15,1.43+sit*.08+bob,-.354,.047,.055,.028,'#252423');
+      o(sign*.14,1.45+sit*.08+bob,-.377,.016,.016,.014,'#f8f4e9');
+    }
+    b(0,1.25+sit*.08+bob,-.37,.12,.021,.013,'#8c5d53');
+    b(0,1.70+sit*.08+bob,-.275,.68,.13,.14,['#242420','#463029','#32241e','#292a25'][variant%4]);
+    if(coffee){const hand=at(.32,-.25);draw('cyl',hand[0],.79+sit*.06+bob,hand[1],.18,.21,.18,'#f1e7d0');draw('cyl',hand[0],.90+sit*.06+bob,hand[1],.13,.025,.13,'#6e482e')}
     if(activity&&sit>.9)o(.20,1.69+sit*.08+bob,-.09,.08,.08,.08,'#d6b771');
   }
   let canvas,renderer,overlay,labels,scene,raf,last=0,yaw=.71,pitch=.64,zoom=25,drag=null;
   const people=new Map();
+  function journey(p,stage){
+    p.stage=stage;
+    if(stage==='to_machine')p.path=[{x:p.x,z:Math.min(5.1,p.z+1.2)},{x:7.7,z:4.5},{x:7.7,z:-4.9},{x:8.35,z:-4.88}];
+    else if(stage==='to_table')p.path=[{x:7.5,z:-4.8},{x:7.5,z:-2.25},{x:CAFE_SEATS[p.seatIndex].x,z:CAFE_SEATS[p.seatIndex].z}];
+    else if(stage==='to_desk')p.path=[{x:7.7,z:-2.2},{x:7.7,z:4.5},{x:p.home.x,z:Math.min(5.1,p.home.z+2.1)},{x:p.home.x,z:p.home.z+.95}];
+    else p.path=[];
+    p.target=p.path[0]||{x:p.x,z:p.z};
+  }
   function project(vp,p,w,h){const x=p[0],y=p[1],z=p[2],q=[vp[0]*x+vp[4]*y+vp[8]*z+vp[12],vp[1]*x+vp[5]*y+vp[9]*z+vp[13],vp[3]*x+vp[7]*y+vp[11]*z+vp[15]];return[(q[0]/q[2]+1)*w/2,(1-q[1]/q[2])*h/2]}
   function sync(){
     const agents=arr(window.S?.agents).filter(a=>a.enabled!==false).slice(0,16);
@@ -195,26 +222,28 @@
     for(const [id,p] of people)if(!keys.has(id)){p.button.remove();people.delete(id)}
     agents.forEach((agent,index)=>{
       const id=String(agent.id),existing=people.get(id),place=existing?.home||PLACES[index]||{x:-7+(index%4)*4.5,z:-3+Math.floor(index/4)*3.2};
-      let p=existing;if(!p){const button=document.createElement('button');button.type='button';button.className='office3dAgent';button.innerHTML='<span class="office3dBubble" hidden></span><b></b><small></small>';button.addEventListener('click',()=>{if(window.S)window.S.selectedAgentId=id;const title=$('#workPanelTitle');if(title)title.textContent=people.get(id)?.agent.name||'Agente';openPanel('chat')});labels.appendChild(button);p={x:place.x,z:place.z+1,button,gait:0,pose:1,heading:0,home:place,nextBreakAt:Date.now()+(index===agents.length-1?1000:47000+index*21000),breakUntil:0,path:[],destination:'desk'};people.set(id,p)}
+      let p=existing;if(!p){const button=document.createElement('button');button.type='button';button.className='office3dAgent';button.innerHTML='<span class="office3dBubble" hidden></span><b></b><small></small>';button.addEventListener('click',()=>{if(window.S)window.S.selectedAgentId=id;const title=$('#workPanelTitle');if(title)title.textContent=people.get(id)?.agent.name||'Agente';openPanel('chat')});labels.appendChild(button);p={x:place.x,z:place.z+.95,button,gait:0,pose:1,heading:0,home:place,nextBreakAt:Date.now()+(index===agents.length-1?1400:47000+index*21000),stage:'desk',path:[],target:{x:place.x,z:place.z+.95},seatIndex:0,stageUntil:0,walkAmount:0};people.set(id,p)}
       p.agent=agent;p.home=place;p.state=status(agent);
       const now=Date.now();
-      if(p.state.job){p.breakUntil=0;p.nextBreakAt=Math.max(p.nextBreakAt,now+45000)}
-      else if(now>=p.nextBreakAt&&now>=p.breakUntil){p.breakUntil=now+42000;p.nextBreakAt=now+145000+index*13000}
-      const breakTime=!p.state.job&&now<p.breakUntil;
-      const latest=arr(window.S?.coordination).filter(c=>String(c.from_agent_id)===id&&now/1000-Number(c.created_at||0)<20).sort((a,b)=>Number(b.created_at)-Number(a.created_at))[0];
+      if(p.state.job){if(!['desk','to_desk'].includes(p.stage))journey(p,'to_desk');p.nextBreakAt=Math.max(p.nextBreakAt,now+45000)}
+      else if(now>=p.nextBreakAt&&p.stage==='desk'){
+        const occupied=new Set([...people.values()].filter(other=>other!==p&&['to_table','table'].includes(other.stage)).map(other=>other.seatIndex));
+        const open=[0,1,2].find(i=>!occupied.has(i));
+        if(open!==undefined){p.seatIndex=open;journey(p,'to_machine');p.nextBreakAt=now+145000+index*13000}
+      }
+      const breakTime=!['desk','to_desk'].includes(p.stage);
+      const latest=arr(window.S?.coordination).filter(c=>String(c.from_agent_id)===id&&now/1000-Number(c.created_at||0)<28).sort((a,b)=>Number(b.created_at)-Number(a.created_at))[0];
       const bubble=p.button.querySelector('.office3dBubble');
       const partner=arr(window.S?.agents).find(a=>String(a.id)===String(latest?.to_agent_id))?.name||'Equipe';
       // Coordination events prove the exchange; captions never expose raw model output.
-      const speech=latest?({delegation:`${partner}, organizei o plano. Vamos executar?`,result:`${partner}, concluí minha parte. Pode conferir?`,handoff:`${partner}, revise este resultado, por favor.`}[latest.event_type]||`${partner}, temos uma atualização da tarefa.`):'';
-      bubble.hidden=!speech;if(speech&&bubble.textContent!==speech)bubble.textContent=speech;
-      const destination=breakTime?'cafe':'desk';
-      if(destination!==p.destination){
-        p.destination=destination;
-        p.path=destination==='cafe'?[{x:p.x,z:Math.min(5.2,p.z+1.3)},{x:7.7,z:4.6},{x:7.7,z:-2.35},{x:5.6,z:-2.42}]:[{x:7.7,z:-2.35},{x:7.7,z:4.6},{x:place.x,z:Math.min(5.2,place.z+2.3)},{x:place.x,z:place.z+1}];
+      let speech=latest?(latest.event_type==='conversation'?String(latest.summary||'').replace(/<think>[\s\S]*?<\/think>/gi,'').trim().slice(0,120):({delegation:`${partner}, organizei o plano. Vamos executar?`,result:`${partner}, concluí minha parte. Pode conferir?`,handoff:`${partner}, revise este resultado, por favor.`}[latest.event_type]||`${partner}, temos uma atualização da tarefa.`)):'';
+      if(!speech&&p.stage==='table'){
+        const others=[...people.values()].filter(other=>other!==p&&other.stage==='table');
+        if(others.length&&Math.floor(now/4500)%2===index%2)speech=`${others[0].agent?.name||'Equipe'}, pausa para um café?`;
       }
-      p.target=p.path[0]||(breakTime?{x:5.6,z:-2.42}:{x:place.x,z:place.z+1});
+      bubble.hidden=!speech;if(speech&&bubble.textContent!==speech)bubble.textContent=speech;
       const name=agent.name||agent.role_label||'Agente';
-      const label=breakTime?'No café':p.state.label;
+      const label=breakTime?(p.stage==='brewing'?'Pegando café':p.stage==='table'?'No café':'Indo ao café'):p.state.label;
       if(p.button.querySelector('b').textContent!==name)p.button.querySelector('b').textContent=name;
       if(p.button.querySelector('small').textContent!==label)p.button.querySelector('small').textContent=label;
       p.button.title=name+' · '+p.state.label;
@@ -234,8 +263,8 @@
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
     const {gl,u,draw}=renderer;
     const aspect=rect.width/rect.height,eye=[Math.sin(yaw)*zoom*Math.cos(pitch),zoom*Math.sin(pitch),Math.cos(yaw)*zoom*Math.cos(pitch)];
-    const height=Math.max(19,Math.min(34,22/aspect))*zoom/25;
-    const vp=multiply(ortho(height*aspect,height),view(eye,[0,.8,0]));
+    const height=(aspect<.7?28:Math.max(19,Math.min(34,22/aspect)))*zoom/25;
+    const vp=multiply(ortho(height*aspect,height),view(eye,[aspect<.7?1.4:0,.8,0]));
     if(renderer.software)renderer.begin(vp,w,h);
     else{gl.viewport(0,0,w,h);gl.clearColor(.055,.075,.075,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(u.vp,false,vp)}
     sceneRoom(draw);
@@ -243,13 +272,20 @@
     for(const p of people.values()){
       const dx=p.target.x-p.x,dz=p.target.z-p.z,dist=Math.hypot(dx,dz);
       const walking=dist>.045;
-      if(walking){const move=Math.min(dist,dt*2.1);p.x+=dx/dist*move;p.z+=dz/dist*move;const heading=Math.atan2(-dx,-dz);p.heading+=Math.atan2(Math.sin(heading-p.heading),Math.cos(heading-p.heading))*Math.min(1,dt*7)}
-      else if(p.path.length){p.path.shift();p.target=p.path[0]||(p.destination==='cafe'?{x:5.6,z:-2.42}:{x:p.home.x,z:p.home.z+1})}
-      const seated=!walking&&!p.path.length;
+      p.walkAmount+=((walking?1:0)-p.walkAmount)*Math.min(1,dt*8);
+      if(walking){const move=Math.min(dist,dt*1.75);p.x+=dx/dist*move;p.z+=dz/dist*move;const heading=Math.atan2(-dx,-dz);p.heading+=Math.atan2(Math.sin(heading-p.heading),Math.cos(heading-p.heading))*Math.min(1,dt*6)}
+      else if(p.path.length){p.path.shift();p.target=p.path[0]||{x:p.x,z:p.z}}
+      else if(p.stage==='to_machine'){p.stage='brewing';p.stageUntil=Date.now()+3200;p.heading=0}
+      else if(p.stage==='brewing'&&Date.now()>p.stageUntil)journey(p,'to_table');
+      else if(p.stage==='to_table'){p.stage='table';p.stageUntil=Date.now()+26000;p.heading=CAFE_SEATS[p.seatIndex].heading}
+      else if(p.stage==='table'&&Date.now()>p.stageUntil)journey(p,'to_desk');
+      else if(p.stage==='to_desk'){p.stage='desk';p.heading=0}
+      const seated=!walking&&!p.path.length&&['desk','table'].includes(p.stage);
       p.pose+=((seated?1:0)-p.pose)*Math.min(1,dt*6);
-      if(seated)p.heading+=Math.atan2(Math.sin(-p.heading),Math.cos(-p.heading))*Math.min(1,dt*5);
+      if(seated){const facing=p.stage==='table'?CAFE_SEATS[p.seatIndex].heading:0;p.heading+=Math.atan2(Math.sin(facing-p.heading),Math.cos(facing-p.heading))*Math.min(1,dt*5)}
       p.gait+=dt*(walking?9:1.5);
-      worker(draw,p.x,p.z,p.pose,p.gait,!!p.state.job,['#b8a071','#82ab8d','#b797a6','#c8a478'][n++%4],p.heading);
+      const variant=n++%4;
+      worker(draw,p.x,p.z,p.pose,p.gait,!!p.state.job,['#b8a071','#82ab8d','#b797a6','#c8a478'][variant],p.heading,['to_table','table'].includes(p.stage),variant,p.walkAmount);
       const [px,py]=project(vp,[p.x,1.9,p.z],rect.width,rect.height);
       p.button.style.transform='translate(-50%,-100%) translate('+px.toFixed(1)+'px,'+py.toFixed(1)+'px)';
     }

@@ -73,7 +73,18 @@ body.officeImmersive #genericModal,body.officeImmersive #modalBackdrop{z-index:1
 /* Reset legacy fixed dimensions so a rotation cannot retain the old shell width. */
 body.officeImmersive #shell,body.officeImmersive .workspace,body.officeImmersive .content{width:100%!important;min-width:0!important;max-width:none!important;margin:0!important}
 body.officeImmersive #officeCanvas.office3dRoom{aspect-ratio:auto!important;transform:none!important}
-body.officeImmersive #workPanel{flex-direction:column!important;background:#0c0f14!important;overflow:hidden!important}
+body.officeImmersive #workPanel{flex-direction:column!important;background:rgba(13,21,22,.78)!important;backdrop-filter:blur(17px) saturate(1.2);-webkit-backdrop-filter:blur(17px) saturate(1.2);border:1px solid rgba(194,218,197,.24)!important;overflow:hidden!important}
+body.officeImmersive #workPanel .workHead,body.officeImmersive #workPanel .workTabs{background:rgba(18,31,29,.52)}
+body.officeImmersive #workPanel .composer{background:rgba(28,43,40,.88);border-color:rgba(193,217,197,.26)}
+body.officeImmersive #workPanel .chatMessages{scroll-behavior:auto}
+body.officeImmersive #workPanel [data-work-panel="browser"]{overflow:auto;gap:7px;padding:10px}
+body.officeImmersive #workPanel .workBrowserBar{display:flex;gap:6px;width:100%}
+body.officeImmersive #workPanel .workBrowserBar input{flex:1;min-width:0;height:39px;padding:0 10px;border:1px solid #657e6c;border-radius:9px;background:#15221f;color:#f4f2e7;font-size:16px;outline:0}
+body.officeImmersive #workPanel .workBrowserBar input:focus{border-color:#d9c28d}
+body.officeImmersive #workPanel .workBrowserBar button,body.officeImmersive #workPanel .workBrowserActions button{height:39px;padding:0 12px;border:1px solid #7a987f;border-radius:9px;background:#30483a;color:#f4f0df;font-weight:700}
+body.officeImmersive #workPanel .workBrowserActions{display:flex;align-items:center;gap:10px;color:#c3d8c7;font-size:11px}
+body.officeImmersive #workPanel .workBrowser{width:100%;height:auto;min-height:170px;flex:1;margin:0;border-color:#44584a;background:#14201c}
+body.officeImmersive #workPanel .workBrowser img{object-fit:contain}
 body.officeImmersive #workPanel .workHead{flex:0 0 62px;width:100%;min-width:0}
 body.officeImmersive #workPanel .workTabs{flex:0 0 42px;width:100%;min-width:0}
 body.officeImmersive #workPanel .workTab.active{flex:1 1 auto;width:100%;min-width:0;min-height:0}

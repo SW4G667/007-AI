@@ -2,7 +2,7 @@ name: Verify Office interactions
 on:
   push:
     branches: [recovery-chat-office-2026-10-09, main]
-    paths: ['tests/office-browser.cjs', '.github/workflows/verify-office-browser.yml', 'hf-space/ui-v10-office*', 'hf-space/ui-v9-office-state.js']
+    paths: ['tests/office-browser.cjs', '.github/workflows/verify-office-browser.yml', 'hf-space/ui-v10-office*', 'hf-space/ui-v9-office-state.js', 'hf-space/ui-v8.js', 'hf-space/ui-v6.js', 'hf-space/index.html']
 permissions:
   contents: read
 jobs:
