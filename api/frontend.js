@@ -1,5 +1,5 @@
 const HUB='https://huggingface.co/spaces/china12n/007-ai-agent-runtime/resolve/main';
-const VERSION='96';
+const VERSION='97';
 const ROUTES=new Set(['home','office','agents','tasks','automations','projects','browser','files','crm','integrations','notifications','team','settings']);
 const ASSETS={
   index:['index.html','text/html; charset=utf-8','no-cache'],
@@ -27,10 +27,13 @@ function injectV9(html,requestedRoute){
   else out=out.replace('</head>',`  <link rel="stylesheet" href="/ui-v7.css?v=${VERSION}" />\n</head>`);
   if(out.includes('/ui-v9.css'))out=out.replace(/\/ui-v9\.css\?v=\d+/g,`/ui-v9.css?v=${VERSION}`);
   else out=out.replace('</head>',`  <link rel="stylesheet" href="/ui-v9.css?v=${VERSION}" />\n</head>`);
+  if(out.includes('/ui-v10-office.css'))out=out.replace(/\/ui-v10-office\.css\?v=\d+/g,`/ui-v10-office.css?v=${VERSION}`);
+  else out=out.replace('</head>',`  <link rel="stylesheet" href="/ui-v10-office.css?v=${VERSION}" />\n</head>`);
   out=script(out,'/ui-v7.js');
   out=script(out,'/ui-v9.js');
   out=script(out,'/ui-v9-chat.js');
   out=script(out,'/ui-v9-office-state.js');
+  out=script(out,'/ui-v10-office-3d.js');
   // Keep these entry points in sync even while the legacy shell HTML still comes from HF.
   out=out.replace(
     '<div class="pageHeadActions"><button class="softBtn" data-route="browser">Abrir Browser</button><button class="softBtn" data-compose="1">Dar tarefa</button></div>',
@@ -64,9 +67,10 @@ export default async function handler(req,res){
     res.setHeader('Content-Type',spec[1]);
     res.setHeader('Cache-Control',spec[2]);
     res.setHeader('X-Content-Type-Options','nosniff');
-    res.setHeader('X-007-Frontend','v9-office-94');
+    res.setHeader('X-007-Frontend','v10-office-97');
     res.end(body);
   }catch(error){
     res.status(502).json({error:'Frontend asset bridge unavailable',asset:key,message:error?.message||'bridge error'});
   }
 }
+
