@@ -65,10 +65,11 @@ async function main() {
           assert.ok(sizes.every(w => w <= 80), 'Agent labels stay compact: ' + sizes);
         }
         await page.evaluate(() => {
-          window.S.coordination.push({ id: 'visual-coordination-test-' + Date.now(), from_agent_id: window.S.agents[0].id,
+          window.S.coordination.push({ id: 'visual-coordination-test-' + Date.now(), event_type: 'delegation', from_agent_id: window.S.agents[0].id,
             to_agent_id: window.S.agents[1].id, summary: 'Podemos revisar esta etapa juntos.', created_at: Date.now() / 1000 });
         });
         await page.locator('.office3dBubble:visible').first().waitFor();
+        assert.ok((await page.locator('.office3dBubble:visible').first().innerText()).includes('Vamos executar?'), 'Visible speech is a safe caption of a real exchange');
         await page.screenshot({ path: '/tmp/office-evidence/' + mode + '-' + name + '-scene.png' });
         await page.locator('.office3dAgent').first().tap();
         await page.waitForFunction(() => document.querySelector('#workPanel').classList.contains('open'));

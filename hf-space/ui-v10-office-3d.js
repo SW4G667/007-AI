@@ -203,7 +203,9 @@
       const breakTime=!p.state.job&&now<p.breakUntil;
       const latest=arr(window.S?.coordination).filter(c=>String(c.from_agent_id)===id&&now/1000-Number(c.created_at||0)<20).sort((a,b)=>Number(b.created_at)-Number(a.created_at))[0];
       const bubble=p.button.querySelector('.office3dBubble');
-      const speech=String(latest?.summary||'').replace(/<think>[\s\S]*?<\/think>/gi,'').replace(/\s+/g,' ').trim().slice(0,85);
+      const partner=arr(window.S?.agents).find(a=>String(a.id)===String(latest?.to_agent_id))?.name||'Equipe';
+      // Coordination events prove the exchange; captions never expose raw model output.
+      const speech=latest?({delegation:`${partner}, organizei o plano. Vamos executar?`,result:`${partner}, concluí minha parte. Pode conferir?`,handoff:`${partner}, revise este resultado, por favor.`}[latest.event_type]||`${partner}, temos uma atualização da tarefa.`):'';
       bubble.hidden=!speech;if(speech&&bubble.textContent!==speech)bubble.textContent=speech;
       const destination=breakTime?'cafe':'desk';
       if(destination!==p.destination){
