@@ -31,6 +31,9 @@ body.officeImmersive #sideScrim.open{z-index:140}
 .office3dNav #office3dMenu{font-size:17px;line-height:1;padding:5px 10px}
 .office3dNav #office3dChat{border-color:#829a8a}
 .office3dNav small{padding:3px 6px;background:rgba(16,24,21,.7);border-radius:5px;color:#d5e0cf;font-size:10px;line-height:1.2}
+.office3dCoffeeMenu{display:grid;gap:3px;max-height:230px;overflow:auto;padding:7px;border:1px solid #697d69;border-radius:10px;background:#1d2c25;box-shadow:0 10px 30px #0008}
+.office3dCoffeeMenu[hidden]{display:none}
+.office3dCoffeeMenu button{width:100%;font-size:10px;letter-spacing:0;text-align:left;white-space:nowrap}
 .office3dZoom{position:absolute;right:16px;bottom:24px;z-index:9;display:flex;gap:5px}
 .office3dZoom button{width:34px;height:34px;border:1px solid rgba(205,214,191,.45);border-radius:9px;background:rgba(20,29,25,.87);color:#eee;font-size:18px}
 .office3dHint{position:absolute;bottom:18px;left:18px;z-index:2;color:#f1f2e7;font-size:11px;text-shadow:0 1px 4px #10201c;pointer-events:none}
