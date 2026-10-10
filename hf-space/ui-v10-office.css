@@ -17,9 +17,12 @@ body.officeImmersive #sideScrim.open{z-index:140}
 #office3dCanvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 #office3dCanvas:active{cursor:grabbing}
 .office3dLabels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:3}
-.office3dAgent{position:absolute;left:0;top:0;z-index:1;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:64px;max-width:134px;padding:4px 7px;border:1px solid rgba(215,215,191,.52);border-radius:8px;background:rgba(18,26,23,.91);box-shadow:0 3px 11px rgba(0,0,0,.35);color:#f7f3e5;text-align:center;pointer-events:auto;white-space:nowrap}
-.office3dAgent b{max-width:120px;overflow:hidden;text-overflow:ellipsis;font-size:11px;line-height:1.1;font-weight:800}
-.office3dAgent small{font-size:9px;color:#c1ddbc;line-height:1.15}
+.office3dAgent{position:absolute;left:0;top:0;z-index:1;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0;max-width:102px;padding:2px 5px;border:1px solid rgba(215,215,191,.45);border-radius:12px;background:rgba(18,26,23,.91);box-shadow:0 3px 9px rgba(0,0,0,.3);color:#f7f3e5;text-align:center;pointer-events:auto;white-space:nowrap}
+.office3dAgent b{max-width:92px;overflow:hidden;text-overflow:ellipsis;font-size:9px;line-height:1.1;font-weight:800}
+.office3dAgent small{font-size:7px;color:#c1ddbc;line-height:1.1}
+.office3dBubble{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);width:max-content;max-width:min(175px,38vw);padding:7px 9px;border-radius:9px;background:#fffdf4;color:#252822;box-shadow:0 4px 17px #1119;font-size:9px;font-weight:650;line-height:1.3;white-space:normal;overflow-wrap:anywhere;pointer-events:none}
+.office3dBubble:after{content:"";position:absolute;left:50%;bottom:-5px;width:9px;height:9px;background:#fffdf4;transform:translateX(-50%) rotate(45deg)}
+.office3dBubble[hidden]{display:none}
 .office3dAgent[data-mode="working"] small,.office3dAgent[data-mode="browsing"] small,.office3dAgent[data-mode="coding"] small{color:#e8d18d}
 .office3dAgent[data-mode="waiting"] small{color:#eab4a2}
 .office3dAgent:hover,.office3dAgent:focus-visible{outline:2px solid #f0c788;outline-offset:2px;background:#263b31}
@@ -31,9 +34,6 @@ body.officeImmersive #sideScrim.open{z-index:140}
 .office3dNav #office3dMenu{font-size:17px;line-height:1;padding:5px 10px}
 .office3dNav #office3dChat{border-color:#829a8a}
 .office3dNav small{padding:3px 6px;background:rgba(16,24,21,.7);border-radius:5px;color:#d5e0cf;font-size:10px;line-height:1.2}
-.office3dCoffeeMenu{display:grid;gap:3px;max-height:230px;overflow:auto;padding:7px;border:1px solid #697d69;border-radius:10px;background:#1d2c25;box-shadow:0 10px 30px #0008}
-.office3dCoffeeMenu[hidden]{display:none}
-.office3dCoffeeMenu button{width:100%;font-size:10px;letter-spacing:0;text-align:left;white-space:nowrap}
 .office3dZoom{position:absolute;right:16px;bottom:24px;z-index:9;display:flex;gap:5px}
 .office3dZoom button{width:34px;height:34px;border:1px solid rgba(205,214,191,.45);border-radius:9px;background:rgba(20,29,25,.87);color:#eee;font-size:18px}
 .office3dHint{position:absolute;bottom:18px;left:18px;z-index:2;color:#f1f2e7;font-size:11px;text-shadow:0 1px 4px #10201c;pointer-events:none}
@@ -48,9 +48,9 @@ body.officeImmersive #genericModal,body.officeImmersive #modalBackdrop{z-index:1
   .office3dNav{top:8px;left:8px;gap:4px}
   .office3dNav button,.office3dNav strong{padding:5px 7px;font-size:9px}
   .office3dNav #office3dMenu{font-size:16px}
-  .office3dAgent{padding:3px 5px;max-width:88px}
-  .office3dAgent b{font-size:9px;max-width:80px}
-  .office3dAgent small{font-size:8px}
+  .office3dAgent{padding:2px 4px;max-width:78px}
+  .office3dAgent b{font-size:8px;max-width:72px}
+  .office3dAgent small{font-size:7px}
   .office3dHint{left:8px;bottom:12px;max-width:55%;font-size:9px}
   .office3dZoom{right:8px;bottom:10px}
   body.officeImmersive #workPanel,body.officeImmersive[data-office-tab="browser"] #workPanel{left:0!important;right:0!important;top:auto!important;bottom:0!important;width:100%!important;height:55dvh!important;min-height:160px!important;border-radius:16px 16px 0 0!important;transform:translateY(100%)!important}
@@ -81,15 +81,14 @@ body.officeImmersive #workPanel .workTabs button{font-size:12px}
 body.officeImmersive #workPanel .conversationButton b{font-size:13px}
 body.officeImmersive #workPanel .composer textarea{font-size:16px!important}
 body.officeImmersive #workPanel .composerFoot select{font-size:11px;min-width:0;max-width:122px}
-.office3dAgent{min-height:38px;touch-action:manipulation}
+.office3dAgent{min-height:24px;touch-action:manipulation}
 .office3dNav button{min-height:36px;touch-action:manipulation}
 .office3dZoom button{width:40px;height:40px;touch-action:manipulation}
 @media(max-width:720px) and (orientation:portrait){
-  .office3dNav{right:8px;max-width:none;display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px;top:max(8px,env(safe-area-inset-top));}
-  .office3dNav strong{flex:1;max-width:none;min-width:65%}
-  .office3dNav small{flex-basis:100%;background:transparent}
-  .office3dCoffeeMenu{position:absolute;top:100%;left:0;max-width:100%}
-  .office3dAgent{min-width:60px;max-width:92px}
+  .office3dNav{right:auto;max-width:155px;display:flex;flex-direction:column;align-items:flex-start;flex-wrap:nowrap;gap:4px;top:max(8px,env(safe-area-inset-top));}
+  .office3dNav strong{flex:none;max-width:155px;min-width:0}
+  .office3dNav small{flex:none;background:rgba(16,24,21,.7)}
+  .office3dAgent{min-width:0;max-width:78px}
   .office3dHint{bottom:max(14px,env(safe-area-inset-bottom))}
 }
 @media(max-height:430px) and (orientation:landscape){

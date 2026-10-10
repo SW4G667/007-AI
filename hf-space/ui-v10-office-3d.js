@@ -138,9 +138,11 @@
   function desk(draw,x,z){
     const b=(...a)=>draw('box',...a),c=(...a)=>draw('cyl',...a);
     c(x,.012,z,.0+2.35,.015,1.8,'#8eaa8b');
-    b(x,.34,z-.35,1.72,.7,.12,'#293c33');
-    b(x-.82,.39,z,.11,.78,.9,'#2d4136');
-    b(x+.82,.39,z,.11,.78,.9,'#2d4136');
+    // Three substantial cubicle walls frame each station like the reference room.
+    b(x, .78,z-.77,2.1,1.56,.12,'#2d4438');
+    b(x-1.02,.78,z-.08,.12,1.56,1.5,'#30483c');
+    b(x+1.02,.78,z-.08,.12,1.56,1.5,'#30483c');
+    b(x,.30,z+.24,1.72,.6,.12,'#293c33');
     b(x,.77,z,1.68,.09,1.05,'#ece5cb');
     b(x,.92,z-.28,.5,.42,.4,'#e5dcc5');
     b(x,1.01,z-.045,.41,.28,.025,'#8bc5ac');
@@ -150,29 +152,32 @@
     // Chair stays in scene even when the worker stands.
     chair(draw,x,z+.95);
   }
-  function worker(draw,x,z,kind,step,activity,accent){
-    const b=(...a)=>draw('box',...a),o=(...a)=>draw('ball',...a),c=(...a)=>draw('cyl',...a);
-    const walking=kind==='walking',sitting=kind==='sitting';
-    const sway=walking?Math.sin(step*10)*.12:0;
-    const lift=sitting?-.27:0;
-    c(x,.012,z,.64,.012,.38,'#839d83');
+  function worker(draw,x,z,pose,gait,activity,accent,heading){
+    const sit=clamp(pose,0,1),walking=sit<.2,cycle=Math.sin(gait),bob=walking?Math.abs(cycle)*.055:Math.sin(gait*.35)*.012;
+    const ca=Math.cos(heading),sa=Math.sin(heading);
+    const at=(dx,dz)=>[x+dx*ca+dz*sa,z-dx*sa+dz*ca];
+    const b=(dx,y,dz,w,h,d,tint)=>{const p=at(dx,dz);draw('box',p[0],y,p[1],w,h,d,tint,heading)};
+    const o=(dx,y,dz,w,h,d,tint)=>{const p=at(dx,dz);draw('ball',p[0],y,p[1],w,h,d,tint)};
+    const p=at(0,0);draw('cyl',p[0],.012,p[1],.64,.012,.38,'#839d83');
     for(const sign of [-1,1]){
-      b(x+sign*.13,.26+lift*.3+sway*sign*.3,z+.015, .15,.46,.16,'#343c3c',sway*sign);
-      o(x+sign*.13,.075+Math.max(0,sway*sign*.3),z+.09,.21,.12,.29,'#252b2c');
+      const stride=walking?cycle*sign*.16:0,footLift=walking?Math.max(0,cycle*sign)*.12:0;
+      // A seated character has horizontal thighs, bent knees and feet on the floor.
+      b(sign*.13,.31+sit*.17,-.03-sit*.18+stride*.55,.16,.42-sit*.24,.19+sit*.30,'#343c3c');
+      b(sign*.13,.26,-.04-sit*.42+stride,.15,.43,.16,'#343c3c');
+      o(sign*.13,.07+footLift,-.14-sit*.43+stride,.22,.12,.30,'#252b2c');
     }
-    b(x,.87+lift,z,.43,.58,.28,'#e8e6d6');
-    b(x,.82+lift,z+.16,.3,.22,.035,accent);
+    b(0,.89+sit*.09+bob,0,.45,.60,.30,'#e8e6d6');
+    b(0,.86+sit*.09+bob,.16,.31,.20,.035,accent);
     for(const sign of [-1,1]){
-      const arm=activity&&sitting?Math.sin(step*7+sign)*.07:walking?sway*sign*.15:0;
-      b(x+sign*.3,.84+lift+arm,z+.08,.14,.43,.16,'#e8e6d6',arm);
-      o(x+sign*.31,.58+lift+arm,z+.08,.14,.15,.14,'#c69b7f');
+      const swing=walking?cycle*sign*.12:activity?Math.sin(gait*2+sign)*.035:0;
+      b(sign*.30,.85+sit*.06+bob+swing,-.02-sit*.11,.15,.42,.17,'#e8e6d6');
+      o(sign*.31,.61+sit*.06+bob+swing,-.03-sit*.22,.15,.15,.15,'#c69b7f');
     }
-    o(x,1.39+lift+Math.sin(step*2)*.018,z,.58,.55,.58,'#d4ac8e');
-    o(x,1.61+lift+Math.sin(step*2)*.018,z-.07,.65,.37,.62,'#252321');
-    // Hair fringe, tiny face, and cap form a small three-dimensional chibi silhouette.
-    b(x,1.61+lift,z+.23,.48,.09,.09,'#292522');
-    for(const sign of [-1,1])o(x+sign*.105,1.39+lift,z+.271,.035,.04,.025,'#242928');
-    if(activity&&sitting)o(x+.19,1.69+lift,z-.04,.08,.08,.08,'#d6b771');
+    o(0,1.39+sit*.08+bob,0,.62,.59,.61,'#d4ac8e');
+    o(0,1.62+sit*.08+bob,.06,.68,.38,.66,'#252321');
+    b(0,1.61+sit*.08+bob,-.24,.51,.10,.10,'#292522');
+    for(const sign of [-1,1])o(sign*.12,1.38+sit*.08+bob,-.28,.036,.042,.028,'#242928');
+    if(activity&&sit>.9)o(.20,1.69+sit*.08+bob,-.09,.08,.08,.08,'#d6b771');
   }
   let canvas,renderer,overlay,labels,scene,raf,last=0,yaw=.71,pitch=.64,zoom=25,drag=null;
   const people=new Map();
@@ -183,11 +188,22 @@
     for(const [id,p] of people)if(!keys.has(id)){p.button.remove();people.delete(id)}
     agents.forEach((agent,index)=>{
       const id=String(agent.id),place=PLACES[index]||{x:-7+(index%4)*4.5,z:-3+Math.floor(index/4)*3.2};
-      let p=people.get(id);if(!p){const button=document.createElement('button');button.type='button';button.className='office3dAgent';button.innerHTML='<b></b><small></small>';button.addEventListener('click',()=>{if(window.S)window.S.selectedAgentId=id;const title=$('#workPanelTitle');if(title)title.textContent=people.get(id)?.agent.name||'Agente';openPanel('chat')});labels.appendChild(button);p={x:place.x,z:place.z+1,button,step:0};people.set(id,p)}
+      let p=people.get(id);if(!p){const button=document.createElement('button');button.type='button';button.className='office3dAgent';button.innerHTML='<span class="office3dBubble" hidden></span><b></b><small></small>';button.addEventListener('click',()=>{if(window.S)window.S.selectedAgentId=id;const title=$('#workPanelTitle');if(title)title.textContent=people.get(id)?.agent.name||'Agente';openPanel('chat')});labels.appendChild(button);p={x:place.x,z:place.z+1,button,gait:0,pose:1,heading:0,nextBreakAt:Date.now()+(index===agents.length-1?1000:47000+index*21000),breakUntil:0,path:[],destination:'desk'};people.set(id,p)}
       p.agent=agent;p.home=place;p.state=status(agent);
-      const breakTime=!!window.S?.officeCoffeeBreaks?.[agent.id]&&!p.state.job;
-      const meeting=arr(window.S?.coordination).some(c=>c.job_id===p.state.job?.id&&Date.now()/1000-Number(c.created_at||0)<7&&(c.from_agent_id===id||c.to_agent_id===id));
-      p.target=breakTime?{x:7.3,z:-4.6}:meeting?{x:5.6+(index%2?-.7:.7),z:-2.45}:{x:place.x,z:place.z+1};
+      const now=Date.now();
+      if(p.state.job){p.breakUntil=0;p.nextBreakAt=Math.max(p.nextBreakAt,now+45000)}
+      else if(now>=p.nextBreakAt&&now>=p.breakUntil){p.breakUntil=now+18000;p.nextBreakAt=now+95000+index*13000}
+      const breakTime=!p.state.job&&now<p.breakUntil;
+      const latest=arr(window.S?.coordination).filter(c=>String(c.from_agent_id)===id&&now/1000-Number(c.created_at||0)<20).sort((a,b)=>Number(b.created_at)-Number(a.created_at))[0];
+      const bubble=p.button.querySelector('.office3dBubble');
+      const speech=String(latest?.summary||'').replace(/<think>[\s\S]*?<\/think>/gi,'').replace(/\s+/g,' ').trim().slice(0,85);
+      bubble.hidden=!speech;if(speech&&bubble.textContent!==speech)bubble.textContent=speech;
+      const destination=breakTime?'cafe':'desk';
+      if(destination!==p.destination){
+        p.destination=destination;
+        p.path=destination==='cafe'?[{x:p.x,z:Math.min(5.2,p.z+1.3)},{x:7.7,z:4.6},{x:7.7,z:-2.35},{x:5.6,z:-2.42}]:[{x:7.7,z:-2.35},{x:7.7,z:4.6},{x:place.x,z:Math.min(5.2,place.z+2.3)},{x:place.x,z:place.z+1}];
+      }
+      p.target=p.path[0]||(breakTime?{x:5.6,z:-2.42}:{x:place.x,z:place.z+1});
       const name=agent.name||agent.role_label||'Agente';
       const label=breakTime?'No café':p.state.label;
       if(p.button.querySelector('b').textContent!==name)p.button.querySelector('b').textContent=name;
@@ -209,7 +225,7 @@
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
     const {gl,u,draw}=renderer;
     const aspect=rect.width/rect.height,eye=[Math.sin(yaw)*zoom*Math.cos(pitch),zoom*Math.sin(pitch),Math.cos(yaw)*zoom*Math.cos(pitch)];
-    const height=Math.max(20,29/aspect)*zoom/25;
+    const height=Math.max(19,Math.min(34,22/aspect))*zoom/25;
     const vp=multiply(ortho(height*aspect,height),view(eye,[0,.8,0]));
     if(renderer.software)renderer.begin(vp,w,h);
     else{gl.viewport(0,0,w,h);gl.clearColor(.055,.075,.075,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(u.vp,false,vp)}
@@ -217,11 +233,15 @@
     let n=0;
     for(const p of people.values()){
       const dx=p.target.x-p.x,dz=p.target.z-p.z,dist=Math.hypot(dx,dz);
-      const walking=dist>.06;
-      if(walking){const move=Math.min(dist,dt*2.6);p.x+=dx/dist*move;p.z+=dz/dist*move}
-      p.step+=dt;
-      worker(draw,p.x,p.z,walking?'walking':Math.abs(p.x-p.home.x)<.12&&Math.abs(p.z-(p.home.z+1))<.12?'sitting':'standing',p.step,!!p.state.job,['#b8a071','#82ab8d','#b797a6','#c8a478'][n++%4]);
-      const [px,py]=project(vp,[p.x,1.85,p.z],rect.width,rect.height);
+      const walking=dist>.045;
+      if(walking){const move=Math.min(dist,dt*2.1);p.x+=dx/dist*move;p.z+=dz/dist*move;const heading=Math.atan2(-dx,-dz);p.heading+=Math.atan2(Math.sin(heading-p.heading),Math.cos(heading-p.heading))*Math.min(1,dt*7)}
+      else if(p.path.length){p.path.shift();p.target=p.path[0]||(p.destination==='cafe'?{x:5.6,z:-2.42}:{x:p.home.x,z:p.home.z+1})}
+      const seated=!walking&&!p.path.length;
+      p.pose+=((seated?1:0)-p.pose)*Math.min(1,dt*6);
+      if(seated)p.heading+=Math.atan2(Math.sin(-p.heading),Math.cos(-p.heading))*Math.min(1,dt*5);
+      p.gait+=dt*(walking?9:1.5);
+      worker(draw,p.x,p.z,p.pose,p.gait,!!p.state.job,['#b8a071','#82ab8d','#b797a6','#c8a478'][n++%4],p.heading);
+      const [px,py]=project(vp,[p.x,1.9,p.z],rect.width,rect.height);
       p.button.style.transform='translate(-50%,-100%) translate('+px.toFixed(1)+'px,'+py.toFixed(1)+'px)';
     }
     renderer.end?.();
@@ -231,7 +251,7 @@
     scene=$('#officeCanvas');if(!scene||scene.querySelector('.office3dLayer'))return;
     scene.classList.add('office3dRoom');
     const layer=document.createElement('div');layer.className='office3dLayer';
-    layer.innerHTML='<canvas id="office3dCanvas" aria-label="Escritório de agentes em 3D"></canvas><div class="office3dLabels"></div><nav class="office3dNav" aria-label="Controles do escritório"><button id="office3dMenu" aria-label="Abrir menu">☰</button><strong id="office3dTitle">AGENT OFFICE</strong><button id="office3dChat">CHAT DA EQUIPE</button><button id="office3dCoffee">MESA DE CAFÉ</button><button id="office3dBrowser">BROWSER PREVIEW</button><button id="office3dTasks">TAREFAS</button><small id="office3dCount">Carregando agentes…</small><div id="office3dCoffeeMenu" class="office3dCoffeeMenu" hidden></div></nav><div class="office3dZoom"><button id="office3dIn" aria-label="Aproximar">+</button><button id="office3dOut" aria-label="Afastar">−</button></div><div class="office3dHint">Arraste para girar · toque em um agente para conversar</div><div class="office3dError" hidden></div>';
+    layer.innerHTML='<canvas id="office3dCanvas" aria-label="Escritório de agentes em 3D"></canvas><div class="office3dLabels"></div><nav class="office3dNav" aria-label="Controles do escritório"><button id="office3dMenu" aria-label="Abrir menu">☰</button><strong id="office3dTitle">AGENT OFFICE</strong><button id="office3dChat">CHAT DA EQUIPE</button><button id="office3dBrowser">BROWSER PREVIEW</button><button id="office3dTasks">TAREFAS</button><small id="office3dCount">Carregando agentes…</small></nav><div class="office3dZoom"><button id="office3dIn" aria-label="Aproximar">+</button><button id="office3dOut" aria-label="Afastar">−</button></div><div class="office3dHint">Arraste para girar · toque em um agente para conversar</div><div class="office3dError" hidden></div>';
     scene.appendChild(layer);canvas=layer.querySelector('canvas');overlay=layer;labels=layer.querySelector('.office3dLabels');
     try{renderer=graphics(canvas)}catch(error){
       const replacement=canvas.cloneNode();canvas.replaceWith(replacement);canvas=replacement;
@@ -240,19 +260,6 @@
     $('#office3dTitle').textContent=window.S?.workspace?.name||'AGENT OFFICE';
     $('#office3dMenu').onclick=()=>window.openSidebar?.();
     $('#office3dChat').onclick=()=>{if(window.S)window.S.selectedAgentId=null;openPanel('chat')};
-    $('#office3dCoffee').onclick=()=>{
-      const menu=$('#office3dCoffeeMenu');menu.hidden=!menu.hidden;if(menu.hidden)return;
-      menu.replaceChildren();
-      for(const [id,p] of people){
-        const button=document.createElement('button');button.type='button';
-        const onBreak=!!window.S?.officeCoffeeBreaks?.[id];
-        button.textContent=(p.agent.name||p.agent.role_label||'Agente')+' · '+(p.state.job?'Em tarefa':onBreak?'Voltar à mesa':'Ir ao café');
-        button.disabled=!!p.state.job;
-        button.onclick=()=>{const s=window.S;if(!s)return;s.officeCoffeeBreaks=s.officeCoffeeBreaks||{};s.officeCoffeeBreaks[id]=!onBreak;menu.hidden=true;window.renderOffice?.();sync()};
-        menu.appendChild(button);
-      }
-      if(!people.size)menu.textContent='Nenhum agente disponível.';
-    };
     $('#office3dBrowser').onclick=()=>openPanel('browser');
     $('#office3dTasks').onclick=()=>openPanel('tasks');
     $('#office3dIn').onclick=()=>zoom=clamp(zoom-2,17,36);

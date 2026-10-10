@@ -53,12 +53,17 @@ async function main() {
         });
         assert.equal(geometry.overflow, false, name + ': horizontal overflow');
         assert.ok(Math.abs(geometry.w - width) < 2 && Math.abs(geometry.h - height) < 2, JSON.stringify(geometry));
-        await page.locator('#office3dCoffee').tap();
-        await page.locator('#office3dCoffeeMenu button').first().tap();
-        await page.waitForFunction(() => !!document.querySelector('.office3dAgent small')?.textContent.includes('café'));
-        await page.locator('#office3dCoffee').tap();
-        await page.locator('#office3dCoffeeMenu button').first().tap();
-        await page.waitForFunction(() => !document.querySelector('.office3dAgent small')?.textContent.includes('café'));
+        assert.equal(await page.locator('#office3dCoffee').count(), 0, 'No manual coffee control');
+        if (name === 'portrait') {
+          const sizes = await page.locator('.office3dAgent').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().width));
+          assert.ok(sizes.every(w => w <= 80), 'Agent labels stay compact: ' + sizes);
+        }
+        await page.evaluate(() => {
+          window.S.coordination.push({ id: 'visual-coordination-test-' + Date.now(), from_agent_id: window.S.agents[0].id,
+            to_agent_id: window.S.agents[1].id, summary: 'Podemos revisar esta etapa juntos.', created_at: Date.now() / 1000 });
+        });
+        await page.locator('.office3dBubble:visible').first().waitFor();
+        await page.screenshot({ path: '/tmp/office-evidence/' + mode + '-' + name + '-scene.png' });
         await page.locator('.office3dAgent').first().tap();
         await page.waitForFunction(() => document.querySelector('#workPanel').classList.contains('open'));
         await page.waitForFunction(() => { const r=document.querySelector('#workPanel').getBoundingClientRect(); return r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1; });
@@ -83,7 +88,7 @@ async function main() {
         await page.waitForTimeout(150);
         assert.notEqual(await page.locator('.office3dAgent').first().getAttribute('style'), before, 'camera must rotate');
         await page.screenshot({ path: '/tmp/office-evidence/' + mode + '-' + name + '.png' });
-        console.log('PASS', mode, name, '4 live agents, coffee, chat, close, tasks, browser, rotation, bounds');
+        console.log('PASS', mode, name, '4 live agents, coordination speech, chat, close, tasks, browser, rotation, bounds');
       }
       assert.deepEqual(errors, [], 'No app runtime errors');
       await context.close();
