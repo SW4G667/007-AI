@@ -20,7 +20,7 @@ Uma instalação nova, sem `.env` e bancos existentes, precisa receber esses dad
 
 ## O que foi verificado
 
-- Enzonic A: atualização controlada de três arquivos do Sallers existente, hash dos arquivos privados preservado e novo heartbeat do Discord em aproximadamente 21 segundos. Estado do app após a atualização: `running`, fonte R48.
+- Enzonic A: atualização controlada de três arquivos do Sallers existente, hash dos arquivos privados preservado e novo heartbeat do Discord em aproximadamente 21 segundos. Na verificação posterior, o app continuava `running` com as duas correções R48 no código, mas o marcador `.valtrex-canonical.json` apareceu novamente como R47. A origem dessa gravação ainda não foi confirmada; instale o Manager R48 antes de considerar a sincronização estável.
 - Enzonic B: upload completo de 1.298 arquivos da fonte Sallers numa pasta temporária em cerca de 14,5 segundos, comparação de três arquivos por hash e remoção da pasta. Um processo Node de teste foi iniciado separadamente; isso não prova login de um bot JavaScript no Discord.
 - Suítes locais: 111 testes Node do Manager, 23 testes Python do Manager e 137 testes Python do Sallers; 271 aprovados.
 

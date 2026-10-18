@@ -1,6 +1,6 @@
 {
   "revision": "R48",
-  "createdAt": "2026-10-18T18:01:28.882883+00:00",
+  "createdAt": "2026-10-18T18:06:38.572078+00:00",
   "base": "R47 cumulativo; fonte mais recente bfe95358-84a1-4deb-a8fa-37e12ed5d2d6 (1).zip",
   "tests": {
     "managerNode": 111,
@@ -35,11 +35,17 @@
     "uploadFiles": 1298,
     "uploadMs": 14479
   },
-  "remoteAppPostUpdate": {
+  "remoteAppLaterObservation": {
+    "at": "2026-10-18T18:06:04.451Z",
+    "app": "e1d18801-5e81-4ec1-87e9-eaca46d66a59",
     "state": "running",
-    "sourceRevision": "R48",
-    "supervisorVersion": 12
+    "codeR48Bio": true,
+    "codeR48Startup": true,
+    "markerRevision": "R47",
+    "discordHeartbeatAgeMs": 16972,
+    "discordBotIdPresent": true
   },
+  "sourceRevisionMarkerPersistent": false,
   "protectedFiles": {
     "checked": 19,
     "identical": true

@@ -4,6 +4,7 @@
 
 1. Confirme `[VALTREX] R48` no console do Manager e execute `node scripts/diagnostico-enzonic.cjs` no host do Manager. O diagnóstico deve identificar a instância Python e a instância JavaScript. A chave Client API atual precisa estar em `ENZONIC_SHARED_API_KEY` no `.env` privado; mantenha todas as outras credenciais e linhas.
 2. No painel do bot gerenciado, confira estado `running` e horário do heartbeat Discord. O estado `running` do contêiner Enzonic sozinho não basta. Se aparecer `starting`, aguarde a instalação de dependências e veja o estado específico do processo.
+   Confira também `.valtrex-canonical.json`: o marcador do Sallers voltou a R47 numa leitura posterior, apesar de o código R48 continuar ativo. Após instalar o Manager R48, confirme que a próxima sincronização fixa o marcador em R48; se ele voltar a mudar, investigue outro processo de atualização antes de repetir o deploy.
 3. Publique novamente o painel de planos no canal oficial. A mensagem deve conter apenas imagem, select e dois botões. Com banner local, confirme que o anexo aparece. A publicação requer pelo menos um plano válido.
 4. Para pagamento, execute uma transação de teste supervisionada e confira a resposta real da API de pagamentos. O Gateway do Discord não confirma pagamento. Os domínios externos de `vulcanapps.com.br` não resolveram durante a verificação R48.
 

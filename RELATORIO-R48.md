@@ -33,7 +33,7 @@ O `backend.vulcanapps.com.br` e `payments.vulcanapps.com.br` não resolveram em 
 |---|---|
 | API Client nos dois slots | Autenticação com a chave nova; A e B `running`, supervisor v12 com heartbeat recente. |
 | Envio da fonte inteira | A fonte Sallers R48 tinha 1.298 arquivos, ~9,1 MB comprimidos. Envio ao diretório temporário da B em 14.479 ms; `bot.py`, `core/change_bio.py` e manifesto canônico coincidiram por SHA-256; diretório removido. Nenhum bot Python foi iniciado na B. |
-| Atualização do Sallers real | Três arquivos de código atualizados na A, `config.json` e `manager_runtime.json` mantiveram hash; nova conexão Discord observada em 20.963 ms, com PID novo. O estado posterior foi `running`, fonte R48. |
+| Atualização do Sallers real | Três arquivos de código atualizados na A, `config.json` e `manager_runtime.json` mantiveram hash; nova conexão Discord observada em 20.963 ms, com PID novo. O estado posterior foi `running`. |
 | Ação de iniciar no supervisor ativo | Retornou `already-running` após a correção, sem reconfigurar o egg. |
 | Processo Node de prova | Pequena aplicação Node provisionada na B em aproximadamente 30 s, PID observado, removida após o teste. Não usou token Discord. |
 | Publicação de planos | Testes confirmam select, exatamente dois botões, ausência de cartão e anexo de banner local. |
@@ -41,6 +41,8 @@ O `backend.vulcanapps.com.br` e `payments.vulcanapps.com.br` não resolveram em 
 | Arquivos protegidos | 19 arquivos privados locais mantiveram SHA-256; ZIP foi inspecionado recursivamente contra segredos conhecidos e não inclui `.env`, configuração de produção ou banco do cliente. |
 
 O primeiro ensaio de atualização na A encontrou o erro transitório do heartbeat; o rollback do código antigo ocorreu e o bot permaneceu conectado. Após corrigir o caminho, a segunda atualização concluiu e reconectou. Assim, a tabela usa a tentativa concluída, sem esconder a falha anterior.
+
+**Verificação posterior às 18:06 UTC:** `bot.py` ainda continha a entrada em segundo plano R48 e `core/change_bio.py` ainda continha o backoff R48; o heartbeat Discord tinha bot ID e o estado era `running`. Porém, `.valtrex-canonical.json` voltou a declarar `patchRevision=R47` depois da atualização. Algum processo regravou esse marcador; a origem não foi confirmada nesta execução. A distribuição persistente da revisão R48 depende da instalação do Manager R48 no host principal e de nova observação após a sincronização. O marcador isolado não prova que os módulos de código foram revertidos, mas essa divergência impede declarar a atualização remota totalmente estabilizada.
 
 ## Verificações ainda necessárias em produção
 
