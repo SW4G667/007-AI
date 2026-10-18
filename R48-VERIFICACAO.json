@@ -1,0 +1,63 @@
+{
+  "revision": "R48",
+  "createdAt": "2026-10-18T18:01:28.882883+00:00",
+  "base": "R47 cumulativo; fonte mais recente bfe95358-84a1-4deb-a8fa-37e12ed5d2d6 (1).zip",
+  "tests": {
+    "managerNode": 111,
+    "managerPython": 23,
+    "salesPython": 137,
+    "totalPassed": 271,
+    "failed": 0
+  },
+  "remoteSalesCodeUpdate": {
+    "server": "575d4dae",
+    "app": "e1d18801-5e81-4ec1-87e9-eaca46d66a59",
+    "codeFiles": [
+      "bot.py",
+      "core/change_bio.py",
+      ".valtrex-canonical.json"
+    ],
+    "privateDataPreserved": true,
+    "gatewayReady": true,
+    "uploadMode": "api-archive",
+    "uploadedFiles": 3,
+    "gatewayPid": 65,
+    "reconnectMs": 20963,
+    "success": true
+  },
+  "remoteFullUpload": {
+    "server": "edee8577",
+    "sourceFiles": 1298,
+    "uploaded": true,
+    "verified": true,
+    "cleaned": true,
+    "uploadMode": "api-archive",
+    "uploadFiles": 1298,
+    "uploadMs": 14479
+  },
+  "remoteAppPostUpdate": {
+    "state": "running",
+    "sourceRevision": "R48",
+    "supervisorVersion": 12
+  },
+  "protectedFiles": {
+    "checked": 19,
+    "identical": true
+  },
+  "huggingFace": {
+    "account": "china12n",
+    "freeBotHostingEnabled": false,
+    "existingSpacePreserved": "china12n/007-ai-agent-runtime"
+  },
+  "supabase": {
+    "r47MigrationsPreserved": true,
+    "managerLiveWriteTested": false
+  },
+  "liveJavascriptDiscordTested": false,
+  "liveTwoDiscordBotsTested": false,
+  "liveRobuxTransactionTested": false,
+  "livePaymentTested": false,
+  "mainManagerDeployed": false,
+  "externalPaymentApiReachable": false,
+  "deploymentStatus": "PARCIAL_VERIFICADO"
+}

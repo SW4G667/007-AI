@@ -28,7 +28,9 @@ test('/enviar-mensagem publica o painel de planos sem texto ou embed nos dois mo
     if (name === '@discordjs/builders') return require('@discordjs/builders');
     if (name.includes('/databases')) return { produto, perms: { has: () => true }, geral, infoapps: {} };
     if (name.includes('/emojis')) return { getEmoji: () => '🛒' };
-    if (name === './panel.js') return { buildPublicPlanComponents: makeComponents };
+    if (name === './panel.js') return { buildPublicPlanPayload: id => ({
+      components: makeComponents(id), flags: discord.MessageFlags.IsComponentsV2,
+    }) };
     throw Error(name);
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/slashCommands/enviarmensagem.js'), 'utf8'),

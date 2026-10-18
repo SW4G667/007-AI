@@ -558,8 +558,30 @@ async function ensureSupervisor(slot, language, options = {}) {
   const file = supervisorFile(lang);
   const allowRestart = options.allowRestart !== false;
 
+  const active = await readSupervisorHeartbeat(slot);
+  if (supervisorHeartbeatFresh(active, lang)) {
+    return { ok: true, file, binding: { matched: true, mode: "active-supervisor" }, bootMode: "already-running", heartbeat: active };
+  }
+
+  // Uma leitura isolada do arquivo de heartbeat pode falhar enquanto o Wings
+  // processa a escrita seguinte. Não reconfigure o egg de um container ligado
+  // até confirmar que o supervisor realmente parou.
+  if (!active) {
+    const resources = await ptero.getResources(slot, 3000).catch(() => null);
+    if (String(resources?.state || "").toLowerCase() === "running") {
+      const recovered = await waitSupervisorReady(slot, lang, 5500);
+      if (recovered.ok) {
+        return { ok: true, file, binding: { matched: true, mode: "active-supervisor" }, bootMode: "already-running", heartbeat: recovered.heartbeat };
+      }
+    }
+  }
+
   if (lang === "python") await preparePythonEggRequirements(slot);
   await ptero.writeFile(slot, `/${file}`, supervisorSource(lang));
+  const resumed = await readSupervisorHeartbeat(slot);
+  if (supervisorHeartbeatFresh(resumed, lang)) {
+    return { ok: true, file, binding: { matched: true, mode: "active-supervisor" }, bootMode: "already-running", heartbeat: resumed };
+  }
   const binding = await ensureStartupBinding(slot, lang, file);
 
   let resources = await ptero.getResources(slot, 3000).catch(() => ({ state: "unknown" }));
@@ -674,10 +696,28 @@ async function deploy(slot, zipPath, { appKey, language, entrypoint, ramMb = 0, 
   const dir = appDir(key);
   const lang = normalizeLanguage(language);
   const main = String(entrypoint || (lang === "python" ? "bot.py" : "index.js")).replace(/^\/+/, "");
+  if (!main || main.includes("\\") || main.split("/").some((part) => !part || part === "." || part === "..")) {
+    throw new Error("Arquivo principal inválido para hospedagem.");
+  }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "valtrex-app-"));
 
   try {
-    new AdmZip(zipPath).extractAllTo(tmp, true);
+    const source = new AdmZip(zipPath);
+    const entries = source.getEntries();
+    if (entries.length > 5000 || entries.reduce((sum, item) => sum + Number(item.header?.size || 0), 0) > 128 * 1048576) {
+      throw new Error("Pacote da aplicação excede o limite seguro de arquivos ou tamanho.");
+    }
+    for (const entry of entries) {
+      const name = String(entry.entryName || "");
+      if (!name || name.includes("\\") || name.startsWith("/") || /^[A-Za-z]:/.test(name) ||
+          name.split("/").some((part) => part === "." || part === "..")) {
+        throw new Error("Pacote contém caminho de arquivo inválido.");
+      }
+      if (((Number(entry.header?.fileAttr || 0) >>> 16) & 0o170000) === 0o120000) {
+        throw new Error("Pacote contém link simbólico, que não é permitido.");
+      }
+    }
+    source.extractAllTo(tmp, true);
 
     // Um reparo deve atualizar o código sem repor os JSONs vazios do template
     // sobre configurações, carrinhos e estoque já salvos pelo cliente.
@@ -687,14 +727,15 @@ async function deploy(slot, zipPath, { appKey, language, entrypoint, ramMb = 0, 
     const existingApp = await hasExistingAppData(slot, key, existingManifest);
     const preserved = existingApp ? preserveExistingData(tmp) : [];
 
-    let uploadMode = "api-direct";
+    let uploadMode = "";
     let sftpError = null;
+    let archiveError = null;
     const transport = String(slot?.deployTransport || process.env.ENZONIC_DEPLOY_TRANSPORT || "auto").trim().toLowerCase();
 
-    // SFTP continua sendo o caminho mais rápido, mas NÃO é mais obrigatório.
-    // Se a rede do host do Manager bloquear a porta 2022 (como ocorreu no log
-    // getConnection), o deploy cai automaticamente para a API de arquivos do painel.
-    if (transport !== "api" && sftp.isConfigured(slot) && sftp.dependencyAvailable()) {
+    // Para o modo automático, um ZIP assinado usa apenas upload + extração,
+    // inclusive quando o bot possui mais de mil arquivos. SFTP explícito
+    // permanece disponível, mas nenhuma porta externa é exigida no modo auto.
+    if (transport === "sftp" && sftp.isConfigured(slot) && sftp.dependencyAvailable()) {
       try {
         await sftp.uploadDirectory(slot, tmp, dir);
         uploadMode = "sftp";
@@ -708,7 +749,17 @@ async function deploy(slot, zipPath, { appKey, language, entrypoint, ramMb = 0, 
       }
     }
 
-    if (uploadMode !== "sftp") {
+    if (!uploadMode) {
+      try {
+        await ptero.uploadDirectoryAsArchive(slot, tmp, dir);
+        uploadMode = "api-archive";
+      } catch (error) {
+        archiveError = error;
+        console.warn(`[VALTREX DEPLOY] Arquivo compactado indisponível em ${slot.provider}#${slot.slot}; tentando transferência direta:`, error?.code || error?.name || "ERROR");
+      }
+    }
+
+    if (!uploadMode) {
       try {
         await ptero.uploadDirectoryFromLocal(slot, tmp, dir);
         uploadMode = "api-direct";
@@ -716,6 +767,7 @@ async function deploy(slot, zipPath, { appKey, language, entrypoint, ramMb = 0, 
         const error = new Error(
           `Falha ao enviar arquivos para ${slot.provider}#${slot.slot}. ` +
           `${sftpError ? `SFTP: ${String(sftpError.message || sftpError).slice(0, 220)}. ` : ""}` +
+          `${archiveError ? `ZIP: ${String(archiveError.message || archiveError).slice(0, 220)}. ` : ""}` +
           `API: ${String(apiError.message || apiError).slice(0, 260)}`
         );
         error.code = "HOST_UPLOAD_FAILED";
@@ -856,7 +908,8 @@ async function deleteManagedApp(slot, appKey) {
   // Cada bot ocupa somente sua pasta no servidor compartilhado. Nunca apagar
   // o diretório valtrex-apps inteiro nem alterar o manifesto de outro bot.
   const key = safeKey(appKey);
-  if (key !== String(appKey) || !/^\d{15,22}$/.test(key)) {
+  if (key !== String(appKey) || (!/^\d{15,22}$/.test(key) &&
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key))) {
     throw new Error("ID de aplicação inválido para exclusão.");
   }
   await action(slot, key, "stop");

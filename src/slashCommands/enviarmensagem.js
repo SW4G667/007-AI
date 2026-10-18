@@ -52,24 +52,34 @@ function managedProfile(id) {
 
 async function sendManagedPlanMessage(channel, id) {
   const profile = managedProfile(id);
-  const { buildPublicPlanComponents } = require("./panel.js");
-  const components = buildPublicPlanComponents(id);
+  const { buildPublicPlanPayload } = require("./panel.js");
+  const payload = buildPublicPlanPayload(id);
+  const { components } = payload;
   if (!components.some(component => component.toJSON?.().type === 3 || component.toJSON?.().components?.some(row => row.type === 3))) {
     throw new Error("Este produto ainda não possui um plano disponível.");
   }
-  const recent = await channel.messages?.fetch?.({ limit: 50 }).catch(() => null);
-  const legacy = [];
-  for (const old of recent?.values?.() || []) {
-    if (String(old.author?.id || "") !== String(channel.client?.user?.id || "")) continue;
-    const customIds = (old.components || []).flatMap(row =>
-      [row.customId || row.custom_id, ...(row.components || []).map(item => item.customId || item.custom_id)]
-    );
-    if (customIds.includes(`${id}_comprar`) || customIds.includes("catalog_select_bot")) legacy.push(old);
-  }
-  const message = await channel.send({ components, flags: MessageFlags.IsComponentsV2 });
+  const message = await channel.send(payload);
+  const previousId = String(geral.get(`plan_message_${profile}`) || "");
   geral.set(`plan_channel_${profile}`, channel.id);
   geral.set(`plan_message_${profile}`, message.id);
-  for (const old of legacy) await old.delete().catch(() => {});
+  // A busca de mensagens antigas não deve atrasar a publicação nova.
+  void (async () => {
+    const recent = await channel.messages?.fetch?.({ limit: 50 }).catch(() => null);
+    for (const old of recent?.values?.() || []) {
+      if (old.id === message.id || String(old.author?.id || "") !== String(channel.client?.user?.id || "")) continue;
+      const ids = [];
+      const walk = (item) => {
+        if (!item) return;
+        if (item.customId || item.custom_id) ids.push(item.customId || item.custom_id);
+        for (const child of item.components || []) walk(child);
+      };
+      for (const row of old.components || []) walk(row);
+      if (old.id === previousId || ids.includes(`${id}_comprar`) || ids.includes("catalog_select_bot") ||
+          ids.some((value) => value.startsWith(`planbuy:${id}:`) || value.startsWith(`planpick:${id}:`))) {
+        await old.delete().catch(() => {});
+      }
+    }
+  })().catch((error) => console.warn("[PLAN PUBLISH] Limpeza de painel antigo adiada:", error?.code || error?.name || "ERROR"));
   return message;
 }
 

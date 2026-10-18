@@ -48,7 +48,7 @@ test('sincronização atualiza os módulos dos dois bots hospedados e reinicia a
   const module = { exports: {} };
   const load = (name) => {
     if (name === 'axios') return axios;
-    if (name === 'fs' || name === 'path' || name === 'crypto' || name === 'adm-zip') return require(name);
+    if (name === 'fs' || name === 'os' || name === 'path' || name === 'crypto' || name === 'adm-zip') return require(name);
     if (name.includes('databases')) return { geral, infoapps, produto, expiracao };
     if (name.includes('shardcloud')) return host;
     if (name.includes('sftpTransport')) return { isConfigured: () => false, dependencyAvailable: () => false };
@@ -154,13 +154,13 @@ test('duração do teste, criação de plano e publicação do painel público r
   await handle(interact('panel_publish_bots'));
   const json = publicPayload.components.map(component => component.toJSON());
   assert.equal(json[0].type, 12, 'banner deve ficar fora de um container');
-  assert.equal(json[0].items.length, 2, 'Robux deveria ter banners independentes');
-  assert.equal(json[1].type, 17, 'cartão organizado de planos ausente');
+  assert.equal(json[0].items.length, 1, 'a vitrine deve mostrar só uma imagem');
+  assert.equal(json[1].type, 1, 'select de planos ausente');
   const walk = c => [c,...(c.components || []).flatMap(walk)];
-  const cardItems = walk(json[1]);
-  assert.ok(cardItems.some(c => c.custom_id === 'planpick:valtrex-buxx:mensal'));
-  assert.ok(cardItems.some(c => c.custom_id === 'planinfo:valtrex-buxx'));
-  assert.equal(json.length, 2, 'banner e cartão de planos devem existir');
+  assert.ok(walk(json[1]).some(c => c.type === 3 && c.options.some(option => option.value === 'mensal')));
+  assert.ok(walk(json[2]).some(c => c.custom_id === 'planinfo:valtrex-buxx'));
+  assert.equal(walk(json[2]).filter(c => c.type === 2).length, 2);
+  assert.equal(json.length, 3, 'imagem, select e botões devem existir');
   await handle(interact('panel_modal_plan_extra_create', [], { nome: '60 dias', dias: '60', valor: '12,00' }));
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(editCount, 1, 'o painel público não recebeu o novo plano');
@@ -172,10 +172,10 @@ test('duração do teste, criação de plano e publicação do painel público r
   await handle(interact('panel_modal_plan_public_config', [], { banner: 'https://example.test/sales.png', placeholder: 'Escolha seu plano' }));
   await handle(interact('panel_publish_bots'));
   const salesJson = publicPayload.components.map(component => component.toJSON());
-  assert.equal(salesJson[1].type, 17, 'cartão de planos de vendas ausente');
+  assert.equal(salesJson[1].type, 1, 'select de planos de vendas ausente');
   assert.equal(salesJson[0].items.length, 1, 'banner de Robux vazou para vendas');
-  assert.equal(salesJson.length, 2, 'banner e cartão de vendas devem existir');
-  assert.ok(walk(salesJson[1]).some(c=>c.custom_id==='planpick:valtrex-sallers:mensal'));
+  assert.equal(salesJson.length, 3, 'imagem, select e botões de vendas devem existir');
+  assert.ok(walk(salesJson[1]).some(c=>c.type===3&&c.options.some(option=>option.value==='mensal')));
   assert.equal(produto.get('valtrex-buxx.planPublicPlaceholder'), 'Quero Robux');
   assert.equal(await module.exports.refreshPublishedPlanPanels({ channels: { fetch: async () => channel } }), 2);
   publishedMessage.edit = async () => { throw Error('a mensagem antiga não aceita Components V2'); };
@@ -201,6 +201,8 @@ test('modelos distribuídos não levam bancos/credenciais de outra instalação 
   assert.deepEqual(salesJson('database/automations/disparador_dm.json'), {});
   assert.deepEqual(salesJson('database/extensions/pending_payments.json'), {});
   assert.doesNotMatch(sales.readAsText('functions/emoji.py'), /\.sync_all\(/);
-  assert.match(sales.readAsText('bot.py'), /Thread\(target=init_on_startup/);
+  assert.match(sales.readAsText('bot.py'), /Thread\(target=_sync_emojis_background/);
+  assert.match(sales.readAsText('bot.py'), /init_priority_on_startup\(token, id/);
+  assert.match(sales.readAsText('bot.py'), /init_on_startup\(token, id\)/);
   assert.deepEqual(JSON.parse(robux.readAsText('DataBaseJson/emojis.json')), {});
 });

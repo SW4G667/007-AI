@@ -61,7 +61,7 @@ test('planos excedentes continuam acessíveis e respeitam limites Discord',()=>{
  const {produto}=require('../src/functions/databases.js'),{buildPublicPlanComponents}=require('../src/slashCommands/panel.js');
  const id='r46-offline-fixture';produto.set(id,{mensal:7,planosExtras:Array.from({length:23},(_,i)=>({nome:`Plano ${i}`,dias:i+2,valor:i+1}))});
  try{const walk=c=>[c,...(c.components||[]).flatMap(walk)];const a=buildPublicPlanComponents(id).map(c=>c.toJSON()).flatMap(walk),b=buildPublicPlanComponents(id).map(c=>c.toJSON()).flatMap(walk);
- const menu=a.find(c=>c.type===3),second=b.find(c=>c.type===3);assert.ok(menu);assert.equal(menu.options.length,18);assert.notEqual(menu.custom_id,second.custom_id);assert.equal(a.filter(c=>c.custom_id?.startsWith('planpick:')).length,6);assert.ok(a.length<=40);
+ const menu=a.find(c=>c.type===3),second=b.find(c=>c.type===3);assert.ok(menu);assert.equal(menu.options.length,24);assert.notEqual(menu.custom_id,second.custom_id);assert.equal(a.filter(c=>c.custom_id?.startsWith('planpick:')).length,0);assert.equal(a.filter(c=>c.type===2).length,2);assert.ok(a.length<=40);
  }finally{produto.delete(id)}
 });
 test('Buxx: owner local autorizado, revogação imediata e usuário estranho recusado',async()=>{

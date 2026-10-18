@@ -4,6 +4,8 @@ const fetch = require("./providerFetch.js");
 const FormData = require("form-data");
 const fs = require("fs");
 const path = require("path");
+const os = require("os");
+const crypto = require("crypto");
 const AdmZip = require("adm-zip");
 const secrets = require("./secrets.js");
 const botHealth = require("./botHealth.js");
@@ -637,7 +639,7 @@ async function signedZipDeploy(slot, zipPath) {
   const url = up?.attributes?.url;
   if (!url) throw new Error("Painel não retornou URL de upload.");
 
-  const remote = `valtrex-${Date.now()}.zip`;
+  const remote = `valtrex-${Date.now()}-${crypto.randomBytes(4).toString("hex")}.zip`;
   const form = new FormData();
   form.append("files", fs.createReadStream(zipPath), { filename: remote, contentType: "application/zip" });
 
@@ -656,9 +658,54 @@ async function signedZipDeploy(slot, zipPath) {
     clearTimeout(timer);
   }
 
-  await req(slot, "POST", "/files/decompress", JSON.stringify({ root: "/", file: remote }), { "Content-Type": "application/json" }, 25000);
-  await req(slot, "POST", "/files/delete", JSON.stringify({ root: "/", files: [remote] }), { "Content-Type": "application/json" }, 8000).catch(() => {});
+  try {
+    await req(slot, "POST", "/files/decompress", JSON.stringify({ root: "/", file: remote }), { "Content-Type": "application/json" }, 60000);
+  } finally {
+    await req(slot, "POST", "/files/delete", JSON.stringify({ root: "/", files: [remote] }), { "Content-Type": "application/json" }, 8000).catch(() => {});
+  }
   return true;
+}
+
+// Um único upload evita centenas de requisições /files/write para cada bot.
+// A pasta de destino é restrita a uma aplicação e as entradas nunca incluem
+// caminhos absolutos, links simbólicos ou saídas do diretório autorizado.
+async function uploadDirectoryAsArchive(slot, localDir, remoteDir) {
+  const root = path.resolve(String(localDir || ""));
+  const destination = String(remoteDir || "").replace(/^\/+|\/+$/g, "");
+  if (!fs.statSync(root).isDirectory() || !/^valtrex-apps\/[A-Za-z0-9_.-]{1,96}$/.test(destination)) {
+    throw new Error("Diretório de aplicação inválido para upload compactado.");
+  }
+  const zip = new AdmZip();
+  let count = 0;
+  let bytes = 0;
+  function walk(directory, prefix = "") {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      if (!entry.name || /[\\\x00-\x1f]/.test(entry.name) || entry.name === "." || entry.name === "..") {
+        throw new Error("Nome de arquivo inválido no pacote da aplicação.");
+      }
+      const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+      const full = path.join(directory, entry.name);
+      if (entry.isSymbolicLink()) throw new Error("Links simbólicos não são permitidos no upload da aplicação.");
+      if (entry.isDirectory()) { walk(full, relative); continue; }
+      if (!entry.isFile()) throw new Error("Tipo de arquivo não permitido no upload da aplicação.");
+      const data = fs.readFileSync(full);
+      count += 1;
+      bytes += data.length;
+      if (count > 5000 || bytes > 128 * 1048576) throw new Error("Pacote excede o limite seguro de arquivos ou tamanho.");
+      zip.addFile(`${destination}/${relative}`, data);
+    }
+  }
+  walk(root);
+  if (!count) throw new Error("Pacote da aplicação está vazio.");
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "valtrex-upload-"));
+  try {
+    const archive = path.join(temporary, "application.zip");
+    zip.writeZip(archive);
+    await signedZipDeploy(slot, archive);
+    return { ok: true, files: count, uncompressedBytes: bytes, remoteRoot: `/${destination}` };
+  } finally {
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
 }
 
 async function createFolder(slot, root, name) {
@@ -1212,6 +1259,7 @@ module.exports = {
   configureStartupForProject,
   remoteFileExists,
   uploadDirectoryFromLocal,
+  uploadDirectoryAsArchive,
   deployZip,
   listFiles,
   readFile,

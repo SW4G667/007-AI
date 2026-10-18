@@ -2,6 +2,7 @@
 
 const axios = require("axios");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const AdmZip = require("adm-zip");
 const { createHash } = require("crypto");
@@ -373,6 +374,48 @@ async function syncManagedSourceHotfix(id, info, profileKey) {
       payload.push({ name, data: entry.getData() });
     }
     return shardcloud.syncCodeArchive(remoteId, payload, { ...auth, language: profileKey === "sales" ? "python" : "javascript" });
+  }
+  if (pteroSlot?.provider === "enzonic" && String(pteroSlot.deployTransport || "auto").toLowerCase() !== "sftp") {
+    const payload = [];
+    for (const name of wanted) {
+      const entry = zip.getEntry(name);
+      if (!entry || entry.isDirectory) continue;
+      let data = entry.getData();
+      if (name === "index.js" || name === "bot.py") {
+        data = Buffer.from(botHealth.instrumentSource(data.toString("utf8"), profileKey === "robux" ? "javascript" : "python", String(info.healthNonce || info.readyNonce || "")).source, "utf8");
+      }
+      payload.push({ name, data });
+    }
+    for (const name of profileKey === "sales" ? salesAssets(zip).map(n => `database/emojis/assets/${n}`) : ROBUX_CALCULATOR_ASSETS) {
+      const entry = zip.getEntry(name);
+      if (!entry || entry.isDirectory) throw new Error(`Asset ausente na fonte canônica: ${name}`);
+      payload.push({ name, data: entry.getData() });
+    }
+    const digest = createHash("sha256");
+    for (const item of payload) digest.update(item.name).update(item.data);
+    const wantedHash = digest.digest("hex");
+    const marker = `${sharedPteroApps.appDir(id)}/.valtrex-managed-source.sha256`;
+    const currentHash = await pterodactyl.readFile(pteroSlot, marker).catch(() => "");
+    if (String(currentHash || "").trim() === wantedHash) return { changed: 0, files: [] };
+
+    const stage = fs.mkdtempSync(path.join(os.tmpdir(), "valtrex-code-sync-"));
+    try {
+      for (const item of payload) {
+        const target = path.join(stage, item.name);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, item.data);
+      }
+      await pterodactyl.uploadDirectoryAsArchive(pteroSlot, stage, sharedPteroApps.appDir(id));
+      const main = profileKey === "sales" ? "bot.py" : "index.js";
+      const expected = payload.find(item => item.name === main)?.data.toString("utf8");
+      if (!expected || await pterodactyl.readFile(pteroSlot, `${sharedPteroApps.appDir(id)}/${main}`) !== expected) {
+        throw new Error(`A Enzonic não confirmou a atualização de ${main}.`);
+      }
+      await pterodactyl.writeFile(pteroSlot, marker, wantedHash);
+      return { changed: payload.length, files: payload.map(item => item.name) };
+    } finally {
+      fs.rmSync(stage, { recursive: true, force: true });
+    }
   }
   // Na Enzonic o painel pode recusar /files/write enquanto SFTP continua
   // disponível. Enviamos código e assets binários em uma conexão, com marcador

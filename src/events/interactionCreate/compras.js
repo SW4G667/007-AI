@@ -2705,16 +2705,18 @@ module.exports = {
           // clique. Responder primeiro evita timeout enquanto o checkout abre.
           await interaction.deferReply({ flags: MessageFlags.Ephemeral });
           const plans = getProductPlans(productId);
-          if (!plans[planKey]) {
+          if (!Object.prototype.hasOwnProperty.call(plans, planKey)) {
             return interaction.editReply(makeSimpleReply(["Plano inválido."], true));
           }
           try {
             const { buildPublicPlanComponents } = require("../../slashCommands/panel.js");
-            await interaction.message.edit({
+            void interaction.message.edit({
               components: buildPublicPlanComponents(productId),
+            }).catch((error) => {
+              console.warn(`[PLAN SELECT] Não foi possível limpar o menu público ${productId}:`, error?.code || error?.name || "ERROR");
             });
           } catch (error) {
-            console.warn(`[PLAN SELECT] Não foi possível limpar o menu público ${productId}:`, error?.message || error);
+            console.warn(`[PLAN SELECT] Não foi possível preparar o menu público ${productId}:`, error?.code || error?.name || "ERROR");
           }
           await openCartForProduct(interaction, productId, planKey);
           return;

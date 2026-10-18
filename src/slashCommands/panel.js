@@ -406,10 +406,12 @@ function buildPublicPlanComponents(productId) {
   const data = produto.get(productId) || {};
   const isRobux = planProfileKey(productId) === "robux";
   const plans = getPlanEntriesForProduct(productId);
+  if (!plans.length) throw new Error("Configure ao menos um plano com preço antes de publicar a vitrine.");
   const components = [];
-  const banner = String(isRobux ? (data.planPublicBanner || data.banner || data?.mensagemConfig?.banner || "") : (data.banner || data?.mensagemConfig?.banner || "")).trim();
-  const extraBanner = isRobux ? String(data.planPublicExtraBanner || "").trim() : "";
-  const media = [banner, extraBanner].map(value => {
+  const banner = String(isRobux
+    ? (data.planPublicBanner || data.banner || data?.mensagemConfig?.banner || data.planPublicExtraBanner || "")
+    : (data.banner || data?.mensagemConfig?.banner || "")).trim();
+  const media = [banner].map(value => {
     if (/^https:\/\//i.test(value)) return value;
     if (value.startsWith("valtrex-banner:")) return require("../functions/planMedia.js").resolvePlanBanner(value)?.url || "";
     return "";
@@ -417,46 +419,42 @@ function buildPublicPlanComponents(productId) {
   if (media.length) {
     components.push(new MediaGalleryBuilder().addItems(...media.map((url) => new MediaGalleryItemBuilder().setURL(url))));
   }
-  const card = new ContainerBuilder()
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-      `## ${E.bot} ${isRobux ? "ValtrexBuxx" : "ValtrexSallers"}\n${String(data.planPublicInfo || defaultPlanInfo(isRobux ? "robux" : "sales")).slice(0, 1000)}`))
-    .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
-  const featured = plans.slice(0, 6);
-  card.addTextDisplayComponents(new TextDisplayBuilder().setContent(featured.length
-    ? `### Escolha seu plano\n${featured.map(plan => `**${plan.label}** · ${plan.days} dia(s) · **${money(plan.price)}**`).join("\n")}\n\n-# Confira o resumo do pedido antes de pagar. O acesso segue o período do plano escolhido.`
-    : "Nenhum plano disponível para compra no momento."));
-  for (let offset = 0; offset < featured.length; offset += 3) {
-    card.addActionRowComponents(new ActionRowBuilder().addComponents(...featured.slice(offset, offset + 3).map(plan =>
-      new ButtonBuilder().setCustomId(`planpick:${productId}:${plan.key}`)
-        .setLabel(`${plan.label} · ${money(plan.price)}`.slice(0, 80)).setEmoji(E.carrinho).setStyle(ButtonStyle.Secondary))));
-  }
-  if (plans.length > 6) {
-    publicPlanRenderNonce = (publicPlanRenderNonce + 1) % 1000000;
-    const renderToken = `${Date.now().toString(36)}${publicPlanRenderNonce.toString(36)}`;
-    card.addActionRowComponents(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder()
-      .setCustomId(`planbuy:${productId}:${renderToken}`.slice(0, 100)).setPlaceholder("Outros planos disponíveis")
-      .addOptions(plans.slice(6, 25).map(plan => ({label: `${plan.label} • ${plan.days} dia(s)`.slice(0,100), description: money(plan.price), value:plan.key, emoji:E.dollar})))));
-  }
+  publicPlanRenderNonce = (publicPlanRenderNonce + 1) % 1000000;
+  const renderToken = `${Date.now().toString(36)}${publicPlanRenderNonce.toString(36)}`;
+  components.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder()
+    .setCustomId(`planbuy:${productId}:${renderToken}`.slice(0, 100))
+    .setPlaceholder(String(data.planPublicPlaceholder || "Selecione um dos planos abaixo").slice(0, 150))
+    .addOptions(plans.map(plan => ({
+      label: `${plan.label} • ${plan.days} dia(s)`.slice(0, 100),
+      description: money(plan.price), value: plan.key,
+    })))));
   const demo = validDemoUrl(data.planPublicDemoUrl);
   const actions = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`planinfo:${productId}`)
-    .setLabel("Detalhes e condições").setEmoji(E.search).setStyle(ButtonStyle.Secondary));
-  if (demo) actions.addComponents(new ButtonBuilder().setURL(demo).setLabel("Ver demonstração").setEmoji(E.image || E.search).setStyle(ButtonStyle.Link));
-  card.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
-    .addActionRowComponents(actions);
-  components.push(card);
+    .setLabel("Saiba Mais").setEmoji("🔎").setStyle(ButtonStyle.Primary));
+  actions.addComponents(demo
+    ? new ButtonBuilder().setURL(demo).setLabel("Demonstração Visual").setEmoji("🖼️").setStyle(ButtonStyle.Link)
+    : new ButtonBuilder().setCustomId(`plandemo:${productId}`).setLabel("Demonstração Visual")
+      .setEmoji("🖼️").setStyle(ButtonStyle.Secondary).setDisabled(true));
+  components.push(actions);
 
   return components;
 }
 
-async function editOrReplacePublicPlan(channel, messageId, profileKey, productId) {
+function buildPublicPlanPayload(productId) {
   const payload = { components: buildPublicPlanComponents(productId), flags: MessageFlags.IsComponentsV2 };
   const data = produto.get(productId) || {};
-  const values = profileKey === "robux"
-    ? [data.planPublicBanner || data.banner || data?.mensagemConfig?.banner, data.planPublicExtraBanner]
-    : [data.banner || data?.mensagemConfig?.banner];
-  const local = values.filter(value => String(value || "").startsWith("valtrex-banner:"))
-    .map(value => require("../functions/planMedia.js").resolvePlanBanner(value)).filter(Boolean);
-  if (local.length) payload.files = local.map(({ file, name }) => ({ attachment: file, name }));
+  const primary = planProfileKey(productId) === "robux"
+    ? (data.planPublicBanner || data.banner || data?.mensagemConfig?.banner || data.planPublicExtraBanner)
+    : (data.banner || data?.mensagemConfig?.banner);
+  if (String(primary || "").startsWith("valtrex-banner:")) {
+    const local = require("../functions/planMedia.js").resolvePlanBanner(primary);
+    if (local) payload.files = [{ attachment: local.file, name: local.name }];
+  }
+  return payload;
+}
+
+async function editOrReplacePublicPlan(channel, messageId, profileKey, productId) {
+  const payload = buildPublicPlanPayload(productId);
   if (!payload.components.length) throw new Error("Produto sem banner ou planos para publicar.");
   const previous = messageId ? await channel?.messages?.fetch(messageId).catch(() => null) : null;
   if (previous) {
@@ -679,6 +677,7 @@ module.exports = {
 };
 module.exports.refreshPublishedPlanPanels = refreshPublishedPlanPanels;
 module.exports.buildPublicPlanComponents = buildPublicPlanComponents;
+module.exports.buildPublicPlanPayload = buildPublicPlanPayload;
 module.exports.buildInfoAnnouncement = buildInfoAnnouncement;
 module.exports.infoBanner = infoBanner;
 module.exports.defaultPlanInfo = defaultPlanInfo;
