@@ -70,6 +70,8 @@ Uma transação SQL de teste criou um servidor, bot, operação e evento, confir
 
 Nos testes offline R47: **109 testes Node do Manager/Buxx, 23 Python do Manager e 135 do Sallers; 267 aprovados e zero falhas na suíte controlada**. O smoke do Sallers carregou 223 cogs, 37 comandos slash e 32 listeners; uma falha injetada em `modules.cloud` não desmontou tickets. O Buxx carregou comandos e eventos até o login interceptado, sem Gateway real. Testes IMAP de integração externos à pasta `tests/` exigem serviço/credenciais de teste e não foram tratados como aprovados.
 
+O teste da vitrine antes dependia de preços no banco privado; agora usa uma amostra em memória. A suíte do Manager passou também em uma extração limpa do ZIP, sem `.env` ou banco de clientes. O workflow `.github/workflows/zenyx-r47.yml` executa os testes Node e Python do Manager na branch privada `zenyx-manager-r47`, sem receber segredos; GitHub Actions não executa bots permanentemente. A execução remota do workflow ainda precisa ser verificada pelo estado do GitHub Actions.
+
 ## Disponibilidade e próximos marcos reais
 
 Sem um runtime gratuito e contínuo confirmado no Hugging Face, o provedor HF permanece indisponível para bots. O Manager não ativa failover de bot já conectado durante partição de rede: iniciar a mesma credencial Discord em dois servidores sem confirmar a parada do anterior cria conflito. Um protocolo de lease/fencing no agente, monitor de falhas e teste com dois tokens próprios serão necessários antes de habilitar migração automática. A capacidade gratuita da Enzonic também depende da cota e disponibilidade do provedor.

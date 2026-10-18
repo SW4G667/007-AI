@@ -1,6 +1,6 @@
 {
   "revision": "R47",
-  "createdAt": "2026-10-18T08:23:56.610527+00:00",
+  "createdAt": "2026-10-18T08:29:11.273786+00:00",
   "base": "R46 cumulativo; fonte mais recente bfe95358-84a1-4deb-a8fa-37e12ed5d2d6 (1).zip",
   "tests": {
     "managerNode": 109,
