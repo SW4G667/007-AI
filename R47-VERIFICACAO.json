@@ -1,6 +1,6 @@
 {
   "revision": "R47",
-  "createdAt": "2026-10-18T08:31:10.334659+00:00",
+  "createdAt": "2026-10-18T08:32:51.195567+00:00",
   "base": "R46 cumulativo; fonte mais recente bfe95358-84a1-4deb-a8fa-37e12ed5d2d6 (1).zip",
   "tests": {
     "managerNode": 109,
@@ -199,6 +199,14 @@
     "connectorWriteAccess": false,
     "existingSpacePreserved": "china12n/007-ai-agent-runtime",
     "freeBotHostingEnabled": false
+  },
+  "githubCI": {
+    "privateRepo": "SW4G667/007-AI",
+    "branch": "zenyx-manager-r47",
+    "passedRun": "https://github.com/SW4G667/007-AI/actions/runs/39111778604",
+    "managerNode": 109,
+    "managerPython": 23,
+    "salesPythonIncluded": false
   },
   "protectedFiles": {
     "checked": 19,
