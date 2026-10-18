@@ -1,0 +1,941 @@
+"use strict";
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const crypto = require("crypto");
+const AdmZip = require("adm-zip");
+const ptero = require("./pterodactyl.js");
+const sftp = require("./sftpTransport.js");
+const botHealth = require("./botHealth.js");
+const { withKeyLock } = require("./asyncLocks.js");
+
+const MANIFEST = "/.valtrex-supervisor.json";
+const SUPERVISOR_HEARTBEAT = "/.valtrex-supervisor-heartbeat.json";
+const SUPERVISOR_VERSION = 12;
+const SUPERVISOR_STALE_MS = 25000;
+const MANAGED_EGG_REQUIREMENTS = "# VALTREX_SHARED_SUPERVISOR_REQUIREMENTS\n# Cada bot instala suas dependências a partir de valtrex-apps/<id>/requirements.txt.\n";
+
+function safeKey(v) {
+  return String(v || "").replace(/[^a-zA-Z0-9_.-]/g, "_").slice(0, 96) || "app";
+}
+
+function appDir(key) {
+  return `/valtrex-apps/${safeKey(key)}`;
+}
+
+function validDiscordOwner(value) {
+  const id = String(value || "").trim();
+  return /^\d{16,22}$/.test(id) ? id : "";
+}
+
+async function knownOwner(slot, key, entry) {
+  const recorded = validDiscordOwner(entry?.ownerId);
+  if (recorded) return recorded;
+  try {
+    const local = require("./databases.js").infoapps.get(key) || {};
+    const owner = validDiscordOwner(local.owner || local.cliente);
+    if (owner) return owner;
+  } catch {}
+  // Instalações anteriores não registravam o proprietário no manifesto.
+  // A configuração original do bot é lida apenas em memória; tokens nunca
+  // entram no manifesto, no diagnóstico ou nos logs do Manager.
+  try {
+    const config = JSON.parse(await ptero.readFile(slot, `${appDir(key)}/config.json`, 5000));
+    return validDiscordOwner(config?.bot?.owner || config?.ownerId || config?.owner);
+  } catch {
+    return "";
+  }
+}
+
+async function enforceSingleOwner(slot, manifest, appKey, ownerId) {
+  if (slot?.provider !== "enzonic") return;
+  const requested = validDiscordOwner(ownerId);
+  if (!requested) {
+    throw Object.assign(new Error("Proprietário Discord válido é obrigatório para hospedar nesta instância compartilhada."), { code: "HOST_OWNER_REQUIRED" });
+  }
+  for (const [key, app] of Object.entries(manifest?.apps || {})) {
+    const existing = await knownOwner(slot, key, app);
+    if (!existing || existing !== requested) {
+      throw Object.assign(new Error("A instância compartilhada já contém bot de outro proprietário ou de proprietário não verificado. Use um servidor separado."), { code: "HOST_TENANT_ISOLATION_UNAVAILABLE" });
+    }
+  }
+}
+
+const registryLastWritten = new Map();
+let registryLastWarningAt = 0;
+async function mirrorRegistry(slot, appKey, app, observed) {
+  if (slot?.provider !== "enzonic" || !app) return observed;
+  const factory = require("./supabaseRuntimeRegistry.js").createRegistry;
+  if (typeof factory !== "function") return observed;
+  const registry = factory();
+  if (!registry.configured) return observed;
+  const cacheKey = `${slot.serverId}:${appKey}`;
+  const previous = registryLastWritten.get(cacheKey);
+  if (previous && previous.state === observed.state && Date.now() - previous.at < 30000) return observed;
+  try {
+    const ownerId = await knownOwner(slot, appKey, app);
+    if (!ownerId) return observed;
+    const host = await ptero.getResources(slot, 3500);
+    const runtime = app.runtime || (String(app.entrypoint || "").endsWith(".py") ? "python" : "javascript");
+    await registry.syncHost({ slot, runtime, ownerId, state: host.state, resources: host.resources });
+    await registry.syncBot({ slot, appId: appKey, ownerId, runtime,
+      desiredState: app.desired, observedState: observed.state, generation: app.generation || 0,
+      heartbeatAt: observed.state === "running" ? observed.heartbeat?.at : null,
+      errorCode: observed.state === "error" ? "PROCESS_ERROR" : null,
+      memoryUsedMb: observed.ramUsedMb ?? null });
+    if (!previous || previous.state !== observed.state) {
+      await registry.recordEvent({ appId: appKey, ownerId,
+        eventCode: String(observed.state || "error").toUpperCase(), state: observed.state,
+        memoryMb: observed.ramUsedMb ?? null });
+    }
+    registryLastWritten.set(cacheKey, { state: observed.state, at: Date.now() });
+  } catch (error) {
+    if (Date.now() - registryLastWarningAt > 60000) {
+      registryLastWarningAt = Date.now();
+      console.warn(`[ZENYX REGISTRY] Sincronização indisponível: ${String(error?.code || error?.name || "ERROR").slice(0, 60)}`);
+    }
+  }
+  return observed;
+}
+
+function normalizeLanguage(language) {
+  return String(language || "").toLowerCase().includes("py") ? "python" : "javascript";
+}
+
+function supervisorFile(language) {
+  return normalizeLanguage(language) === "python" ? ".valtrex-supervisor.py" : ".valtrex-supervisor.js";
+}
+
+const CHILD_PRIVATE_ENV = ["BOT_TOKEN", "TOKEN", "DISCORD_TOKEN", "BOT_ID", "CLIENT_ID", "APPLICATION_CLIENT_ID", "OWNER_ID", "OWNERID", "OWNER", "BOT_OWNER", "BOT_SERVER_ID", "SERVER_ID", "GUILD_ID", "VULCANBOT_DATA_DIR", "SYSTEM_DATA_DIR", "PERSISTENT_DATA_DIR", "DATA_DIR", "CAMPOSCLOUD_DATA_DIR"];
+
+function supervisorSource(language) {
+  if (normalizeLanguage(language) === "python") {
+    return [
+      "import os, json, time, subprocess, signal, traceback, threading, hashlib, sys, shutil",
+      "ROOT=os.path.dirname(os.path.abspath(__file__))",
+      "import fcntl",
+      "_lock=open(os.path.join(ROOT,'.valtrex-supervisor-python.lock'),'a+')",
+      "try: fcntl.flock(_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)",
+      "except BlockingIOError: sys.exit(0)",
+      "M=os.path.join(ROOT,'.valtrex-supervisor.json')",
+      "HB=os.path.join(ROOT,'.valtrex-supervisor-heartbeat.json')",
+      `VERSION=${SUPERVISOR_VERSION}`,
+      "procs={}",
+      "gens={}",
+      "installing=set()",
+      "install_processes={}",
+      "install_failed={}",
+      "crashes={}",
+      "started_at={}",
+      "install_lock=threading.Lock()",
+      "stopping=False",
+      "def group_ram_mb(pid):",
+      "    total=0",
+      "    try:",
+      "        for child in os.listdir('/proc'):",
+      "            if not child.isdigit(): continue",
+      "            try:",
+      "                with open('/proc/'+child+'/stat') as f: stat=f.read().rsplit(')',1)[1].split()",
+      "                if int(stat[2])!=pid: continue",
+      "                with open('/proc/'+child+'/status') as f:",
+      "                    for line in f:",
+      "                        if line.startswith('VmRSS:'): total+=int(line.split()[1]);break",
+      "            except (OSError,ValueError,IndexError): pass",
+      "        return total/1024.0",
+      "    except OSError: return None",
+      "def check_ram(apps):",
+      "    for k,p in list(procs.items()):",
+      "        try: limit=float(apps.get(k,{}).get('ramMb',0) or 0)",
+      "        except (ValueError,TypeError): continue",
+      "        if limit<=0 or p.poll() is not None: continue",
+      "        used=group_ram_mb(p.pid)",
+      "        if used is None: continue",
+      "        if used>limit:",
+      "            stop_app(k)",
+      "            gen=str(apps.get(k,{}).get('generation',0))",
+      "            crashes[k]=(gen,5,float('inf'))",
+      "            app_state(k,state='error',error='RAM_BUDGET_EXCEEDED: processo pausado; ajuste a RAM e reinicie.',ramUsedMb=round(used,2),ramLimitMb=limit)",
+      "def load_manifest():",
+      "    try:",
+      "        with open(M,'r',encoding='utf-8') as f:",
+      "            data=json.load(f)",
+      "            return data if isinstance(data,dict) else {'apps':{}}",
+      "    except Exception:",
+      "        return {'apps':{}}",
+      "def write_json(path,data):",
+      "    try:",
+      "        tmp=path+'.tmp'",
+      "        with open(tmp,'w',encoding='utf-8') as f: json.dump(data,f,separators=(',',':'))",
+      "        os.replace(tmp,path)",
+      "    except Exception: pass",
+      "def app_state(k, **extra):",
+      "    d=os.path.join(ROOT,'valtrex-apps',k)",
+      "    data={'at':int(time.time()*1000),'supervisorVersion':VERSION}",
+      "    data.update(extra)",
+      "    write_json(os.path.join(d,'.valtrex-supervisor-state.json'),data)",
+      "def stop_app(k):",
+      "    p=procs.pop(k,None)",
+      "    gens.pop(k,None)",
+      "    crashes.pop(k,None)",
+      "    if p and p.poll() is None:",
+      "        try:",
+      "            os.killpg(os.getpgid(p.pid), signal.SIGTERM)",
+      "            p.wait(timeout=5)",
+      "        except Exception:",
+      "            try: os.killpg(os.getpgid(p.pid), signal.SIGKILL)",
+      "            except Exception: pass",
+      "    app_state(k,state='offline')",
+      "def prepare_app(k,d,requirements,digest,gen):",
+      "    with install_lock:",
+      "        try:",
+      "            app_state(k,state='installing',generation=gen)",
+      "            env=os.environ.copy()",
+      `            for key in ${JSON.stringify(CHILD_PRIVATE_ENV)}: env.pop(key,None)`,
+      "            for key in list(env):",
+      "                if key.upper().startswith(('ENZONIC_','SHARDCLOUD_','HEAVEN_','XSYSTEM_','MONKEY_','SFTP_')) or key.upper().endswith(('_API_KEY','_API_TOKEN','_SECRET')): env.pop(key,None)",
+      "            env['PIP_DISABLE_PIP_VERSION_CHECK']='1'",
+      "            env['PIP_NO_CACHE_DIR']='1'",
+      "            stage=os.path.join(d,'.deps.next');active=os.path.join(d,'.deps');previous=os.path.join(d,'.deps.previous')",
+      "            tmpdir=os.path.join(d,'.pip-tmp')",
+      "            shutil.rmtree(tmpdir,ignore_errors=True)",
+      "            os.makedirs(tmpdir,exist_ok=True)",
+      "            env['TMPDIR']=tmpdir",
+      "            if not os.path.isdir(active) and os.path.isdir(previous): os.replace(previous,active)",
+      "            shutil.rmtree(stage,ignore_errors=True)",
+      "            os.makedirs(stage,exist_ok=True)",
+      "            try:",
+      "                child=subprocess.Popen([sys.executable,'-m','pip','install','--target','.deps.next','--no-cache-dir','--no-compile','--no-input','-r','requirements.txt'],cwd=d,env=env,start_new_session=True)",
+      "                install_processes[k]=child",
+      "                try:",
+      "                    code=child.wait(timeout=600)",
+      "                    if code!=0: raise RuntimeError('pip terminou com código '+str(code))",
+      "                finally:",
+      "                    install_processes.pop(k,None)",
+      "                    if child.poll() is None:",
+      "                        try: os.killpg(child.pid,signal.SIGKILL)",
+      "                        except OSError: pass",
+      "            except Exception:",
+      "                shutil.rmtree(stage,ignore_errors=True)",
+      "                raise",
+      "            shutil.rmtree(previous,ignore_errors=True)",
+      "            if os.path.isdir(active): os.replace(active,previous)",
+      "            try:",
+      "                os.replace(stage,active)",
+      "                marker=os.path.join(d,'.valtrex-deps-ready')",
+      "                with open(marker+'.tmp','w',encoding='utf-8') as f: f.write(digest)",
+      "                os.replace(marker+'.tmp',marker)",
+      "            except Exception:",
+      "                shutil.rmtree(active,ignore_errors=True)",
+      "                if os.path.isdir(previous): os.replace(previous,active)",
+      "                raise",
+      "            shutil.rmtree(previous,ignore_errors=True)",
+      "        except Exception as e:",
+      "            install_failed[k]=gen",
+      "            app_state(k,state='error',error='Instalação Python falhou: '+str(e)[-400:])",
+      "        finally:",
+      "            shutil.rmtree(os.path.join(d,'.pip-tmp'),ignore_errors=True)",
+      "            installing.discard(k)",
+      "def start_app(k,a):",
+      "    d=os.path.join(ROOT,'valtrex-apps',k)",
+      "    main=str(a.get('entrypoint') or 'bot.py')",
+      "    if main.startswith('/') or chr(92) in main or chr(0) in main or any(p in ('','.','..') for p in main.split('/')):",
+      "        app_state(k,state='error',error='Caminho principal inválido');return",
+      "    target=os.path.join(d,main)",
+      "    if not os.path.isfile(target):",
+      "        app_state(k,state='error',error='Arquivo principal não encontrado: '+main)",
+      "        return",
+      "    gen=str(a.get('generation',0))",
+      "    if k in installing or install_failed.get(k)==gen: return",
+      "    req=os.path.join(d,'requirements.txt')",
+      "    if os.path.isfile(req):",
+      "        with open(req,'rb') as f: digest=hashlib.sha256(f.read()).hexdigest()",
+      "        marker=os.path.join(d,'.valtrex-deps-ready')",
+      "        try:",
+      "            with open(marker,'r',encoding='utf-8') as f: installed=f.read().strip()",
+      "        except Exception: installed=''",
+      "        if installed!=digest or not os.path.isdir(os.path.join(d,'.deps')):",
+      "            installing.add(k)",
+      "            threading.Thread(target=prepare_app,args=(k,d,req,digest,gen),daemon=True).start()",
+      "            return",
+      "    env=os.environ.copy()",
+      `    for key in ${JSON.stringify(CHILD_PRIVATE_ENV)}: env.pop(key,None)`,
+      "    for key in list(env):",
+      "        if key.upper().startswith(('ENZONIC_','SHARDCLOUD_','HEAVEN_','XSYSTEM_','MONKEY_','SFTP_')) or key.upper().endswith(('_API_KEY','_API_TOKEN','_SECRET')): env.pop(key,None)",
+      "    env['VALTREX_APP_KEY']=k",
+      "    env['VULCANBOT_DATA_DIR']=os.path.join(d,'database')",
+      "    env['PYTHONPATH']=os.pathsep.join(x for x in (os.path.join(d,'.deps'),ROOT,env.get('PYTHONPATH','')) if x)",
+      "    try:",
+      "        p=subprocess.Popen([sys.executable,main],cwd=d,env=env,start_new_session=True)",
+      "        procs[k]=p",
+      "        gens[k]=str(a.get('generation',0))",
+      "        started_at[k]=time.time()",
+      "        app_state(k,state='starting',pid=p.pid,entrypoint=main,generation=gens[k])",
+      "    except Exception:",
+      "        app_state(k,state='error',error=traceback.format_exc()[-3000:])",
+      "def shutdown(*_):",
+      "    global stopping",
+      "    stopping=True",
+      "signal.signal(signal.SIGTERM, shutdown)",
+      "signal.signal(signal.SIGINT, shutdown)",
+      "while not stopping:",
+      "    cfg=load_manifest()",
+      "    apps=cfg.get('apps',{}) if isinstance(cfg.get('apps',{}),dict) else {}",
+      "    for k,child in list(install_processes.items()):",
+      "        if str(apps.get(k,{}).get('desired','stopped'))!='running':",
+      "            try: os.killpg(child.pid,signal.SIGTERM)",
+      "            except OSError: pass",
+      "    for k in list(procs):",
+      "        p=procs.get(k)",
+      "        a=apps.get(k)",
+      "        desired=str((a or {}).get('desired','stopped'))",
+      "        gen=str((a or {}).get('generation',0))",
+      "        if not a or desired!='running' or gens.get(k)!=gen:",
+      "            stop_app(k)",
+      "        elif p and p.poll() is not None:",
+      "            code=p.returncode",
+      "            procs.pop(k,None)",
+      "            duration=time.time()-started_at.get(k,0)",
+      "            previous=crashes.get(k,(gen,0,0))",
+      "            attempts=(previous[1] if previous[0]==gen and duration<60 else 0)+1",
+      "            retry_at=time.time()+min(60,2**min(attempts,6))",
+      "            crashes[k]=(gen,attempts,retry_at)",
+      "            app_state(k,state='error' if attempts>=5 else 'exited',exitCode=code,attempts=attempts,retryAt=int(retry_at*1000),error='O processo encerrou repetidamente; verifique os logs.' if attempts>=5 else 'Processo encerrado; aguardando nova tentativa.')",
+      "    for k,a in apps.items():",
+      "        if str(a.get('desired','stopped'))!='running': continue",
+      "        gen=str(a.get('generation',0))",
+      "        failure=crashes.get(k)",
+      "        if failure and failure[0]==gen and (failure[1]>=5 or time.time()<failure[2]): continue",
+      "        if failure and failure[0]!=gen: crashes.pop(k,None)",
+      "        p=procs.get(k)",
+      "        if not p or p.poll() is not None:",
+      "            start_app(k,a)",
+      "    write_json(HB,{'at':int(time.time()*1000),'pid':os.getpid(),'version':VERSION,'runtime':'python','apps':list(procs.keys())})",
+      "    if int(time.time())%5==0: check_ram(apps)",
+      "    time.sleep(1)",
+      "for child in list(install_processes.values()):",
+      "    try: os.killpg(child.pid,signal.SIGTERM)",
+      "    except OSError: pass",
+      "for k in list(procs): stop_app(k)",
+      "write_json(HB,{'at':int(time.time()*1000),'pid':os.getpid(),'version':VERSION,'runtime':'python','stopped':True,'apps':[]})",
+      "",
+    ].join("\n");
+  }
+
+  return [
+    '"use strict";',
+    "const fs=require('fs');",
+    "const path=require('path');",
+    "const {spawn}=require('child_process');",
+    "const ROOT=__dirname;",
+    "const LOCK=path.join(ROOT,'.valtrex-supervisor-js.lock');",
+    "function acquire(){for(let n=0;n<2;n++){try{const fd=fs.openSync(LOCK,'wx');try{fs.writeFileSync(fd,String(process.pid))}finally{fs.closeSync(fd)}return true}catch(e){if(e.code!=='EEXIST')throw e;let pid;try{pid=Number(fs.readFileSync(LOCK,'utf8'));if(!pid)return false;process.kill(pid,0);return false}catch(err){if(err.code==='EPERM')return false;if(err.code!=='ESRCH'&&err.code!=='ENOENT')return false;try{fs.unlinkSync(LOCK)}catch{}}}}return false}",
+    "if(!acquire())process.exit(0);",
+    "process.once('exit',()=>{try{if(Number(fs.readFileSync(LOCK,'utf8'))===process.pid)fs.unlinkSync(LOCK)}catch{}});",
+    "const M=path.join(ROOT,'.valtrex-supervisor.json');",
+    "const HB=path.join(ROOT,'.valtrex-supervisor-heartbeat.json');",
+    `const VERSION=${SUPERVISOR_VERSION};`,
+    `const CHILD_PRIVATE_ENV=${JSON.stringify(CHILD_PRIVATE_ENV)};`,
+    "const P=new Map();",
+    "const G=new Map();",
+    "const INSTALLING=new Set();",
+    "const INSTALL_PROCS=new Map();",
+    "const INSTALL_FAILED=new Map();",
+    "const CRASHES=new Map();",
+    "const STARTED=new Map();",
+    "let installQueue=Promise.resolve();",
+    "let stopping=false;",
+    "function load(){try{const d=JSON.parse(fs.readFileSync(M,'utf8'));return d&&typeof d==='object'?d:{apps:{}}}catch{return {apps:{}}}}",
+    "function writeJson(file,data){try{const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(data));fs.renameSync(tmp,file)}catch{}}",
+    "function state(k,data){const d=path.join(ROOT,'valtrex-apps',k);writeJson(path.join(d,'.valtrex-supervisor-state.json'),{at:Date.now(),supervisorVersion:VERSION,...data})}",
+    "function stopApp(k){const p=P.get(k);P.delete(k);G.delete(k);CRASHES.delete(k);STARTED.delete(k);if(p&&p.exitCode===null&&p.signalCode===null){try{process.kill(-p.pid,'SIGTERM')}catch{try{p.kill('SIGTERM')}catch{}}setTimeout(()=>{try{if(p.exitCode===null&&p.signalCode===null)process.kill(-p.pid,'SIGKILL')}catch{try{if(p.exitCode===null&&p.signalCode===null)p.kill('SIGKILL')}catch{}}},5000).unref()}state(k,{state:'offline'})}",
+    "function recordCrash(k,gen,error){const before=CRASHES.get(k),duration=Date.now()-(STARTED.get(k)||0),attempts=(before&&before.gen===gen&&duration<60000?before.attempts:0)+1,retryAt=Date.now()+Math.min(60000,2**Math.min(attempts,6)*1000);CRASHES.set(k,{gen,attempts,retryAt});state(k,{state:attempts>=5?'error':'exited',attempts,retryAt,error:attempts>=5?'O processo encerrou repetidamente; verifique os logs.':String(error||'Processo encerrado.').slice(0,300)})}",
+    "function childEnv(){const e={...process.env};for(const k of Object.keys(e))if(CHILD_PRIVATE_ENV.includes(k)||/^(ENZONIC_|SHARDCLOUD_|HEAVEN_|XSYSTEM_|MONKEY_|SFTP_)/i.test(k)||/(_API_KEY|_API_TOKEN|_SECRET)$/i.test(k))delete e[k];return e}",
+    "function runApp(k,a,d,main){try{const env={...childEnv(),VALTREX_APP_KEY:k,NODE_PATH:[path.join(d,'node_modules'),path.join(ROOT,'node_modules'),process.env.NODE_PATH||''].filter(Boolean).join(path.delimiter)};for(const key of CHILD_PRIVATE_ENV)delete env[key];const p=spawn(process.execPath,[main],{cwd:d,env,stdio:'inherit',detached:true});P.set(k,p);G.set(k,String(a.generation||0));STARTED.set(k,Date.now());state(k,{state:'starting',pid:p.pid,entrypoint:main,generation:G.get(k)});p.on('exit',(code)=>{if(P.get(k)===p){P.delete(k);recordCrash(k,G.get(k),'Código de saída '+code)}});p.on('error',(e)=>{if(P.get(k)===p){P.delete(k);recordCrash(k,G.get(k),e&&e.message)}})}catch(e){recordCrash(k,String(a.generation||0),e&&e.message)}}",
+    "function dependencyHash(d){const c=require('crypto').createHash('sha256');for(const n of ['package.json','package-lock.json']){const p=path.join(d,n);if(fs.existsSync(p))c.update(fs.readFileSync(p))}return c.digest('hex')}",
+    "function prepareNode(k,a,d,main,gen,digest){INSTALLING.add(k);state(k,{state:'installing',entrypoint:main,generation:gen});installQueue=installQueue.catch(()=>{}).then(()=>new Promise(resolve=>{const stage=path.join(d,'.node-deps.next'),active=path.join(d,'node_modules'),previous=path.join(d,'.node-deps.previous');let complete=false;const fail=error=>{if(complete)return;complete=true;INSTALLING.delete(k);INSTALL_FAILED.set(k,gen);fs.rmSync(stage,{recursive:true,force:true});state(k,{state:'error',error:String(error).slice(0,300)});resolve()};try{if(!fs.existsSync(active)&&fs.existsSync(previous))fs.renameSync(previous,active);fs.rmSync(stage,{recursive:true,force:true});fs.mkdirSync(stage,{recursive:true});for(const n of ['package.json','package-lock.json'])if(fs.existsSync(path.join(d,n)))fs.copyFileSync(path.join(d,n),path.join(stage,n));const p=spawn('npm',['install','--omit=dev','--no-audit','--no-fund','--cache',path.join(stage,'.npm-cache')],{cwd:stage,env:childEnv(),stdio:'inherit',timeout:600000,detached:true});INSTALL_PROCS.set(k,p);p.on('error',e=>{INSTALL_PROCS.delete(k);fail('Falha ao iniciar npm: '+e.message)});p.on('exit',code=>{INSTALL_PROCS.delete(k);if(complete)return;if(code!==0)return fail('npm install falhou com código '+code);try{const built=path.join(stage,'node_modules');fs.mkdirSync(built,{recursive:true});fs.rmSync(previous,{recursive:true,force:true});if(fs.existsSync(active))fs.renameSync(active,previous);try{fs.renameSync(built,active);fs.writeFileSync(path.join(d,'.valtrex-node-deps-ready.tmp'),digest);fs.renameSync(path.join(d,'.valtrex-node-deps-ready.tmp'),path.join(d,'.valtrex-node-deps-ready'))}catch(e){fs.rmSync(active,{recursive:true,force:true});if(fs.existsSync(previous))fs.renameSync(previous,active);throw e}fs.rmSync(previous,{recursive:true,force:true});fs.rmSync(stage,{recursive:true,force:true});complete=true;INSTALLING.delete(k);const live=load().apps[k];if(live&&live.desired==='running'&&String(live.generation||0)===gen)runApp(k,a,d,main);resolve()}catch(e){fail(e.message)}})}catch(e){fail(e.message)}}))}",
+    "function startApp(k,a){const d=path.join(ROOT,'valtrex-apps',k),main=String(a.entrypoint||'index.js').replace(/^\\/+/, '').split('..').join('');if(!fs.existsSync(path.join(d,main))){state(k,{state:'error',error:'Arquivo principal não encontrado: '+main});return}const gen=String(a.generation||0);if(INSTALLING.has(k)||INSTALL_FAILED.get(k)===gen)return;if(fs.existsSync(path.join(d,'package.json'))){const digest=dependencyHash(d);let installed='';try{installed=fs.readFileSync(path.join(d,'.valtrex-node-deps-ready'),'utf8').trim()}catch{}if(installed!==digest||!fs.existsSync(path.join(d,'node_modules'))){prepareNode(k,a,d,main,gen,digest);return}}runApp(k,a,d,main)}",
+    "function groupRamMb(pid){let total=0;try{for(const n of fs.readdirSync('/proc')){if(!/^\\d+$/.test(n))continue;try{const raw=fs.readFileSync('/proc/'+n+'/stat','utf8'),stat=raw.slice(raw.lastIndexOf(')')+1).trim().split(/\\s+/);if(Number(stat[2])!==pid)continue;const m=fs.readFileSync('/proc/'+n+'/status','utf8').match(/^VmRSS:\\s+(\\d+)/m);if(m)total+=Number(m[1])}catch{}}return total/1024}catch{return null}}",
+    "let lastRamSample=0;function checkRam(apps){if(Date.now()-lastRamSample<5000)return;lastRamSample=Date.now();for(const [k,p] of P){const limit=Number(apps[k]?.ramMb||0);if(!(limit>0)||p.exitCode!==null)continue;const used=groupRamMb(p.pid);if(used!==null&&used>limit){stopApp(k);CRASHES.set(k,{gen:String(apps[k]?.generation||0),attempts:5,retryAt:Infinity});state(k,{state:'error',error:'RAM_BUDGET_EXCEEDED: processo pausado; ajuste a RAM e reinicie.',ramUsedMb:Math.round(used*100)/100,ramLimitMb:limit})}}}",
+    "function tick(){const cfg=load(),apps=cfg.apps&&typeof cfg.apps==='object'?cfg.apps:{};for(const [k,p] of INSTALL_PROCS){if(apps[k]?.desired!=='running'){try{process.kill(-p.pid,'SIGTERM')}catch{try{p.kill('SIGTERM')}catch{}}}}for(const k of [...P.keys()]){const a=apps[k],p=P.get(k),desired=String(a&&a.desired||'stopped'),gen=String(a&&a.generation||0);if(!a||desired!=='running'||G.get(k)!==gen)stopApp(k);else if(p&&p.exitCode!==null){P.delete(k);recordCrash(k,G.get(k),'Código de saída '+p.exitCode)}}for(const [k,a] of Object.entries(apps)){if(String(a.desired||'stopped')!=='running')continue;const gen=String(a.generation||0),failure=CRASHES.get(k);if(failure&&failure.gen!==gen)CRASHES.delete(k);else if(failure&&(failure.attempts>=5||Date.now()<failure.retryAt))continue;const p=P.get(k);if(!p||p.exitCode!==null)startApp(k,a)}checkRam(apps);writeJson(HB,{at:Date.now(),pid:process.pid,version:VERSION,runtime:'javascript',apps:[...P.keys()]})}",
+    "const timer=setInterval(tick,1000);timer.unref?.();tick();",
+    "function shutdown(){if(stopping)return;stopping=true;clearInterval(timer);const children=[...P.values(),...INSTALL_PROCS.values()];for(const p of INSTALL_PROCS.values()){try{process.kill(-p.pid,'SIGTERM')}catch{try{p.kill('SIGTERM')}catch{}}}for(const k of [...P.keys()])stopApp(k);writeJson(HB,{at:Date.now(),pid:process.pid,version:VERSION,runtime:'javascript',stopped:true,apps:[]});const deadline=Date.now()+5500;const drain=setInterval(()=>{if(children.every(p=>p.exitCode!==null||p.signalCode!==null)||Date.now()>deadline){clearInterval(drain);process.exit(0)}},50)}",
+    "process.on('SIGTERM',shutdown);process.on('SIGINT',shutdown);",
+    "setInterval(()=>{},1<<30);",
+    "",
+  ].join("\n");
+}
+
+async function readManifest(slot) {
+  try {
+    const parsed = JSON.parse(await ptero.readFile(slot, MANIFEST, 2500));
+    if (parsed && typeof parsed === "object") {
+      parsed.apps = parsed.apps && typeof parsed.apps === "object" ? parsed.apps : {};
+      return parsed;
+    }
+    throw new Error("Manifesto da hospedagem possui formato inválido.");
+  } catch (error) {
+    if (/Pterodactyl\s+404\b/i.test(String(error?.message || ""))) {
+      return { version: SUPERVISOR_VERSION, apps: {} };
+    }
+    const wrapped = new Error(`Não foi possível ler o manifesto de ${slot?.provider || "host"}#${slot?.slot || "?"}: ${String(error?.message || error).slice(0, 180)}`);
+    wrapped.cause = error;
+    throw wrapped;
+  }
+}
+
+function manifestLockKey(slot) {
+  return `host-manifest:${slot.provider}:${slot.serverUuid || slot.serverId}`;
+}
+
+async function writeManifest(slot, manifest) {
+  const next = manifest && typeof manifest === "object" ? manifest : {};
+  next.version = SUPERVISOR_VERSION;
+  next.updatedAt = Date.now();
+  next.apps = next.apps && typeof next.apps === "object" ? next.apps : {};
+  await ptero.writeFile(slot, MANIFEST, JSON.stringify(next, null, 2));
+}
+
+async function readSupervisorHeartbeat(slot) {
+  try {
+    const parsed = JSON.parse(await ptero.readFile(slot, SUPERVISOR_HEARTBEAT, 1800));
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function supervisorHeartbeatFresh(heartbeat, language) {
+  if (!heartbeat) return false;
+  const at = Number(heartbeat.at || 0);
+  if (!at || Date.now() - at > SUPERVISOR_STALE_MS) return false;
+  if (Number(heartbeat.version || 0) < SUPERVISOR_VERSION) return false;
+  const runtime = String(heartbeat.runtime || "").toLowerCase();
+  return !runtime || runtime === normalizeLanguage(language);
+}
+
+async function waitSupervisorReady(slot, language, timeoutMs = 9000) {
+  const started = Date.now();
+  let last = null;
+  while (Date.now() - started < timeoutMs) {
+    last = await readSupervisorHeartbeat(slot);
+    if (supervisorHeartbeatFresh(last, language)) return { ok: true, heartbeat: last };
+    await new Promise((resolve) => setTimeout(resolve, 650));
+  }
+  return { ok: false, heartbeat: last };
+}
+
+function aliasSource(language, file) {
+  if (normalizeLanguage(language) === "python") {
+    return [
+      "# VALTREX_SHARED_SUPERVISOR_BOOT",
+      "import runpy",
+      `runpy.run_path(${JSON.stringify(file)}, run_name='__main__')`,
+      "",
+    ].join("\n");
+  }
+  return [
+    "// VALTREX_SHARED_SUPERVISOR_BOOT",
+    `require(${JSON.stringify(`./${file}`)});`,
+    "",
+  ].join("\n");
+}
+
+async function ensureStartupBinding(slot, language, file) {
+  const configured = await ptero.configureStartupForProject(slot, { language, entrypoint: file });
+  if (configured?.matched) return { ...configured, mode: "variable" };
+
+  const hardcoded = String(configured?.hardcodedEntrypoint || "").replace(/^\/+/, "");
+  if (hardcoded) {
+    if (hardcoded !== file) {
+      const existing = await ptero.readFile(slot, hardcoded, 3000).catch(() => "");
+      if (existing && !String(existing).includes("VALTREX_SHARED_SUPERVISOR_BOOT")) {
+        const ext = normalizeLanguage(language) === "python" ? ".py" : ".js";
+        const backup = `.valtrex-legacy-startup-${normalizeLanguage(language)}${ext}`;
+        const already = await ptero.remoteFileExists(slot, backup).catch(() => false);
+        if (!already) await ptero.writeFile(slot, backup, existing).catch(() => {});
+      }
+      await ptero.writeFile(slot, hardcoded, aliasSource(language, file));
+    }
+    return { ...configured, matched: true, mode: "hardcoded-alias", hardcodedEntrypoint: hardcoded };
+  }
+
+  const startupText = String(configured?.startupCommand || "");
+  if (startupText.includes(file)) return { ...configured, matched: true, mode: "already-bound" };
+
+  const error = new Error(
+    "O egg da hospedagem não expõe uma variável de arquivo principal e o comando de startup não contém um .js/.py substituível. O supervisor não pode ser ligado com segurança."
+  );
+  error.code = "HOST_STARTUP_UNSUPPORTED";
+  throw error;
+}
+
+function wrapPowerError(error, action, state) {
+  const raw = String(error?.message || error || "Falha desconhecida ao controlar o servidor.");
+  const memory = /insufficient\s+ram|not enough memory|insufficient memory|cannot allocate memory|mem[oó]ria insuficiente|sem ram/i.test(raw);
+  const wrapped = new Error(
+    memory
+      ? `A Enzonic recusou o ${String(action).toUpperCase()} do container antes do supervisor iniciar: ${raw}`
+      : `A Enzonic recusou o ${String(action).toUpperCase()} do container: ${raw}`
+  );
+  wrapped.code = memory ? "HOST_NODE_MEMORY_REJECTED" : "HOST_POWER_REJECTED";
+  wrapped.statusCode = error?.statusCode;
+  wrapped.hostState = state || "unknown";
+  wrapped.uploadCompleted = true;
+  wrapped.cause = error;
+  return wrapped;
+}
+
+function isMissingRemoteFile(error) {
+  return /Pterodactyl\s+404\b/i.test(String(error?.message || error || ""));
+}
+
+/**
+ * O egg Python pode executar `pip install -r requirements.txt` antes do script
+ * de startup. Em um servidor compartilhado esse arquivo da raiz é legado: os
+ * requisitos reais ficam em valtrex-apps/<id>/requirements.txt. Preservamos
+ * seu conteúdo antes de trocar a lista global por uma lista vazia. Assim um
+ * egg com requirements.txt fixo também não reinstala pacotes de bots antigos.
+ */
+async function preparePythonEggRequirements(slot, storage = ptero) {
+  if (slot?.provider !== "enzonic") return { changed: false, skipped: true };
+  let previous;
+  try {
+    previous = await storage.readFile(slot, "/requirements.txt", 4000);
+  } catch (error) {
+    if (!isMissingRemoteFile(error)) throw error;
+    previous = "";
+  }
+  if (previous === MANAGED_EGG_REQUIREMENTS) {
+    if (typeof storage.deletePath === "function") await storage.deletePath(slot, ".cache/pip").catch(() => {});
+    return { changed: false, backup: null };
+  }
+
+  if (typeof storage.deletePath === "function") await storage.deletePath(slot, ".cache/pip").catch(() => {});
+  let backup = null;
+  if (String(previous).trim()) {
+    const digest = crypto.createHash("sha256").update(previous).digest("hex").slice(0, 16);
+    backup = `/.valtrex-legacy-requirements-${digest}.txt`;
+    let saved = null;
+    try { saved = await storage.readFile(slot, backup, 4000); }
+    catch (error) { if (!isMissingRemoteFile(error)) throw error; }
+    if (saved === null) await storage.writeFile(slot, backup, previous);
+    else if (saved !== previous) throw new Error("Backup do requirements.txt da Enzonic diverge do original; nenhuma alteração foi feita.");
+  }
+
+  try {
+    await storage.writeFile(slot, "/requirements.txt", MANAGED_EGG_REQUIREMENTS);
+  } catch (error) {
+    const raw = String(error?.message || error);
+    if (/ENOSPC|No space left|disk quota|Pterodactyl\s+507/i.test(raw)) {
+      // A própria gravação mínima pode falhar quando um pip anterior deixou
+      // downloads no cache. Esse diretório é descartável; pedidos/bancos não.
+      if (typeof storage.deletePath === "function") {
+        try {
+          await storage.deletePath(slot, ".cache/pip");
+          await storage.writeFile(slot, "/requirements.txt", MANAGED_EGG_REQUIREMENTS);
+          return { changed: true, backup, recoveredCache: true };
+        } catch {}
+      }
+      const diskError = new Error("A Enzonic está sem espaço até para preparar o runtime. Libere espaço ou aumente a cota de disco no painel; os dados e o requirements.txt anterior foram preservados.");
+      diskError.code = "HOST_DISK_FULL";
+      diskError.cause = error;
+      throw diskError;
+    }
+    throw error;
+  }
+
+  // Cache de downloads do pip é descartável. Uma instalação interrompida por
+  // ENOSPC pode ocupá-lo; nenhuma pasta de bot ou de banco é removida aqui.
+  if (typeof storage.deletePath === "function") {
+    await storage.deletePath(slot, ".cache/pip").catch(() => {});
+  }
+  return { changed: true, backup };
+}
+
+async function ensureSupervisor(slot, language, options = {}) {
+  const lang = normalizeLanguage(language);
+  const file = supervisorFile(lang);
+  const allowRestart = options.allowRestart !== false;
+
+  if (lang === "python") await preparePythonEggRequirements(slot);
+  await ptero.writeFile(slot, `/${file}`, supervisorSource(lang));
+  const binding = await ensureStartupBinding(slot, lang, file);
+
+  let resources = await ptero.getResources(slot, 3000).catch(() => ({ state: "unknown" }));
+  let state = String(resources?.state || "unknown").toLowerCase();
+
+  if (state === "running") {
+    const live = await readSupervisorHeartbeat(slot);
+    if (supervisorHeartbeatFresh(live, lang)) {
+      return { ok: true, file, binding, bootMode: "already-running", heartbeat: live };
+    }
+
+    // A rota Wings da Enzonic pode executar o comando no container já ligado.
+    // Isso evita reiniciar todos os bots só para migrar/recuperar o supervisor.
+    try {
+      if (live && Date.now() - Number(live.at || 0) < SUPERVISOR_STALE_MS) throw new Error("Supervisor anterior ativo; reinício necessário para atualizar.");
+      await ptero.launchProjectCommand(slot, { language: lang, entrypoint: file });
+      const commandReady = await waitSupervisorReady(slot, lang, 12000);
+      if (commandReady.ok) {
+        return { ok: true, file, binding, bootMode: "wings-command", heartbeat: commandReady.heartbeat };
+      }
+    } catch (error) {
+      console.warn(`[VALTREX SUPERVISOR COMMAND] ${slot.provider}#${slot.slot}:`, error?.message || error);
+    }
+
+    if (!allowRestart) {
+      const error = new Error("O servidor está ligado, mas o supervisor Valtrex não está executando.");
+      error.code = "HOST_SUPERVISOR_NOT_RUNNING";
+      throw error;
+    }
+
+    try {
+      await ptero.powerAndWait(slot, "restart");
+    } catch (error) {
+      resources = await ptero.getResources(slot, 2600).catch(() => ({ state: "unknown" }));
+      state = String(resources?.state || "unknown").toLowerCase();
+      if (state !== "running") throw wrapPowerError(error, "restart", state);
+    }
+  } else {
+    try {
+      await ptero.powerAndWait(slot, "start");
+    } catch (error) {
+      resources = await ptero.getResources(slot, 2600).catch(() => ({ state: "unknown" }));
+      state = String(resources?.state || "unknown").toLowerCase();
+      if (state !== "running") throw wrapPowerError(error, "start", state);
+    }
+  }
+
+  let ready = await waitSupervisorReady(slot, lang, 22000);
+  if (!ready.ok) {
+    // Última tentativa sem reiniciar novamente: executa o supervisor explicitamente.
+    try {
+      await ptero.launchProjectCommand(slot, { language: lang, entrypoint: file });
+      ready = await waitSupervisorReady(slot, lang, 12000);
+    } catch (error) {
+      console.warn(`[VALTREX SUPERVISOR FALLBACK] ${slot.provider}#${slot.slot}:`, error?.message || error);
+    }
+  }
+
+  if (!ready.ok) {
+    const error = new Error(
+      "O container está ligado, mas o supervisor Valtrex não confirmou execução. O Manager não vai fingir que os bots estão online."
+    );
+    error.code = "HOST_SUPERVISOR_NOT_READY";
+    throw error;
+  }
+
+  return { ok: true, file, binding, bootMode: "power", heartbeat: ready.heartbeat };
+}
+
+async function appFileExists(slot, appKey, file) {
+  return ptero.remoteFileExists(slot, `${appDir(appKey)}/${String(file || "").replace(/^\/+/, "")}`);
+}
+
+async function hasExistingAppData(slot, key, manifest, listRemoteFiles = ptero.listFiles) {
+  if (Object.prototype.hasOwnProperty.call(manifest?.apps || {}, key)) return true;
+  try {
+    return (await listRemoteFiles(slot, appDir(key))).length > 0;
+  } catch (error) {
+    if (Number(error?.statusCode) === 404) return false;
+    throw error;
+  }
+}
+
+function preserveExistingData(localRoot) {
+  const skipped = [];
+  function walk(directory, relative = "") {
+    for (const item of fs.readdirSync(directory, { withFileTypes: true })) {
+      const name = relative ? `${relative}/${item.name}` : item.name;
+      const full = path.join(directory, item.name);
+      const normalized = name.replace(/\\/g, "/").toLowerCase();
+      if (item.isDirectory()) {
+        if (/^(?:node_modules|\.deps|\.lib|\.cache|\.pytest_cache|__pycache__|database\/uploads|assets\/uploads|database\/backups|backups)(?:\/|$)/.test(normalized)) {
+          fs.rmSync(full, { recursive: true, force: true });
+          skipped.push(name);
+        } else walk(full, name);
+      } else if (item.isFile() && (
+        /^(?:\.env(?:\..*)?|config\.json|token\.json|manager_runtime\.json|carrinhos\.json|valtrex-health\.json|valtrex-startup-error\.json)$/.test(normalized) ||
+        /^(?:database|databasejson)\/.*\.(?:json|sqlite3?|sqlite3-(?:wal|shm)|db|db-(?:wal|shm))$/.test(normalized) ||
+        /\.(?:sqlite3?|sqlite3-(?:wal|shm)|db|db-(?:wal|shm))$/.test(normalized)
+      )) {
+        fs.rmSync(full, { force: true });
+        skipped.push(name);
+      }
+    }
+  }
+  walk(localRoot);
+  return skipped;
+}
+
+async function deploy(slot, zipPath, { appKey, language, entrypoint, ramMb = 0, ownerId = "" }) {
+  const key = safeKey(appKey);
+  const dir = appDir(key);
+  const lang = normalizeLanguage(language);
+  const main = String(entrypoint || (lang === "python" ? "bot.py" : "index.js")).replace(/^\/+/, "");
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "valtrex-app-"));
+
+  try {
+    new AdmZip(zipPath).extractAllTo(tmp, true);
+
+    // Um reparo deve atualizar o código sem repor os JSONs vazios do template
+    // sobre configurações, carrinhos e estoque já salvos pelo cliente.
+    const existingManifest = await readManifest(slot);
+    await enforceSingleOwner(slot, existingManifest, key, ownerId);
+    // O manifesto pode ter sido perdido enquanto os dados remotos continuaram.
+    const existingApp = await hasExistingAppData(slot, key, existingManifest);
+    const preserved = existingApp ? preserveExistingData(tmp) : [];
+
+    let uploadMode = "api-direct";
+    let sftpError = null;
+    const transport = String(slot?.deployTransport || process.env.ENZONIC_DEPLOY_TRANSPORT || "auto").trim().toLowerCase();
+
+    // SFTP continua sendo o caminho mais rápido, mas NÃO é mais obrigatório.
+    // Se a rede do host do Manager bloquear a porta 2022 (como ocorreu no log
+    // getConnection), o deploy cai automaticamente para a API de arquivos do painel.
+    if (transport !== "api" && sftp.isConfigured(slot) && sftp.dependencyAvailable()) {
+      try {
+        await sftp.uploadDirectory(slot, tmp, dir);
+        uploadMode = "sftp";
+      } catch (error) {
+        sftpError = error;
+        console.warn(`[VALTREX DEPLOY] SFTP ${slot.provider}#${slot.slot} falhou; tentando API de arquivos:`, error?.message || error);
+        if (transport === "sftp") {
+          // Mesmo em modo sftp explícito, não deixa o bot preso se a API do painel
+          // estiver funcional; o erro original fica preservado no log.
+        }
+      }
+    }
+
+    if (uploadMode !== "sftp") {
+      try {
+        await ptero.uploadDirectoryFromLocal(slot, tmp, dir);
+        uploadMode = "api-direct";
+      } catch (apiError) {
+        const error = new Error(
+          `Falha ao enviar arquivos para ${slot.provider}#${slot.slot}. ` +
+          `${sftpError ? `SFTP: ${String(sftpError.message || sftpError).slice(0, 220)}. ` : ""}` +
+          `API: ${String(apiError.message || apiError).slice(0, 260)}`
+        );
+        error.code = "HOST_UPLOAD_FAILED";
+        error.sftpCause = sftpError || undefined;
+        error.apiCause = apiError;
+        throw error;
+      }
+    }
+
+    const exists = await appFileExists(slot, key, main).catch(() => false);
+    if (!exists) {
+      const error = new Error(`Upload ${uploadMode} terminou, mas ${dir}/${main} não apareceu no servidor.`);
+      error.code = "HOST_UPLOAD_NOT_CONFIRMED";
+      throw error;
+    }
+
+    // O manifesto vem ANTES do start do container. Assim, se o host estava
+    // desligado, o supervisor já encontra o bot assim que o terminal abre.
+    await withKeyLock(manifestLockKey(slot), async () => {
+      const manifest = await readManifest(slot);
+      await enforceSingleOwner(slot, manifest, key, ownerId);
+      manifest.apps[key] = {
+        ...(manifest.apps[key] || {}),
+        ownerId: validDiscordOwner(ownerId) || manifest.apps[key]?.ownerId,
+        desired: "running",
+        entrypoint: main,
+        runtime: lang,
+        ramMb: Math.max(0, Number(ramMb || manifest.apps[key]?.ramMb || 0)),
+        generation: Date.now(),
+        deployedAt: Date.now(),
+        updatedAt: Date.now(),
+        uploadMode,
+      };
+      await writeManifest(slot, manifest);
+    });
+
+    try {
+      const supervisor = await ensureSupervisor(slot, lang);
+      await mirrorRegistry(slot, key, { ownerId, desired: "running", runtime: lang, entrypoint: main, generation: Date.now() }, { state: "starting" });
+      return { ok: true, appKey: key, appDir: dir, supervisor, uploadMode, preserved };
+    } catch (error) {
+      error.uploadCompleted = true;
+      error.uploadMode = uploadMode;
+      error.appKey = key;
+      error.appDir = dir;
+      throw error;
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+async function action(slot, appKey, actionName, entrypoint) {
+  const key = safeKey(appKey);
+  const requestedAt = Date.now();
+  const current = await withKeyLock(manifestLockKey(slot), async () => {
+    const manifest = await readManifest(slot);
+    if (!manifest.apps[key] && actionName === "stop") {
+      throw Object.assign(new Error("Aplicação ausente do manifesto; nenhum processo foi alterado."), { code: "HOST_APP_NOT_FOUND" });
+    }
+    if (!manifest.apps[key] && slot?.provider === "enzonic") {
+      throw Object.assign(new Error("Aplicação ausente do manifesto; use o provisionamento autorizado antes de iniciar."), { code: "HOST_APP_NOT_FOUND" });
+    }
+    const app = manifest.apps[key] || {
+      entrypoint: String(entrypoint || "index.js").replace(/^\/+/, ""),
+    };
+    if (entrypoint) app.entrypoint = String(entrypoint).replace(/^\/+/, "");
+    app.runtime = app.runtime || (String(app.entrypoint).endsWith(".py") ? "python" : "javascript");
+    if (actionName === "stop") app.desired = "stopped";
+    else {
+      app.desired = "running";
+      if (actionName === "restart" || !app.generation) app.generation = Date.now();
+    }
+    app.updatedAt = Date.now();
+    manifest.apps[key] = app;
+    await writeManifest(slot, manifest);
+    return app;
+  });
+
+  if (actionName === "stop") {
+    // Confirmar o processo evita marcar plano vencido como desligado enquanto
+    // o supervisor não conseguiu ler o manifesto.
+    const deadline = Date.now() + 12000;
+    while (Date.now() < deadline) {
+      const supervisor = await readSupervisorHeartbeat(slot);
+      if (supervisorHeartbeatFresh(supervisor, current.runtime) && Array.isArray(supervisor.apps) && !supervisor.apps.includes(key)) {
+        await mirrorRegistry(slot, key, current, { state: "offline" });
+        return { ok: true, state: "offline", confirmedBy: "supervisor" };
+      }
+      try {
+        const state = JSON.parse(await readAppFile(slot, key, ".valtrex-supervisor-state.json"));
+        if (state.state === "offline" && Number(state.at || 0) >= requestedAt - 1000) {
+          await mirrorRegistry(slot, key, current, { state: "offline" });
+          return { ok: true, state: "offline", confirmedBy: "process" };
+        }
+      } catch {}
+      const host = await ptero.getResources(slot, 2600).catch(() => null);
+      if (["offline", "stopped"].includes(String(host?.state || "").toLowerCase())) {
+        await mirrorRegistry(slot, key, current, { state: "offline" });
+        return { ok: true, state: "offline", confirmedBy: "host" };
+      }
+      await new Promise(resolve => setTimeout(resolve, 650));
+    }
+    const error = new Error("O supervisor não confirmou que o processo foi desligado. O Manager tentará novamente; verifique os logs da hospedagem.");
+    error.code = "HOST_STOP_UNCONFIRMED";
+    throw error;
+  }
+
+  const supervisor = await ensureSupervisor(slot, current.runtime);
+  await mirrorRegistry(slot, key, current, { state: "starting" });
+  return { ok: true, state: "starting", supervisor };
+}
+
+async function setRamBudget(slot, appKey, ramMb) {
+  const value = Number(ramMb);
+  if (!Number.isInteger(value) || value < 64 || value > 131072) throw new Error("RAM deve ser inteira, entre 64 e 131072 MB.");
+  const key = safeKey(appKey);
+  return withKeyLock(manifestLockKey(slot), async () => {
+    const manifest = await readManifest(slot);
+    if (!manifest.apps[key]) throw new Error("Aplicação não encontrada no supervisor; nenhum limite foi alterado.");
+    manifest.apps[key].ramMb = value;
+    await writeManifest(slot, manifest);
+    return { ramMb: value, mode: "rss-watchdog", requiresSupervisorVersion: SUPERVISOR_VERSION };
+  });
+}
+
+async function readAppFile(slot, appKey, file) {
+  return ptero.readFile(slot, `${appDir(appKey)}/${String(file || "").replace(/^\/+/, "")}`, 2600);
+}
+
+async function deleteAppFile(slot, appKey, file) {
+  const key = safeKey(appKey);
+  const target = `valtrex-apps/${key}/${String(file || "").replace(/^\/+/, "")}`;
+  return ptero.deletePath(slot, target);
+}
+
+async function deleteManagedApp(slot, appKey) {
+  // Cada bot ocupa somente sua pasta no servidor compartilhado. Nunca apagar
+  // o diretório valtrex-apps inteiro nem alterar o manifesto de outro bot.
+  const key = safeKey(appKey);
+  if (key !== String(appKey) || !/^\d{15,22}$/.test(key)) {
+    throw new Error("ID de aplicação inválido para exclusão.");
+  }
+  await action(slot, key, "stop");
+  return withKeyLock(manifestLockKey(slot), async () => {
+    const manifest = await readManifest(slot);
+    if (!Object.prototype.hasOwnProperty.call(manifest.apps, key)) {
+      throw new Error("Aplicação ausente do manifesto; exclusão automática suspensa.");
+    }
+    const previous = manifest.apps[key];
+    delete manifest.apps[key];
+    await writeManifest(slot, manifest);
+    try {
+      await ptero.deletePath(slot, `valtrex-apps/${key}`);
+    } catch (error) {
+      // A pasta permanece recuperável caso a API de arquivos falhe. O próximo
+      // ciclo repetirá somente esta exclusão, sem perder o registro local.
+      manifest.apps[key] = { ...previous, desired: "stopped", updatedAt: Date.now() };
+      await writeManifest(slot, manifest);
+      throw error;
+    }
+    return { ok: true, deleted: true };
+  });
+}
+
+async function status(slot, appKey, { botId = "", nonce = null } = {}) {
+  const key = safeKey(appKey);
+  const manifest = await readManifest(slot);
+  const app = manifest.apps?.[key];
+  if (!app || app.desired !== "running") return { state: "offline" };
+
+  const supervisor = await readSupervisorHeartbeat(slot);
+  const supervisorReady = supervisorHeartbeatFresh(supervisor, app.runtime || (String(app.entrypoint).endsWith(".py") ? "python" : "javascript"));
+  let processState = null;
+  try {
+    const state = JSON.parse(await readAppFile(slot, key, ".valtrex-supervisor-state.json"));
+    if (Date.now() - Number(state.at || 0) < SUPERVISOR_STALE_MS) processState = state;
+  } catch {}
+  if (processState && ["error", "exited"].includes(String(processState.state || "").toLowerCase())) {
+    return mirrorRegistry(slot, key, app, { state: "error", reason: String(processState.error || processState.state || "process_exited").slice(0, 300) });
+  }
+  if (processState && String(processState.state || "").toLowerCase() === "installing") {
+    return mirrorRegistry(slot, key, app, { state: "installing", reason: "installing_dependencies" });
+  }
+  if (supervisorReady && Array.isArray(supervisor.apps) && !supervisor.apps.includes(key)) {
+    return mirrorRegistry(slot, key, app, { state: "starting", reason: "process_not_started" });
+  }
+
+  try {
+    // O instrumentador R19 grava o arquivo visível sem ponto. Mantemos fallback
+    // para o nome legado para não quebrar bots antigos já hospedados.
+    let raw = "";
+    try { raw = await readAppFile(slot, key, "valtrex-health.json"); }
+    catch { raw = await readAppFile(slot, key, ".valtrex-health.json"); }
+    const heartbeat = botHealth.parseHeartbeat(raw);
+    if (botHealth.checkHeartbeat(raw, botId, { nonce })) {
+      return mirrorRegistry(slot, key, app, { state: "running", heartbeat });
+    }
+  } catch {}
+  if (!supervisorReady) {
+    return mirrorRegistry(slot, key, app, { state: "starting", reason: "supervisor_not_ready" });
+  }
+  return mirrorRegistry(slot, key, app, { state: "starting", reason: "waiting_discord" });
+}
+
+module.exports = {
+  supervisorSource,
+  setRamBudget,
+  safeKey,
+  appDir,
+  appFileExists,
+  hasExistingAppData,
+  deploy,
+  action,
+  readAppFile,
+  deleteAppFile,
+  deleteManagedApp,
+  status,
+  ensureSupervisor,
+  preparePythonEggRequirements,
+  readSupervisorHeartbeat,
+  waitSupervisorReady,
+};

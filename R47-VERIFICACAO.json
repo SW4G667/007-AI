@@ -1,0 +1,208 @@
+{
+  "revision": "R47",
+  "createdAt": "2026-10-18T08:19:09.004227+00:00",
+  "base": "R46 cumulativo; fonte mais recente bfe95358-84a1-4deb-a8fa-37e12ed5d2d6 (1).zip",
+  "tests": {
+    "managerNode": 109,
+    "managerPython": 23,
+    "salesPython": 135,
+    "totalPassed": 267,
+    "failed": 0
+  },
+  "offlineSalesRuntime": {
+    "extensions": [
+      "modules",
+      "commands",
+      "events",
+      "tasks"
+    ],
+    "failed": [],
+    "cogs": 223,
+    "slash_commands": 37,
+    "listeners": 32,
+    "owner_allowed": true,
+    "stranger_denied": true,
+    "audited_destinations": 34,
+    "audited_methods": 30,
+    "isolated_failures": [],
+    "fault_injected": ""
+  },
+  "offlineRobuxRuntime": {
+    "offline": true,
+    "gatewayConnected": false,
+    "commands": 21,
+    "eventTypes": 16,
+    "errors": 0,
+    "loginReached": true
+  },
+  "remotePythonDiscord": {
+    "at": "2026-10-18T08:07:40.429Z",
+    "state": "starting",
+    "supervisorVersion": 12,
+    "processPid": 58,
+    "heartbeatPresent": true,
+    "heartbeatFresh": true,
+    "discordBotIdPresent": true,
+    "heartbeatPid": 58,
+    "ramMiB": 153,
+    "diskMiB": 1048,
+    "cpuPercent": 5.248
+  },
+  "remoteMultiProcess": {
+    "at": "2026-10-18T02:51:51.553Z",
+    "slots": [
+      {
+        "slot": 1,
+        "runtime": "python",
+        "probes": [
+          {
+            "key": "990000000000000471",
+            "pid": 37,
+            "version": "3.12.15",
+            "arch": "x86_64",
+            "freeBytes": 37375717376,
+            "secretInherited": false
+          },
+          {
+            "key": "990000000000000472",
+            "pid": 41,
+            "version": "3.12.15",
+            "arch": "x86_64",
+            "freeBytes": 37375528960,
+            "secretInherited": false
+          }
+        ],
+        "cleanup": [
+          {
+            "key": "990000000000000471",
+            "removed": true
+          },
+          {
+            "key": "990000000000000472",
+            "removed": true
+          }
+        ],
+        "existingApps": 1,
+        "independentRestart": true,
+        "supervisor": {
+          "at": 1792292063638,
+          "pid": 35,
+          "version": 11,
+          "runtime": "python",
+          "apps": [
+            "990000000000000472",
+            "990000000000000471"
+          ]
+        }
+      },
+      {
+        "slot": 2,
+        "runtime": "javascript",
+        "probes": [
+          {
+            "key": "990000000000000471",
+            "pid": 22,
+            "version": "24.21.0",
+            "arch": "x64",
+            "freeBytes": 37365088256,
+            "secretInherited": false
+          },
+          {
+            "key": "990000000000000472",
+            "pid": 29,
+            "version": "24.21.0",
+            "arch": "x64",
+            "freeBytes": 37362319360,
+            "secretInherited": false
+          }
+        ],
+        "cleanup": [
+          {
+            "key": "990000000000000471",
+            "removed": true
+          },
+          {
+            "key": "990000000000000472",
+            "removed": true
+          }
+        ],
+        "existingApps": 0,
+        "imageUpdateHttp": 204,
+        "independentRestart": true,
+        "supervisor": {
+          "at": 1792292223586,
+          "pid": 15,
+          "version": 11,
+          "runtime": "javascript",
+          "apps": [
+            "990000000000000472",
+            "990000000000000471"
+          ]
+        }
+      }
+    ]
+  },
+  "remoteTenantPolicy": {
+    "at": "2026-10-18T08:12:55.161Z",
+    "server": "edee8577",
+    "stages": [
+      "supervisor-ready",
+      "first-running",
+      "other-owner-blocked",
+      "second-running",
+      "restart-verified",
+      "cleanup"
+    ],
+    "cleaned": [
+      {
+        "key": "990000000000000475",
+        "ok": true
+      },
+      {
+        "key": "990000000000000476",
+        "ok": true
+      }
+    ],
+    "supervisorVersion": 12,
+    "first": {
+      "pid": 23,
+      "version": "24.21.0"
+    },
+    "otherOwnerBlocked": true,
+    "otherOwnerCode": "HOST_TENANT_ISOLATION_UNAVAILABLE",
+    "second": {
+      "pid": 30,
+      "version": "24.21.0"
+    },
+    "independentRestart": true
+  },
+  "supabase": {
+    "project": "nrtsagqxlsmtkijetnya",
+    "additiveMigrationsApplied": 2,
+    "rlsAllNewTables": true,
+    "anonAndAuthenticatedSelectDenied": true,
+    "transactionalWriteReadRollbackTest": true,
+    "managerLiveWriteTested": false
+  },
+  "huggingFace": {
+    "account": "china12n",
+    "pro": false,
+    "connectorWriteAccess": false,
+    "existingSpacePreserved": "china12n/007-ai-agent-runtime",
+    "freeBotHostingEnabled": false
+  },
+  "protectedFiles": {
+    "checked": 19,
+    "identical": true
+  },
+  "liveJavascriptDiscordTested": false,
+  "liveTwoDiscordBotsTested": false,
+  "liveRobuxTransactionTested": false,
+  "livePaymentTested": false,
+  "mainManagerDeployed": false,
+  "freefire": {
+    "enabled": false,
+    "removedByUserRequest": true
+  },
+  "deploymentStatus": "PARCIAL_VERIFICADO"
+}
