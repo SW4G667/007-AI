@@ -633,16 +633,38 @@ def _home_embed(inter, primary_color_hex=None, button_states=None, configure=Fal
     states = get_panel_button_states(button_states)
     states.setdefault("pagamentos", should_enable_panel_button("pagamentos"))
     title = "Configuração do bot" if configure else "Central de operações"
-    embed = disnake.Embed(title=title, description=f"Olá, **{disnake.utils.escape_markdown(_user_display_name(inter))}**.\n**{get_salutation().capitalize()}!** Escolha uma categoria abaixo.")
+    description = (
+        "Organize a loja, os tickets e os sistemas do seu bot."
+        if configure else "Acompanhe pedidos, pagamentos e sua equipe."
+    )
+    name = disnake.utils.escape_markdown(_user_display_name(inter))
+    embed = disnake.Embed(
+        title=title,
+        description=f"Olá, **{name}**.\n**{get_salutation().capitalize()}!** {description}\n\nSelecione uma opção abaixo.",
+    )
     if primary_color_hex:
         try: embed.colour = disnake.Colour(int(str(primary_color_hex).lstrip('#'), 16))
         except (TypeError, ValueError): pass
     avatar = getattr(getattr(getattr(inter, 'bot', None), 'user', None), 'display_avatar', None)
     if avatar: embed.set_thumbnail(url=str(avatar.url))
-    embed.set_footer(text="Configurações da loja e dos sistemas" if configure else f"Conexão: {_format_ping(inter)} · Sessão: {_format_uptime(inter)}")
     rows = _config_panel_button_rows(states) if configure else _main_panel_button_rows(states)
     if configure: rows.append(disnake.ui.ActionRow(_button("Ir para operações", "PainelOperacoes")))
     return embed, rows
+
+
+def PainelGroupEmbed(inter, group_id, primary_color_hex=None, button_states=None):
+    group = PANEL_GROUPS.get(group_id)
+    if not group:
+        return disnake.Embed(description="Esta categoria não está disponível."), [
+            disnake.ui.ActionRow(_button("Voltar", "BotConfigInicial"))
+        ]
+    embed = disnake.Embed(title=group["title"], description=_group_description(group_id))
+    if primary_color_hex:
+        try:
+            embed.colour = disnake.Colour(int(str(primary_color_hex).lstrip("#"), 16))
+        except (TypeError, ValueError):
+            pass
+    return embed, _group_button_rows(group_id, get_panel_button_states(button_states))
 
 
 def PainelEmbed(inter, primary_color_hex=None, button_states=None, panel_layout=None):

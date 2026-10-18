@@ -116,8 +116,8 @@ test('duração do teste, criação de plano e publicação do painel público r
   let modal;
   let publicPayload;
   let editCount = 0;
-  const publishedMessage = { id: 'published1', edit: async payload => { publicPayload = payload; editCount += 1; return publishedMessage; } };
-  const channel = { isTextBased: () => true, messages: { fetch: async () => geral.get('plan_message_robux') ? publishedMessage : null },
+  const publishedMessage = { id: 'published1', author: { id: 'manager' }, edit: async payload => { publicPayload = payload; editCount += 1; return publishedMessage; } };
+  const channel = { client: { user: { id: 'manager' } }, isTextBased: () => true, messages: { fetch: async () => geral.get('plan_message_robux') ? publishedMessage : null },
     send: async payload => { publicPayload = payload; return publishedMessage; } };
   const interact = (customId, values = [], fields = {}) => ({
     customId, values, fields: { getTextInputValue: name => fields[name] ?? '' }, user: { id: 'owner' },
@@ -178,7 +178,7 @@ test('duração do teste, criação de plano e publicação do painel público r
   assert.ok(walk(salesJson[1]).some(c=>c.type===3&&c.options.some(option=>option.value==='mensal')));
   assert.equal(produto.get('valtrex-buxx.planPublicPlaceholder'), 'Quero Robux');
   assert.equal(await module.exports.refreshPublishedPlanPanels({ channels: { fetch: async () => channel } }), 2);
-  publishedMessage.edit = async () => { throw Error('a mensagem antiga não aceita Components V2'); };
+  publishedMessage.edit = async () => { throw Object.assign(Error('a mensagem antiga não aceita Components V2'), { code: 50035 }); };
   let replacements = 0;
   channel.send = async payload => { replacements += 1; publicPayload = payload; return { id: `replacement${replacements}` }; };
   assert.equal(await module.exports.refreshPublishedPlanPanels({ channels: { fetch: async () => channel } }), 2);

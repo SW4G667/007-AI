@@ -15,13 +15,15 @@ const ASSETS_PATH = path.join(ROOT, "database/emojis/assets");
 const TAG = /^<a?:[A-Za-z0-9_]{2,32}:[0-9]{15,22}>$/;
 const NAME = /^[A-Za-z0-9_]{2,32}$/;
 const MANAGER_PRIORITY = Object.freeze([
+  // Controles públicos de compra precisam estar disponíveis primeiro.
+  "cart", "search", "image",
   "loading", "cardbox", "time", "commands", "headset", "thunder", "folder", "vscode", "carteira", "negative", "config2", "banco", "ea1", "calendar", "lock", "power", "plus", "minus", "star",
-  "chart", "robot", "member", "members", "cart", "website", "cloud",
+  "chart", "robot", "member", "members", "website", "cloud",
   "science", "paint", "ticket", "link",
   "shield", "embed", "settings", "config", "on", "off", "arrow",
   "correct", "wrong", "reload", "dollar", "wallet", "store", "gift",
   "dir", "clock", "warn", "role", "pix", "edit", "delete",
-  "search", "announcement", "image", "bank", "bot",
+  "announcement", "bank", "bot",
 ]);
 
 let emojiCache = {};

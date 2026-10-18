@@ -31,6 +31,13 @@ const { isAdminUser } = require("../functions/adminAuth.js");
 const { getOwnedAppIds } = require("../functions/appOwnership.js");
 
 const activeUploadSessions = new Set();
+let panelPublication = Promise.resolve();
+
+function publishInOrder(task) {
+  const result = panelPublication.catch(() => {}).then(task);
+  panelPublication = result.catch(() => {});
+  return result;
+}
 
 // ─── Aparência do painel ─────────────────────────────────────────────────────
 const PANEL_COLOR = null; // sem barra lateral
@@ -182,25 +189,52 @@ async function buildCommandsPanel(guild) {
 
 async function refreshConfiguredPanel(client) {
   try {
-    const channelId = String(geral.get("canal_comandos_channel_id") || "").trim();
-    const msgId = String(geral.get("canal_comandos_msg_id") || "").trim();
-    if (!channelId || !msgId) return false;
-    const channel = await client.channels.fetch(channelId).catch(() => null);
-    if (!channel?.messages || !channel?.guild) return false;
-    const message = await channel.messages.fetch(msgId).catch(() => null);
-    const panel = await buildCommandsPanel(channel.guild);
-    if (message?.author?.id === client.user.id && !message.webhookId) {
-      try { await message.edit({ content: null, embeds: [], components: [panel], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } }); return true; }
-      catch (error) { if (![50005, 50035, 10008].includes(Number(error?.code))) throw error; }
-    }
-    const sent = await channel.send({ components: [panel], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
-    geral.set("canal_comandos_msg_id", sent.id);
-    if (message?.author?.id === client.user.id && !message.webhookId) await message.delete().catch(() => {});
-    return true;
+    return await publishInOrder(async () => {
+      const channelId = String(geral.get("canal_comandos_channel_id") || "").trim();
+      const msgId = String(geral.get("canal_comandos_msg_id") || "").trim();
+      if (!channelId || !msgId) return false;
+      const channel = await client.channels.fetch(channelId).catch(() => null);
+      if (!channel?.messages || !channel?.guild) return false;
+      await publishCommandsPanel(client, channel);
+      return true;
+    });
   } catch (error) {
     console.warn("[CENTRAL] Não foi possível atualizar o painel salvo:", error?.message || error);
     return false;
   }
+}
+
+async function publishCommandsPanel(client, targetChannel) {
+  const oldChannelId = String(geral.get("canal_comandos_channel_id") || "").trim();
+  const oldMsgId = String(geral.get("canal_comandos_msg_id") || "").trim();
+  const panel = await buildCommandsPanel(targetChannel.guild);
+  let previous = null;
+  if (oldChannelId === targetChannel.id && oldMsgId) {
+    previous = await targetChannel.messages?.fetch?.(oldMsgId).catch(() => null);
+    if (previous?.author?.id === client.user.id && !previous.webhookId) {
+      try {
+        await previous.edit({ content: null, embeds: [], components: [panel], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+        return previous;
+      } catch (error) {
+        // Mensagens de formato antigo não aceitam edição para Components V2.
+        if (![50005, 50035, 10008].includes(Number(error?.code))) throw error;
+      }
+    }
+  }
+
+  const sent = await targetChannel.send({ components: [panel], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+  // O novo ID precisa estar salvo antes de qualquer exclusão do painel antigo.
+  geral.set("canal_comandos_channel_id", targetChannel.id);
+  geral.set("canal_comandos_msg_id", sent.id);
+  if (oldChannelId && oldMsgId && (oldChannelId !== targetChannel.id || oldMsgId !== sent.id)) {
+    const oldChannel = oldChannelId === targetChannel.id
+      ? targetChannel : await client.channels.fetch(oldChannelId).catch(() => null);
+    const oldMessage = previous || await oldChannel?.messages?.fetch?.(oldMsgId).catch(() => null);
+    if (oldMessage?.author?.id === client.user.id && !oldMessage.webhookId) {
+      await oldMessage.delete().catch(() => {});
+    }
+  }
+  return sent;
 }
 
 async function publicReply(interaction, payload) {
@@ -382,29 +416,11 @@ module.exports = {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     try {
-      const panel = await buildCommandsPanel(interaction.guild);
-
-      // ── Remove o painel anterior, se este comando já tiver sido usado antes ──
-      const oldChannelId = geral.get("canal_comandos_channel_id");
-      const oldMsgId = geral.get("canal_comandos_msg_id");
-
-      const sentMessage = await targetChannel.send({
-        components: [panel],
-        flags: MessageFlags.IsComponentsV2,
-      });
-
-      // ── Salva o canal e a mensagem do painel para o sistema de limpeza ──────
-      geral.set("canal_comandos_channel_id", targetChannel.id);
-      geral.set("canal_comandos_msg_id", sentMessage.id);
       const cleanup = interaction.options.getBoolean?.("limpar-mensagens") === true;
-      geral.set("canal_comandos_cleanup", cleanup);
-      if (oldChannelId && oldMsgId && oldMsgId !== sentMessage.id) {
-        try {
-          const channel = await interaction.guild.channels.fetch(oldChannelId).catch(() => null);
-          const previous = await channel?.messages.fetch(oldMsgId).catch(() => null);
-          if (previous?.author?.id === interaction.client.user.id && !previous.webhookId) await previous.delete().catch(() => {});
-        } catch {}
-      }
+      await publishInOrder(async () => {
+        await publishCommandsPanel(interaction.client, targetChannel);
+        geral.set("canal_comandos_cleanup", cleanup);
+      });
 
       await interaction.editReply({
         content: `${getEmoji("correct") || "✅"} Painel publicado em ${targetChannel}. Limpeza de mensagens: ${cleanup ? "ativada para usuários; mensagens de bots preservadas" : "desativada"}.`,

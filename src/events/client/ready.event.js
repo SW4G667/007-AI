@@ -8,6 +8,7 @@ const config = require("../../../config.json");
 const { geral } = require("../../functions/databases.js");
 const { refreshConfiguredPanel } = require("../../slashCommands/canal-comandos.js");
 const { refreshConfiguredTrialPanel } = require("../../slashCommands/testegratis.js");
+const { refreshPublishedPlanPanels } = require("../../slashCommands/panel.js");
 
 function normalizeStatus(value) {
   const status = String(value || "online").trim().toLowerCase();
@@ -70,17 +71,20 @@ module.exports = {
   name: "clientReady",
   once: true,
   async execute(client) {
-    // O /panel monta menus a partir do cache de emojis. Conferir a aplicação
-    // antes das tarefas de startup evita abrir o primeiro menu com Unicode.
-    try {
-      const discordToken = String(process.env.DISCORD_TOKEN || config.botToken || "").trim();
-      if (discordToken) {
-        await syncEmojis(discordToken, client.user.id, {
-          guildId: client.guilds?.cache?.first?.()?.id || "",
-        });
-      }
-    } catch (error) {
-      console.error("[Emojis] Sincronização prioritária falhou:", error?.message || error);
+    // A API de emojis pode impor espera longa. Publicar a central e restaurar
+    // tarefas do Manager não dependem dos uploads; atualize a central outra vez
+    // quando o cache validado da própria aplicação estiver disponível.
+    const discordToken = String(process.env.DISCORD_TOKEN || config.botToken || "").trim();
+    if (discordToken) {
+      void Promise.resolve().then(() => syncEmojis(discordToken, client.user.id, {
+        guildId: client.guilds?.cache?.first?.()?.id || "",
+      })).then(async () => {
+        if (typeof client.isReady === "function" && !client.isReady()) return;
+        await refreshConfiguredPanel(client);
+        await refreshPublishedPlanPanels(client);
+      }).catch((error) => {
+        console.warn("[Emojis] Sincronização em segundo plano falhou:", error?.status || error?.code || error?.name || "ERROR");
+      });
     }
 
     try {

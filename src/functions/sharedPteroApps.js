@@ -63,6 +63,7 @@ async function enforceSingleOwner(slot, manifest, appKey, ownerId) {
 }
 
 const registryLastWritten = new Map();
+const registryPending = new Map();
 let registryLastWarningAt = 0;
 async function mirrorRegistry(slot, appKey, app, observed) {
   if (slot?.provider !== "enzonic" || !app) return observed;
@@ -97,6 +98,26 @@ async function mirrorRegistry(slot, appKey, app, observed) {
     }
   }
   return observed;
+}
+
+function queueRegistryMirror(slot, appKey, app, observed) {
+  // O registro externo pode levar até várias chamadas de rede; o comando ao
+  // supervisor já foi persistido no manifesto e não deve aguardar Supabase.
+  // Enquanto uma escrita está pendente, guardar só o estado mais recente evita
+  // uma fila ilimitada se o banco externo estiver temporariamente indisponível.
+  const key = `${slot.provider}:${slot.serverId}:${appKey}`;
+  const next = { slot, appKey, app, observed };
+  const existing = registryPending.get(key);
+  if (existing) { existing.latest = next; return; }
+  const pending = { latest: next };
+  registryPending.set(key, pending);
+  void (async () => {
+    while (pending.latest) {
+      const current = pending.latest;
+      pending.latest = null;
+      await mirrorRegistry(current.slot, current.appKey, current.app, current.observed);
+    }
+  })().catch(() => {}).finally(() => registryPending.delete(key));
 }
 
 function normalizeLanguage(language) {
@@ -507,7 +528,6 @@ async function preparePythonEggRequirements(slot, storage = ptero) {
     previous = "";
   }
   if (previous === MANAGED_EGG_REQUIREMENTS) {
-    if (typeof storage.deletePath === "function") await storage.deletePath(slot, ".cache/pip").catch(() => {});
     return { changed: false, backup: null };
   }
 
@@ -797,6 +817,7 @@ async function deploy(slot, zipPath, { appKey, language, entrypoint, ramMb = 0, 
         runtime: lang,
         ramMb: Math.max(0, Number(ramMb || manifest.apps[key]?.ramMb || 0)),
         generation: Date.now(),
+        startRequestedAt: Date.now(),
         deployedAt: Date.now(),
         updatedAt: Date.now(),
         uploadMode,
@@ -806,7 +827,7 @@ async function deploy(slot, zipPath, { appKey, language, entrypoint, ramMb = 0, 
 
     try {
       const supervisor = await ensureSupervisor(slot, lang);
-      await mirrorRegistry(slot, key, { ownerId, desired: "running", runtime: lang, entrypoint: main, generation: Date.now() }, { state: "starting" });
+      queueRegistryMirror(slot, key, { ownerId, desired: "running", runtime: lang, entrypoint: main, generation: Date.now() }, { state: "starting" });
       return { ok: true, appKey: key, appDir: dir, supervisor, uploadMode, preserved };
     } catch (error) {
       error.uploadCompleted = true;
@@ -821,6 +842,9 @@ async function deploy(slot, zipPath, { appKey, language, entrypoint, ramMb = 0, 
 }
 
 async function action(slot, appKey, actionName, entrypoint) {
+  if (!["start", "restart", "stop"].includes(actionName)) {
+    throw Object.assign(new Error("Ação de hospedagem inválida."), { code: "HOST_ACTION_INVALID" });
+  }
   const key = safeKey(appKey);
   const requestedAt = Date.now();
   const current = await withKeyLock(manifestLockKey(slot), async () => {
@@ -836,10 +860,25 @@ async function action(slot, appKey, actionName, entrypoint) {
     };
     if (entrypoint) app.entrypoint = String(entrypoint).replace(/^\/+/, "");
     app.runtime = app.runtime || (String(app.entrypoint).endsWith(".py") ? "python" : "javascript");
+    let recoverFailedStart = false;
+    if (actionName === "start" && app.desired === "running" && app.generation) {
+      try {
+        const state = JSON.parse(await readAppFile(slot, key, ".valtrex-supervisor-state.json"));
+        recoverFailedStart = (!state.generation || String(state.generation) === String(app.generation)) &&
+          ["error", "exited", "offline"].includes(String(state.state || "").toLowerCase());
+      } catch {}
+    }
     if (actionName === "stop") app.desired = "stopped";
     else {
+      const wasRunning = app.desired === "running";
       app.desired = "running";
-      if (actionName === "restart" || !app.generation) app.generation = Date.now();
+      if (actionName === "restart" || !wasRunning || !app.generation || recoverFailedStart) {
+        // O heartbeat antigo não prova que a nova geração conectou ao Discord.
+        const now = Date.now();
+        const previousGeneration = Number(app.generation || 0);
+        app.generation = Number.isSafeInteger(previousGeneration) ? Math.max(now, previousGeneration + 1) : now;
+        app.startRequestedAt = now;
+      }
     }
     app.updatedAt = Date.now();
     manifest.apps[key] = app;
@@ -854,19 +893,19 @@ async function action(slot, appKey, actionName, entrypoint) {
     while (Date.now() < deadline) {
       const supervisor = await readSupervisorHeartbeat(slot);
       if (supervisorHeartbeatFresh(supervisor, current.runtime) && Array.isArray(supervisor.apps) && !supervisor.apps.includes(key)) {
-        await mirrorRegistry(slot, key, current, { state: "offline" });
+        queueRegistryMirror(slot, key, current, { state: "offline" });
         return { ok: true, state: "offline", confirmedBy: "supervisor" };
       }
       try {
         const state = JSON.parse(await readAppFile(slot, key, ".valtrex-supervisor-state.json"));
         if (state.state === "offline" && Number(state.at || 0) >= requestedAt - 1000) {
-          await mirrorRegistry(slot, key, current, { state: "offline" });
+          queueRegistryMirror(slot, key, current, { state: "offline" });
           return { ok: true, state: "offline", confirmedBy: "process" };
         }
       } catch {}
       const host = await ptero.getResources(slot, 2600).catch(() => null);
       if (["offline", "stopped"].includes(String(host?.state || "").toLowerCase())) {
-        await mirrorRegistry(slot, key, current, { state: "offline" });
+        queueRegistryMirror(slot, key, current, { state: "offline" });
         return { ok: true, state: "offline", confirmedBy: "host" };
       }
       await new Promise(resolve => setTimeout(resolve, 650));
@@ -877,8 +916,8 @@ async function action(slot, appKey, actionName, entrypoint) {
   }
 
   const supervisor = await ensureSupervisor(slot, current.runtime);
-  await mirrorRegistry(slot, key, current, { state: "starting" });
-  return { ok: true, state: "starting", supervisor };
+  queueRegistryMirror(slot, key, current, { state: "starting" });
+  return { ok: true, state: "starting", generation: current.generation, supervisor };
 }
 
 async function setRamBudget(slot, appKey, ramMb) {
@@ -934,11 +973,15 @@ async function deleteManagedApp(slot, appKey) {
   });
 }
 
-async function status(slot, appKey, { botId = "", nonce = null } = {}) {
+async function status(slot, appKey, { botId = "", nonce = null, skipRegistry = false } = {}) {
   const key = safeKey(appKey);
   const manifest = await readManifest(slot);
   const app = manifest.apps?.[key];
   if (!app || app.desired !== "running") return { state: "offline" };
+  const observed = (state) => {
+    if (!skipRegistry) queueRegistryMirror(slot, key, app, state);
+    return state;
+  };
 
   const supervisor = await readSupervisorHeartbeat(slot);
   const supervisorReady = supervisorHeartbeatFresh(supervisor, app.runtime || (String(app.entrypoint).endsWith(".py") ? "python" : "javascript"));
@@ -947,14 +990,17 @@ async function status(slot, appKey, { botId = "", nonce = null } = {}) {
     const state = JSON.parse(await readAppFile(slot, key, ".valtrex-supervisor-state.json"));
     if (Date.now() - Number(state.at || 0) < SUPERVISOR_STALE_MS) processState = state;
   } catch {}
+  if (processState && Number(app.startRequestedAt || 0) > 0 &&
+      Number(processState.at || 0) < Number(app.startRequestedAt)) processState = null;
+  if (processState?.generation && String(processState.generation) !== String(app.generation || 0)) processState = null;
   if (processState && ["error", "exited"].includes(String(processState.state || "").toLowerCase())) {
-    return mirrorRegistry(slot, key, app, { state: "error", reason: String(processState.error || processState.state || "process_exited").slice(0, 300) });
+    return observed({ state: "error", reason: String(processState.error || processState.state || "process_exited").slice(0, 300) });
   }
   if (processState && String(processState.state || "").toLowerCase() === "installing") {
-    return mirrorRegistry(slot, key, app, { state: "installing", reason: "installing_dependencies" });
+    return observed({ state: "installing", reason: "installing_dependencies" });
   }
   if (supervisorReady && Array.isArray(supervisor.apps) && !supervisor.apps.includes(key)) {
-    return mirrorRegistry(slot, key, app, { state: "starting", reason: "process_not_started" });
+    return observed({ state: "starting", reason: "process_not_started" });
   }
 
   try {
@@ -964,14 +1010,20 @@ async function status(slot, appKey, { botId = "", nonce = null } = {}) {
     try { raw = await readAppFile(slot, key, "valtrex-health.json"); }
     catch { raw = await readAppFile(slot, key, ".valtrex-health.json"); }
     const heartbeat = botHealth.parseHeartbeat(raw);
-    if (botHealth.checkHeartbeat(raw, botId, { nonce })) {
-      return mirrorRegistry(slot, key, app, { state: "running", heartbeat });
+    const generationReady = !app.startRequestedAt || (processState?.generation &&
+      String(processState.generation) === String(app.generation || 0) &&
+      ["starting", "running"].includes(String(processState.state || "").toLowerCase()));
+    const pidReady = !app.startRequestedAt || !processState?.pid || !heartbeat?.pid ||
+      String(processState.pid) === String(heartbeat.pid);
+    if (supervisorReady && generationReady && pidReady &&
+        botHealth.checkHeartbeat(raw, botId, { nonce, after: Number(app.startRequestedAt || 0) })) {
+      return observed({ state: "running", heartbeat });
     }
   } catch {}
   if (!supervisorReady) {
-    return mirrorRegistry(slot, key, app, { state: "starting", reason: "supervisor_not_ready" });
+    return observed({ state: "starting", reason: "supervisor_not_ready" });
   }
-  return mirrorRegistry(slot, key, app, { state: "starting", reason: "waiting_discord" });
+  return observed({ state: "starting", reason: "waiting_discord" });
 }
 
 module.exports = {

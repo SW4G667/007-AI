@@ -8,7 +8,7 @@ import traceback
 
 from functions.emoji import emoji
 from functions.database import database as db
-from functions.display_mode import get_bot_mode, get_bot_style, get_panel_layout
+from functions.display_mode import get_bot_style, get_panel_layout
 from functions.perms import perms
 from functions.email_utils import owner_email_is_verified
 from functions.message import message, embed_message
@@ -16,8 +16,8 @@ from functions.user_permissions import user_permissions
 from functions.utils import utils
 from functions.logger import logger
 
-from .components import PainelComponents, PainelEmbed, BotConfigComponents, BotConfigEmbed, PainelGroupComponents, PANEL_GROUP_IDS, get_panel_button_states
-from .image import load_panel_image_file
+from .components import PainelComponents, PainelEmbed, BotConfigComponents, BotConfigEmbed, PainelGroupComponents, PainelGroupEmbed, PANEL_GROUP_IDS, get_panel_button_states
+from .image import configured_banner, load_panel_image_file
 
 
 PANEL_REFRESH_INTERVAL_SECONDS = 30
@@ -377,7 +377,13 @@ class PainelCommand(commands.Cog):
         return user_permissions.can_access_panel(str(user_id), panel_id)
 
     def _get_mode(self) -> str:
-        return get_bot_mode()
+        # A home administrativa tem apresentação consistente com os comandos
+        # /painel, /panel e /botconfig, independentemente do modo da vitrine.
+        return "embed"
+
+    def _panel_banner_url(self) -> str | None:
+        url = configured_banner()
+        return url if url.startswith("https://") else None
 
     def _get_style(self) -> str:
         return get_bot_style()
@@ -423,8 +429,9 @@ class PainelCommand(commands.Cog):
 
         if mode == "embed":
             embed, components = self._home_embed(inter, primary_color_hex, button_states, panel_layout=panel_layout)
-            if show_header_image:
-                embed.set_image(url="attachment://painel_sistema.png")
+            banner_url = self._panel_banner_url()
+            if banner_url:
+                embed.set_image(url=banner_url)
             return {"embed": embed, "components": components}
 
         if style == "hybrid":
@@ -488,11 +495,15 @@ class PainelCommand(commands.Cog):
     async def _show_panel_group(self, inter: disnake.MessageInteraction, group_id: str) -> None:
         primary_color_hex = self._get_primary_color_hex()
         button_states = get_panel_button_states()
-        await message.wait(inter, send=False)
-        await self._edit_original_message(
-            inter,
-            components=PainelGroupComponents(inter, group_id, primary_color_hex, button_states),
-        )
+        await self._defer_message_update(inter)
+        if self._get_mode() == "embed":
+            embed, components = PainelGroupEmbed(inter, group_id, primary_color_hex, button_states)
+            await self._edit_original_message(inter, embed=embed, components=components)
+        else:
+            await self._edit_original_message(
+                inter,
+                components=PainelGroupComponents(inter, group_id, primary_color_hex, button_states),
+            )
 
     @commands.slash_command(
         name="painel",
@@ -502,11 +513,24 @@ class PainelCommand(commands.Cog):
     async def painel(self, inter: disnake.ApplicationCommandInteraction):
         await self._open_home(inter, False)
 
+    @commands.slash_command(
+        name="panel",
+        description="Abre o painel de controle do bot.",
+        guild_ids=utils.obter_guild_ids(),
+    )
+    async def panel(self, inter: disnake.ApplicationCommandInteraction):
+        await self._open_home(inter, False)
+
     async def _open_home(self, inter, configure=False):
         self._set_root(inter, configure)
         interaction_ready = False
         try:
             interaction_ready = await self._try_initial_defer(inter)
+            if not interaction_ready:
+                await self._send_expired_permission_notice(
+                    inter, "O comando expirou antes de responder. Use /painel ou /botconfig novamente."
+                )
+                return
 
             # Obter configurações iniciais
             try:
@@ -557,15 +581,15 @@ class PainelCommand(commands.Cog):
             # Exibir painel no modo embed
             if mode == "embed":
                 try:
-                    file = await load_panel_image_file()
                     embed, components = self._home_embed(inter, primary_color_hex, button_states, panel_layout=panel_layout)
-                    if file:
-                        embed.set_image(url="attachment://painel_sistema.png")
+                    banner_url = self._panel_banner_url()
+                    if banner_url:
+                        embed.set_image(url=banner_url)
                     if interaction_ready:
-                        await self._edit_original_response(inter, embed=embed, components=components, file=file)
-                        self._register_panel_session(inter, "response", mode, style, file is not None, panel_layout)
+                        await self._edit_original_response(inter, embed=embed, components=components)
+                        self._register_panel_session(inter, "response", mode, style, bool(banner_url), panel_layout)
                     else:
-                        await self._send_channel_fallback(inter, embed=embed, components=components, file=file)
+                        await self._send_channel_fallback(inter, embed=embed, components=components)
                 except Exception as e:
                     logger.error(f"Erro ao exibir painel em modo embed: {e}\n{traceback.format_exc()}")
                     if interaction_ready:
@@ -708,12 +732,12 @@ class PainelCommand(commands.Cog):
 
             button_states = get_panel_button_states()
             if mode == "embed":
-                file = await load_panel_image_file()
                 embed, components = self._home_embed(inter, primary_color_hex, button_states, panel_layout=panel_layout)
-                if file:
-                    embed.set_image(url="attachment://painel_sistema.png")
-                await self._edit_original_message(inter, embed=embed, components=components, file=file)
-                self._register_panel_session(inter, "message", mode, style, file is not None, panel_layout)
+                banner_url = self._panel_banner_url()
+                if banner_url:
+                    embed.set_image(url=banner_url)
+                await self._edit_original_message(inter, embed=embed, components=components)
+                self._register_panel_session(inter, "message", mode, style, bool(banner_url), panel_layout)
             elif style == "hybrid":
                 file = await load_panel_image_file()
                 embed, components = self._home_embed(inter, primary_color_hex, button_states, panel_layout=panel_layout)

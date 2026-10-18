@@ -402,7 +402,7 @@ function buildInfoAnnouncement(profileKey, guildId) {
 }
 
 let publicPlanRenderNonce = 0;
-function buildPublicPlanComponents(productId) {
+function buildPublicPlanComponents(productId, emojiResolver = getEmoji) {
   const data = produto.get(productId) || {};
   const isRobux = planProfileKey(productId) === "robux";
   const plans = getPlanEntriesForProduct(productId);
@@ -427,14 +427,15 @@ function buildPublicPlanComponents(productId) {
     .addOptions(plans.map(plan => ({
       label: `${plan.label} • ${plan.days} dia(s)`.slice(0, 100),
       description: money(plan.price), value: plan.key,
+      emoji: emojiResolver("cart") || emojiResolver("dollar") || "🛒",
     })))));
   const demo = validDemoUrl(data.planPublicDemoUrl);
   const actions = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`planinfo:${productId}`)
-    .setLabel("Saiba Mais").setEmoji("🔎").setStyle(ButtonStyle.Primary));
+    .setLabel("Saiba Mais").setEmoji(emojiResolver("search") || "🔎").setStyle(ButtonStyle.Primary));
   actions.addComponents(demo
-    ? new ButtonBuilder().setURL(demo).setLabel("Demonstração Visual").setEmoji("🖼️").setStyle(ButtonStyle.Link)
+    ? new ButtonBuilder().setURL(demo).setLabel("Demonstração Visual").setEmoji(emojiResolver("image") || "🖼️").setStyle(ButtonStyle.Link)
     : new ButtonBuilder().setCustomId(`plandemo:${productId}`).setLabel("Demonstração Visual")
-      .setEmoji("🖼️").setStyle(ButtonStyle.Secondary).setDisabled(true));
+      .setEmoji(emojiResolver("image") || "🖼️").setStyle(ButtonStyle.Secondary).setDisabled(true));
   components.push(actions);
 
   return components;
@@ -457,13 +458,18 @@ async function editOrReplacePublicPlan(channel, messageId, profileKey, productId
   const payload = buildPublicPlanPayload(productId);
   if (!payload.components.length) throw new Error("Produto sem banner ou planos para publicar.");
   const previous = messageId ? await channel?.messages?.fetch(messageId).catch(() => null) : null;
-  if (previous) {
+  const owned = Boolean(previous && channel?.client?.user?.id &&
+    String(previous.author?.id || "") === String(channel.client.user.id) && !previous.webhookId);
+  if (owned) {
     try { return await previous.edit({ ...payload, content: null, embeds: [] }); }
-    catch (error) { console.warn(`[PLAN REFRESH] ${profileKey}: mensagem antiga não pôde ser convertida: ${error?.message || error}`); }
+    catch (error) {
+      if (![50005, 50035, 10008].includes(Number(error?.code))) throw error;
+      console.warn(`[PLAN REFRESH] ${profileKey}: mensagem antiga não aceitou edição; publicando substituta.`);
+    }
   }
   const sent = await channel.send(payload);
   geral.set(`plan_message_${profileKey}`, sent.id);
-  if (previous && previous.id !== sent.id && typeof previous.delete === 'function') await previous.delete().catch(() => {});
+  if (owned && previous.id !== sent.id && typeof previous.delete === 'function') await previous.delete().catch(() => {});
   return sent;
 }
 

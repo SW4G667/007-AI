@@ -6,7 +6,7 @@ function load(file,req){const module={exports:{}};vm.runInNewContext(source.read
 const res=load('res.js',n=>n==='discord.js'?discord:n==='./DataBaseJson'?{isVerifiedEmojiId:()=>false}:(()=>{throw Error(n)})());
 function flatten(c){return [c,...(c.components||[]).flatMap(flatten)]}
 test('Buxx: /painel e /botconfig têm categorias distintas e botões válidos',async()=>{
- const panel=load('Functions/Painel.js',n=>n==='discord.js'?discord:n==='../DataBaseJson'?{EmojisHelper:{get:()=>''}}:n==='../res'?res:n==='fs'?{readFileSync:()=> '{}'}:(()=>{throw Error(n)})());let payload;
+ const panel=load('Functions/Painel.js',n=>n==='discord.js'?discord:n==='../DataBaseJson'?{EmojisHelper:{get:()=>''}}:n==='node:fs'?{readFileSync:()=> '{}'}:(()=>{throw Error(n)})());let payload;
  const i={user:{id:'123456789012345678',toString:()=> 'Cliente'},reply:async p=>payload=p};const client={};
  await panel.Painel(i,client);let all=payload.components.map(c=>c.toJSON()).flatMap(flatten);const operation=all.filter(c=>c.custom_id).map(c=>c.custom_id);
  assert.ok(operation.includes('r47:clock:status'));assert.ok(operation.includes('formasdepagamentos'));assert.equal(operation.includes('painelconfigbv'),false);

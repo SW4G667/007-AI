@@ -168,6 +168,10 @@ async function waitForHeartbeat(read, botId, {
   const started = Date.now();
   let lastState = "unknown";
   while (Date.now() - started < timeoutMs) {
+    // O caso comum (bot já conectado) precisa de uma única leitura. Consultar
+    // estado e erro antes do heartbeat multiplicava a latência do painel.
+    const raw = await Promise.resolve().then(() => read()).catch(() => "");
+    if (checkHeartbeat(raw, botId, { after, nonce })) return { ok: true, heartbeat: parseHeartbeat(raw), state: lastState };
     if (typeof errorProbe === "function") {
       const diagnosis = diagnoseStartup(await Promise.resolve().then(() => errorProbe()).catch(() => ""), after);
       if (diagnosis) throw new Error(diagnosis);
@@ -178,8 +182,6 @@ async function waitForHeartbeat(read, botId, {
         throw new Error(`O processo encerrou antes de conectar ao Discord (estado: ${lastState}).`);
       }
     }
-    const raw = await Promise.resolve().then(() => read()).catch(() => "");
-    if (checkHeartbeat(raw, botId, { after, nonce })) return { ok: true, heartbeat: parseHeartbeat(raw), state: lastState };
     if (typeof onPoll === "function") await onPoll({ elapsedMs: Date.now() - started, lastState });
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }

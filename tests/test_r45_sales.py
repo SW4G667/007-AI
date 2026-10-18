@@ -104,7 +104,7 @@ class SalesTests(unittest.IsolatedAsyncioTestCase):
             for child in c.get('components',[]):out+=walk(child)
             return out
         for layout in ('both','buttons','select'):
-            embed,rows=ns['PainelEmbed'](inter,panel_layout=layout);self.assertLessEqual(len(rows),5);self.assertIn('Conexão:',embed.footer.text)
+            embed,rows=ns['PainelEmbed'](inter,panel_layout=layout);self.assertLessEqual(len(rows),5);self.assertEqual(embed.title,'Central de operações');self.assertIn('Selecione uma opção',embed.description)
             self.assertTrue(all(len(r.children)<=5 for r in rows));self.assertTrue(all(len(c.options)<=25 for row in rows for c in row.children if isinstance(c,disnake.ui.StringSelect)))
             components=ns['PainelComponents'](inter,panel_layout=layout);items=[c for v in components for c in walk(v.to_component_dict())];self.assertLessEqual(len(items),40)
             ids=[c['custom_id'] for c in items if 'custom_id' in c];self.assertEqual(len(ids),len(set(ids)))

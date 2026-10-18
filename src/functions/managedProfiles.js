@@ -213,6 +213,35 @@ function salesAssets(zip) {
   return [...new Set([...SALES_BADGE_ASSETS, ...zip.getEntries().filter(e => !e.isDirectory && /^database\/emojis\/assets\/[A-Za-z0-9_#-]+\.(png|gif)$/i.test(e.entryName)).map(e => e.entryName.slice("database/emojis/assets/".length)).sort()])];
 }
 
+async function stagePythonStartupDependency(slot, appId, payload, storage = pterodactyl) {
+  const entrypoint = payload.find((item) => item.name === "bot.py");
+  const required = entrypoint && /\bcore\.slash_sync\b/.test(entrypoint.data.toString("utf8"));
+  if (!required) return { required: false, staged: false };
+  const dependency = payload.find((item) => item.name === "core/slash_sync.py");
+  if (!dependency) throw new Error("Fonte canônica incompleta: bot.py importa core/slash_sync.py, mas o módulo não está no ZIP.");
+  const destination = `${sharedPteroApps.appDir(appId)}/core/slash_sync.py`;
+  const expected = dependency.data.toString("utf8");
+  const verify = async () => await storage.readFile(slot, destination) === expected;
+  if (await verify().catch(() => false)) return { required: true, staged: false };
+
+  try {
+    await storage.writeFile(slot, destination, expected);
+    if (await verify()) return { required: true, staged: true, transport: "file" };
+  } catch {}
+
+  // /files/write pode ser negado mesmo quando upload assinado funciona.
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "valtrex-startup-dep-"));
+  try {
+    fs.mkdirSync(path.join(temporary, "core"));
+    fs.writeFileSync(path.join(temporary, "core/slash_sync.py"), dependency.data);
+    await storage.uploadDirectoryAsArchive(slot, temporary, sharedPteroApps.appDir(appId));
+    if (!await verify()) throw new Error("Dependência de inicialização não confirmada na hospedagem.");
+    return { required: true, staged: true, transport: "archive" };
+  } finally {
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
+}
+
 async function syncSalesBadgeAssets(zip, { id, remoteId, pteroSlot, auth }) {
   const assetDir = "database/emojis/assets";
   const entries = salesAssets(zip).map((name) => {
@@ -395,8 +424,16 @@ async function syncManagedSourceHotfix(id, info, profileKey) {
     for (const item of payload) digest.update(item.name).update(item.data);
     const wantedHash = digest.digest("hex");
     const marker = `${sharedPteroApps.appDir(id)}/.valtrex-managed-source.sha256`;
+    // Verifique a dependência mesmo se o marcador já existir: uma exclusão
+    // remota isolada não pode deixar bot.py importando um módulo ausente.
+    const stagedDependency = profileKey === "sales"
+      ? await stagePythonStartupDependency(pteroSlot, id, payload)
+      : { staged: false };
     const currentHash = await pterodactyl.readFile(pteroSlot, marker).catch(() => "");
-    if (String(currentHash || "").trim() === wantedHash) return { changed: 0, files: [] };
+    if (String(currentHash || "").trim() === wantedHash) return {
+      changed: stagedDependency.staged ? 1 : 0,
+      files: stagedDependency.staged ? ["core/slash_sync.py"] : [],
+    };
 
     const stage = fs.mkdtempSync(path.join(os.tmpdir(), "valtrex-code-sync-"));
     try {
@@ -497,7 +534,7 @@ async function restartUpdatedBot(id, info) {
   if (expiresAt && expiresAt <= Math.floor(Date.now() / 1000)) return { restarted: false, reason: "expired" };
   const slot = hostedSlot(info);
   if (slot) {
-    const current = await sharedPteroApps.status(slot, id);
+    const current = await sharedPteroApps.status(slot, id, { skipRegistry: true });
     if (!["running", "starting", "error"].includes(String(current?.state || ""))) return { restarted: false, reason: current?.state || "offline" };
     await sharedPteroApps.action(slot, id, "restart", info.hostEntrypoint || info.entrypoint);
     return { restarted: true };
@@ -515,7 +552,7 @@ async function syncOne(id, info, profileKey, options = {}) {
   return withKeyLock(`managed-sync:${id}`, () => syncOneUnlocked(id, infoapps.get(id) || info, profileKey, options));
 }
 
-async function syncOneUnlocked(id, info, profileKey, { restart = true, forceSource = true } = {}) {
+async function syncOneUnlocked(id, info, profileKey, { restart = true, forceSource = true, patchProfile = true } = {}) {
   if (isSuspended(info)) {
     infoapps.set(`${id}.runtimeState`, "suspended");
     infoapps.set(`${id}.managedProfileSyncedAt`, Date.now());
@@ -548,6 +585,9 @@ async function syncOneUnlocked(id, info, profileKey, { restart = true, forceSour
   }
 
   const runtime = buildRuntime(info, profileKey, previous);
+  const runtimeChanged = Object.keys(runtime).some((key) =>
+    key !== "profile_updated_at" && previous?.[key] !== runtime[key]);
+  if (!runtimeChanged && previous?.profile_updated_at) runtime.profile_updated_at = previous.profile_updated_at;
 
   // Primeiro grava o runtime. Assim, mesmo que a API do Discord recuse uma
   // alteração temporariamente, o próprio bot reaplica a bio/nome no próximo ciclo.
@@ -555,7 +595,8 @@ async function syncOneUnlocked(id, info, profileKey, { restart = true, forceSour
   let hotfix = { changed: 0, files: [] };
   const localWarnings = [];
   try {
-    runtimeWritten = await writeRuntime(id, info, runtime);
+    // Reiniciar sem alterar a configuração não precisa regravar o JSON remoto.
+    runtimeWritten = runtimeChanged ? await writeRuntime(id, info, runtime) : true;
   } catch (error) {
     missingProject(id, info, error);
     localWarnings.push(`runtime: ${String(error?.message || error).slice(0, 120)}`);
@@ -573,8 +614,6 @@ async function syncOneUnlocked(id, info, profileKey, { restart = true, forceSour
 
   let restarted = false;
   let restartReason = "";
-  const runtimeChanged = ["bot_name", "server_id", "bio", "panel_banner", "cloud_enabled", "ai_enabled", "wallet_enabled"]
-    .some((key) => previous?.[key] !== runtime[key]);
   const restartRequired = sourceChanged || hotfix.changed > 0 || runtimeChanged || info.managedProfileNeedsRestart === true;
   // Uma distribuição incompleta nunca deve iniciar o processo com código
   // parcialmente novo. A pendência permanece até uma sincronização válida.
@@ -589,14 +628,16 @@ async function syncOneUnlocked(id, info, profileKey, { restart = true, forceSour
     }
   }
 
-  const discord = runtimeWritten && !localWarnings.length ? await patchDiscordProfile(info, runtime) : { nameApplied: false, bioApplied: false, warnings: [] };
+  const attemptProfile = patchProfile && runtimeWritten && !localWarnings.length &&
+    (runtimeChanged || Boolean(info.managedProfileError));
+  const discord = attemptProfile ? await patchDiscordProfile(info, runtime) : { nameApplied: false, bioApplied: false, warnings: [] };
   if (localWarnings.length) discord.warnings.push(...localWarnings);
   infoapps.set(`${id}.managedProfileSyncedAt`, Date.now());
   // Se o processo já está parado, os arquivos novos serão lidos no próximo
   // start. Para um processo rodando, persistir a pendência até reiniciar.
   infoapps.set(`${id}.managedProfileNeedsRestart`, restartRequired && !restarted && !["offline", "stopped", "expired"].includes(restartReason));
   if (discord.warnings.length) infoapps.set(`${id}.managedProfileError`, discord.warnings.join(" | ").slice(0, 500));
-  else if (infoapps.has(`${id}.managedProfileError`)) infoapps.delete(`${id}.managedProfileError`);
+  else if (attemptProfile && infoapps.has(`${id}.managedProfileError`)) infoapps.delete(`${id}.managedProfileError`);
   // O bot reaplica nome/bio pelo runtime. Um 401 temporário na API de perfil
   // deve ser relatado, mas não transforma arquivos sincronizados em 0 bots.
   const ok = runtimeWritten && !localWarnings.length;
@@ -623,7 +664,18 @@ async function syncManagedProfiles(profileKeys = ["sales", "robux"], options = {
       if (info.runtimeState === "host_missing" && info.providerMissingRemoteId === String(info.remoteAppId || info.shardcloudAppId || id) && Date.now() - Number(info.providerMissingAt || 0) < 21600000) return false;
     }
     return info.managedSourceRevision !== sourceRevision(profileKey) || info.managedProfileNeedsRestart;
-  }).sort((a,b) => Number(a.info.managedProfileAutoAttemptAt || 0)-Number(b.info.managedProfileAutoAttemptAt || 0)).slice(0,1);
+  }).sort((a,b) => Number(a.info.managedProfileAutoAttemptAt || 0)-Number(b.info.managedProfileAutoAttemptAt || 0));
+  if (options.auto) {
+    // Atualizar só um bot a cada hora deixava os demais no código antigo por
+    // horas. A Enzonic admite lote sequencial; a ShardCloud mantém um único
+    // alvo por ciclo por causa da cota diária de sua API.
+    let enzonicCount = 0;
+    let shardCount = 0;
+    targets = targets.filter(({ info }) => {
+      if (hostedSlot(info)?.provider === "enzonic") return ++enzonicCount <= 8;
+      return ++shardCount <= 1;
+    });
+  }
 
   const result = { total: targets.length, updated: 0, failed: 0, warnings: 0, nameApplied: 0, bioApplied: 0, hotfixed: 0, needsRestart: 0, failures: [] };
   await mapLimit(targets, 1, async ({ id, info, profileKey }) => {
@@ -719,4 +771,4 @@ async function syncManagedProfile(appId, options = {}) {
   return syncOne(id, info, profileKey, options);
 }
 
-module.exports = { cleanName, profileKeyFor, buildRuntime, syncManagedProfiles, syncManagedProfile, isSuspended, controlManagedApplication };
+module.exports = { cleanName, profileKeyFor, buildRuntime, syncManagedProfiles, syncManagedProfile, isSuspended, controlManagedApplication, stagePythonStartupDependency };

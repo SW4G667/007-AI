@@ -754,7 +754,7 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
       }
     }
 
-    async function waitPteroDiscordReady(appId, pslot, { timeoutMs = 18000, after = Date.now() - 3000 } = {}) {
+    async function waitPteroDiscordReady(appId, pslot, { timeoutMs = 18000, after = Date.now() - 3000, generation = null } = {}) {
       const botId = String(
         safeDbGet(infoapps, `${appId}.botId`, "") ||
         safeDbGet(expiracao, `${appId}.botId`, "") ||
@@ -766,11 +766,28 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
         throw error;
       }
 
+      const nonce = String(safeDbGet(infoapps, `${appId}.healthNonce`, "") ||
+        safeDbGet(infoapps, `${appId}.readyNonce`, "") || "") || null;
+
       return await botHealth.waitForHeartbeat(
-        () => sharedPteroApps.readAppFile(pslot, appId, botHealth.FILE),
+        async () => {
+          const raw = await sharedPteroApps.readAppFile(pslot, appId, botHealth.FILE);
+          if (generation == null || !botHealth.checkHeartbeat(raw, botId, { after, nonce })) return raw;
+          // Um heartbeat gravado pelo processo antigo entre a limpeza e o
+          // comando de reinício não confirma que a nova geração iniciou.
+          try {
+            const state = JSON.parse(await sharedPteroApps.readAppFile(pslot, appId, ".valtrex-supervisor-state.json"));
+            const health = botHealth.parseHeartbeat(raw);
+            const sameProcess = !state.pid || !health?.pid || String(state.pid) === String(health.pid);
+            if (sameProcess && String(state.generation) === String(generation) &&
+                ["starting", "running"].includes(String(state.state))) return raw;
+          } catch {}
+          return "";
+        },
         botId,
         {
           after,
+          nonce,
           timeoutMs,
           intervalMs: 700,
           stateCheck: async () => (await pterodactyl.getResources(pslot, 2600)).state,
@@ -875,6 +892,19 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
       );
       const prepared = { bootEntrypoint: hostEntrypoint }; // R10.4: runtime é gerenciado pelo supervisor dentro da pasta da aplicação.
 
+      if (requestedStatus !== "restart") {
+        // START repetido em um bot já conectado é idempotente: não apague a
+        // prova de saúde nem force outra conexão ao Discord.
+        const existing = await sharedPteroApps.status(pslot, appId, {
+          botId, nonce: healthNonce || null, skipRegistry: true,
+        }).catch(() => null);
+        if (existing?.state === "running") {
+          safeDbSet(infoapps, `${appId}.runtimeState`, "online");
+          safeDbSet(infoapps, `${appId}.runtimeStateAt`, Date.now());
+          return { ok: true, state: "running", alreadyRunning: true, heartbeat: existing.heartbeat };
+        }
+      }
+
       // Remove provas e erros antigos. Apenas um heartbeat posterior a este clique
       // pode concluir a operação como Online.
       await Promise.all([
@@ -884,29 +914,26 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
         sharedPteroApps.deleteAppFile(pslot, appId, ".valtrex-boot-status.json").catch(() => {}),
       ]);
 
-      await sharedPteroApps.action(pslot, appId, requestedStatus === "restart" ? "restart" : "start", hostEntrypoint);
+      const started = await sharedPteroApps.action(pslot, appId, requestedStatus === "restart" ? "restart" : "start", hostEntrypoint);
 
       let result;
       try {
-        result = await waitPteroDiscordReady(appId, pslot, { timeoutMs: 2800, after: operationStartedAt });
-      } catch (firstError) {
-        const boot = await readPteroBootStatus(pslot, appId);
-        const phase = String(boot?.phase || firstError?.bootPhase || "").toLowerCase();
-        const detail = String(boot?.error || "").slice(0, 700);
-        if (phase === "error") {
-          throw new Error(`O bootstrap do bot falhou.${detail ? ` ${detail}` : ""}`);
-        }
-        const bootActive = ["preparing", "installing_dependencies", "checking_native_dependencies", "repairing_native_dependencies", "launching"].includes(phase);
-
-        if (!bootActive) {
-          await sharedPteroApps.action(pslot, appId, "restart", hostEntrypoint);
-        }
-
+        // Nunca envie um segundo restart porque o Gateway levou alguns
+        // segundos para conectar: isso matava o processo recém-iniciado.
         result = await waitPteroDiscordReady(appId, pslot, {
           after: operationStartedAt,
-          timeoutMs: language === "python" ? 30000 :
-            ["installing_dependencies", "checking_native_dependencies", "repairing_native_dependencies"].includes(phase) ? 150000 : 22000,
+          generation: started.generation,
+          timeoutMs: language === "python" ? 30000 : 22000,
         });
+      } catch (error) {
+        if (error?.code !== "DISCORD_READY_TIMEOUT") throw error;
+        const state = await sharedPteroApps.status(pslot, appId, {
+          botId, nonce: healthNonce || null, skipRegistry: true,
+        }).catch(() => null);
+        if (state?.state === "error") throw error;
+        safeDbSet(infoapps, `${appId}.runtimeState`, "starting");
+        safeDbSet(infoapps, `${appId}.runtimeStateAt`, Date.now());
+        return { ok: false, state: "starting", pending: true, reason: state?.reason || "waiting_discord" };
       }
 
       safeDbSet(infoapps, `${appId}.runtimeState`, "online");
@@ -1161,7 +1188,7 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
     async function updateCamposCloudAppStatus(appId, status) {
       const managed = infoapps.get(appId);
       if (status !== "stop" && managed && ["valtrex-sallers", "valtrex-buxx", "safe-vendas", "safe-robux"].includes(String(managed.idproduto || ""))) {
-        const synced = await syncManagedProfile(appId, { restart: false, forceSource: false });
+        const synced = await syncManagedProfile(appId, { restart: false, forceSource: false, patchProfile: false });
         if (!synced.ok || synced.skipped) throw new Error(`Atualização não concluída: ${(synced.warnings || []).join(" | ").slice(0,180) || "Aplicação suspensa"}`);
       }
       const provider = getSavedProvider(appId);

@@ -1,0 +1,24 @@
+{
+  "revision": "R49",
+  "createdAt": "2026-10-18",
+  "base": "R48 cumulativo; Manager Zenyx Application com fontes canônicas ValtrexSallers e ValtrexBuxx",
+  "localTests": {
+    "managerNode": {"command": "npm test", "passed": 125, "failed": 0, "log": "/workspace/r49-manager-node.log"},
+    "managerPython": {"command": "PYTHONPATH=/workspace/pydeps python -m unittest discover -s tests -p 'test_*.py'", "passed": 23, "failed": 0, "log": "/workspace/r49-manager-python.log"},
+    "salesPython": {"command": "PYTHONPATH=/workspace/pydeps python -m pytest -q tests", "passed": 148, "failed": 0, "log": "/workspace/r49-sales-tests.log"},
+    "robuxNode": {"command": "NODE_PATH=/workspace/robux-test-r46/node_modules node --test test/panels-r49.test.js test/slash-sync.test.js", "passed": 11, "failed": 0, "log": "/workspace/r49-robux-tests.log"},
+    "salesRuntimeSmoke": {"command": "PYTHONPATH=/workspace/pydeps python tests/runtime_smoke.py", "cogsLoaded": 223, "slashCommandsLoaded": 38, "failedExtensions": 0, "log": "/workspace/r49-sales-smoke.log"}
+  },
+  "sourceArchives": {
+    "sales": {"filename": "SAFE-BOT-VENDAS-NORMAL.zip", "revision": "R49", "files": 1301, "includesSlashSyncModule": true},
+    "robux": {"filename": "SAFE-BOT-ROBUX.zip", "revision": "R49", "files": 219}
+  },
+  "customerEnv": {"includedInCompleteZip": true, "exactAttachmentBytes": true, "bytes": 4965, "variables": 92, "rewritten": false, "publishedToGit": false},
+  "privateStateSnapshot": {"includedInCompleteZip": true, "configJsonIncluded": true, "managerJsonDatabases": 17, "mayBeOlderThanProduction": true, "publishedToGit": false},
+  "protectedManagerFiles": {"checked": 19, "identicalToBaseline": true},
+  "remoteEnzonic": {"testedFromThisExecutor": true, "clientApiObservedHttp": [401, 403], "authorizedForRemoteOperations": false, "uploadVerified": false, "startVerified": false, "restartVerified": false, "twoDiscordBotsVerified": false},
+  "productionDiscord": {"salesSlashVerified": false, "robuxSlashVerified": false, "publicPanelVerified": false, "controlCentralVerified": false},
+  "payments": {"realTransactionVerified": false, "robuxDeliveryVerified": false},
+  "managerDeployed": false,
+  "deploymentStatus": "CODIGO_LOCAL_VERIFICADO_IMPLANTACAO_PENDENTE"
+}

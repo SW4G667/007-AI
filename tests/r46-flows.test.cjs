@@ -37,11 +37,11 @@ test('emojis: uploads confirmados disponíveis e sincronizações simultâneas c
 test('emojis: 429 bloqueia nova consulta até Retry-After',async()=>{const f=emojiFixture({rateLimit:true}),client={user:{id:'bot'},token:'fake'};const first=await f.api.UploadEmojis(client);assert.equal(first.deferred,true);assert.equal(first.loaded,1);await f.api.UploadEmojis(client);assert.equal(f.get,1);assert.equal(f.post,1);assert.match(f.verified.robux,/:100>/)});
 test('emojis: listagem malformada não apaga cache',async()=>{const f=emojiFixture({invalidList:true});await assert.rejects(f.api.UploadEmojis({user:{id:'bot'},token:'fake'}),/Consulta/);assert.equal(f.files.get('./DataBaseJson/emojis.json'),'{"old":"<:old:123>"}');assert.equal(f.post,0)});
 test('Buxx: categorias serializam sem select e resposta deferida é editada',async()=>{
- const res=load('res.js',n=>n==='discord.js'?discord:n==='./DataBaseJson'?{isVerifiedEmojiId:()=>false}:(()=>{throw Error(n)})());
- const panel=load('Functions/Painel.js',n=>n==='discord.js'?discord:n==='../DataBaseJson'?{EmojisHelper:{get:()=>''}}:n==='../res'?res:n==='fs'?{readFileSync:()=>'{"bot_name":"Minha loja"}'}:(()=>{throw Error(n)})());
+ const panel=load('Functions/Painel.js',n=>n==='discord.js'?discord:n==='../DataBaseJson'?{EmojisHelper:{get:()=>''}}:n==='node:fs'?{readFileSync:()=>'{}'}:(()=>{throw Error(n)})());
  let payload;await panel.Painel({user:'Cliente',deferred:true,editReply:async p=>payload=p},{user:{username:'Bot'},ws:{ping:-1}});
  const json=payload.components.map(c=>typeof c.toJSON==='function'?c.toJSON():c);const walk=c=>[c,...(c.components||[]).flatMap(walk)];const all=json.flatMap(walk);
- assert.equal(all.filter(c=>c.type===2).length,8);assert.equal(all.some(c=>c.type===3),false);assert.ok(all.some(c=>c.content?.includes('Central de operações')));assert.equal(all.some(c=>c.content?.includes('Components V2')),false);
+ assert.equal(payload.embeds.length,1);assert.equal(payload.embeds[0].data.title,'Central de operações');
+ assert.equal(all.filter(c=>c.type===2).length,8);assert.equal(all.some(c=>c.type===3),false);
 });
 test('grupo: falha de leitura após POST aceito preserva conciliação sem novo envio',async()=>{
  const f=delivery({post:async()=>({status:200,data:{status:0}})});f.settings.set('config.delivery.groupId',987);f.settings.set('config.delivery.groupEnabled',true);
