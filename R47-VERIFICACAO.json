@@ -1,6 +1,6 @@
 {
   "revision": "R47",
-  "createdAt": "2026-10-18T08:19:09.004227+00:00",
+  "createdAt": "2026-10-18T08:23:56.610527+00:00",
   "base": "R46 cumulativo; fonte mais recente bfe95358-84a1-4deb-a8fa-37e12ed5d2d6 (1).zip",
   "tests": {
     "managerNode": 109,
@@ -47,6 +47,15 @@
     "ramMiB": 153,
     "diskMiB": 1048,
     "cpuPercent": 5.248
+  },
+  "remoteManagerStatus": {
+    "at": "2026-10-18T08:23:41.668Z",
+    "server": "575d4dae",
+    "app": "e1d18801-5e81-4ec1-87e9-eaca46d66a59",
+    "managerState": "running",
+    "heartbeatAgeMs": 6490,
+    "pid": 58,
+    "discordBotIdPresent": true
   },
   "remoteMultiProcess": {
     "at": "2026-10-18T02:51:51.553Z",

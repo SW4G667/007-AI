@@ -55,6 +55,7 @@ Uma transação SQL de teste criou um servidor, bot, operação e evento, confir
 | Teste solicitado | Resultado verificável |
 |---|---|
 | Python real no Discord | Aprovado para o Sallers existente no servidor A: heartbeat `ready` recente após instalação |
+| Estado do bot no Manager | Consulta real `sharedPteroApps.status()` retornou `running` em 18/10/2026 08:23:41 UTC; heartbeat tinha 6,49 s e PID 58. É uma observação pontual, não garantia de disponibilidade contínua |
 | JavaScript real no Discord | Pendente: processo Node real e dependências Buxx testadas, mas não há token de bot JS de teste livre |
 | Dois bots Discord simultâneos | Pendente; dois processos comuns por runtime foram testados, sem afirmar dois Gateways |
 | Logs | Console remoto consultado por WebSocket autenticado; eventos estruturados separados por app no Supabase apenas após configurar o Manager |
