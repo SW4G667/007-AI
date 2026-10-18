@@ -3,11 +3,11 @@
   "kind": "complete",
   "files": {
     ".env.example": "9a16709a12f2845301f7adb2d47f31e3ccd54b88fa8336124462293fab7d7910",
-    ".github/workflows/zenyx-r47.yml": "984dfb6a5724aa6898ca0db28f2ec876ae672f170791fb66d5643a902ebcb077",
+    ".github/workflows/zenyx-r47.yml": "57dc2bd8bac9916a0fbf2fa72d61f82bb20182bc6aedacada058ff10713c4df7",
     ".gitignore": "7f9f9f3accab54eacdbd6fd0e411f33d5426ffc5a43ef2edbe28ec6e9be3c697",
     "LEIA-ME-R47.md": "101db6af894ce474a785315db3fa1929891275f5991d30f6a51e7f3a6a3aa449",
     "MANUTENCAO-R47.md": "ebb8868421edc9c78cc00d191f0a6eab976d201a91053ee59d7373f2713aeb41",
-    "R47-VERIFICACAO.json": "8f761739e220d3cc22fc540049ec795140cd94bee9b8db366bc0e13fba3d53af",
+    "R47-VERIFICACAO.json": "687f05593d9d9aedce55eb51bc2dd55a9a9b8eb008067528a708624fcd461ccf",
     "RELATORIO-R47.md": "b8cdcd37e802b88da5e3813841774d6482b11c1eeb710091604ba5bb4261e24a",
     "database/emojis/assets/alert.png": "462925024215613b5d1edf47f14501b427d3da7e00e9669558b24f7532c8af4a",
     "database/emojis/assets/announcement.png": "db942f0a0b1fdf5e96c2c01b146aaf088e1c3495e18fee1ae8a4e29d4ccd3045",
