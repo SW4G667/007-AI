@@ -8,7 +8,7 @@
 4. Execute `node scripts/diagnostico-enzonic.cjs` **no mesmo host do Manager**, sem divulgar o `.env` ou a saída com segredos. Confira se os slots Python e Node são acessíveis e se cada bot passa a ter heartbeat do Discord. O estado `running` do contêiner sozinho não comprova conexão com o Discord.
 5. Atualize as fontes dos bots gerenciados pelo Manager e verifique `/painel`, `/panel`, `/botconfig`, `/canal-comandos` e a lista de comandos slash no servidor Discord. O comando `/canal-comandos` atualiza a mensagem existente quando pode; uma instalação que ainda aponta para outra mensagem precisa ser conferida no canal.
 
-O `VALTREX_MANAGER_PATCH_R49.zip` não inclui `.env` nem dados de produção. Ele serve para atualizar uma instalação R48 que já tem os arquivos privados corretos. O pacote completo contém um retrato local dos dados privados para recuperação, mas não substitui um backup recente do host. **Não publique o ZIP completo em repositórios, canais ou links públicos.**
+O `VALTREX_MANAGER_PATCH_R49.zip` não inclui `.env` nem dados de produção. Ele serve para atualizar uma instalação R48 mantendo os bancos vivos. Se também quiser aplicar o `.env` enviado nesta conversa, extraia **apenas** o arquivo `.env` do ZIP completo depois de fazer backup do `.env` atual; não extraia os bancos do ZIP completo sobre uma instalação ativa. O pacote completo contém um retrato local dos dados privados para recuperação, mas não substitui um backup recente do host. **Não publique o ZIP completo em repositórios, canais ou links públicos.**
 
 ## Alterações principais
 
