@@ -1,0 +1,248 @@
+{
+  "revision": "R50",
+  "date": "2026-10-19",
+  "status": "code_tested_external_credentials_required",
+  "automated": [
+    {
+      "command": "npm test",
+      "tests": 135,
+      "failed": 0,
+      "logSHA256": "112c072868d49e4c3ac8abf39fddff44fa7e79f90ca7c395944d004e72f8141e"
+    },
+    {
+      "command": "PYTHONPATH=/workspace/pydeps python -m unittest discover -s tests -p 'test_*.py'",
+      "tests": 23,
+      "failed": 0,
+      "logSHA256": "4bad6095fe5309366ce676d4faddf00340608b6c59bcd57b000ed7b29fb6f683"
+    }
+  ],
+  "live": {
+    "enzonicApi": [
+      {
+        "origin": "attached",
+        "status": 200,
+        "elapsedMs": 3482,
+        "server": "envoy",
+        "json": true,
+        "code": null,
+        "d1": false,
+        "servers": [
+          {
+            "identifier": "edee8577",
+            "limits": {
+              "memory": 3584,
+              "overhead_memory": 0,
+              "swap": -1,
+              "disk": 5120,
+              "io": 500,
+              "cpu": 200,
+              "threads": null,
+              "oom_disabled": false
+            }
+          },
+          {
+            "identifier": "575d4dae",
+            "limits": {
+              "memory": 4096,
+              "overhead_memory": 0,
+              "swap": -1,
+              "disk": 15360,
+              "io": 500,
+              "cpu": 200,
+              "threads": null,
+              "oom_disabled": false
+            }
+          }
+        ]
+      },
+      {
+        "origin": "lastProvided",
+        "status": 401,
+        "elapsedMs": 772,
+        "server": "envoy",
+        "json": true,
+        "code": "AuthenticationException",
+        "d1": false
+      }
+    ],
+    "fileTransfer": [
+      {
+        "slot": 1,
+        "server": "575d4dae",
+        "at": "2026-10-19T04:50:07.275Z",
+        "archive": true,
+        "readVerified": true,
+        "cleaned": true,
+        "manifestPreserved": true,
+        "writeVerified": true,
+        "durationMs": 20461
+      },
+      {
+        "slot": 2,
+        "server": "edee8577",
+        "at": "2026-10-19T04:50:27.735Z",
+        "archive": true,
+        "readVerified": true,
+        "cleaned": true,
+        "manifestPreserved": true,
+        "writeVerified": true,
+        "durationMs": 20774
+      }
+    ],
+    "discordTokenAudit": [
+      {
+        "app": "e1d18801-5e81-4ec1-87e9-eaca46d66a59",
+        "fields": [
+          {
+            "field": "bot.token",
+            "status": 200,
+            "id": "1560513881258987621"
+          },
+          {
+            "field": "botToken",
+            "status": 200,
+            "id": "1560513881258987621"
+          }
+        ],
+        "sameToken": true
+      },
+      {
+        "app": "79917bfc-5a16-4304-b451-5de0454837a1",
+        "fields": [
+          {
+            "field": "bot.token",
+            "status": 401
+          },
+          {
+            "field": "botToken",
+            "status": 401
+          }
+        ],
+        "sameToken": true
+      },
+      {
+        "app": "c050ad3b-377c-4d65-88ad-bf5a6f81fc39",
+        "fields": [
+          {
+            "field": "bot.token",
+            "status": 401
+          },
+          {
+            "field": "botToken",
+            "status": 401
+          }
+        ],
+        "sameToken": true
+      },
+      {
+        "app": "9cd15bda-0cff-4a15-ac9d-96306da1da00",
+        "fields": [
+          {
+            "field": "bot.token",
+            "status": 401
+          },
+          {
+            "field": "botToken",
+            "status": 401
+          }
+        ],
+        "sameToken": true
+      }
+    ],
+    "activeBotSlash": [
+      {
+        "scope": "global",
+        "status": 200,
+        "count": 0,
+        "commands": [],
+        "panels": [
+          {
+            "name": "painel",
+            "registered": false
+          },
+          {
+            "name": "panel",
+            "registered": false
+          },
+          {
+            "name": "botconfig",
+            "registered": false
+          }
+        ]
+      },
+      {
+        "scope": "guild",
+        "status": 200,
+        "count": 41,
+        "commands": [
+          "buscar_pedido",
+          "solicitar_estoque",
+          "anunciar",
+          "painel",
+          "pagamento",
+          "adicionar",
+          "remover",
+          "banir",
+          "castigo",
+          "limpar",
+          "lock",
+          "lock_all",
+          "nuke",
+          "unlock",
+          "unlock_all",
+          "expulsar",
+          "desbanir",
+          "desbanirtodos",
+          "convites",
+          "falar",
+          "conectar",
+          "enviar_dm",
+          "ask",
+          "backup",
+          "giveaway",
+          "cupom_massa",
+          "entregar",
+          "perfil",
+          "ranking",
+          "sincronizar_clientes",
+          "gerenciar",
+          "gift",
+          "perm",
+          "criar_servidor_ia",
+          "boost",
+          "gen",
+          "Editar Painel do Ticket",
+          "Editar Sorteio",
+          "Editar Produto",
+          "panel",
+          "botconfig"
+        ],
+        "panels": [
+          {
+            "name": "painel",
+            "registered": true
+          },
+          {
+            "name": "panel",
+            "registered": true
+          },
+          {
+            "name": "botconfig",
+            "registered": true
+          }
+        ]
+      }
+    ]
+  },
+  "notExecuted": [
+    "new Discord login Python and JavaScript simultaneously",
+    "production restart with valid replacement tokens for three failed bots",
+    "payment and Robux delivery end-to-end",
+    "production Manager installation",
+    "Supabase production migration",
+    "Hugging Face production deployment",
+    "load test / hard CPU and memory isolation"
+  ],
+  "sourceRevision": "R49-CODE-SYNC",
+  "env": "Exact customer attachment included only in complete private archive"
+}

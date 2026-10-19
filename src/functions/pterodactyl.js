@@ -237,42 +237,58 @@ function apiTimeout(slot, requested) {
   return Math.min(60000, Math.max(value, configured, 3500));
 }
 
+function providerApiError(status, retryAfter = null, raw = "") {
+  const transient = [500, 502, 503, 504, 520, 521, 522, 523, 524].includes(Number(status));
+  const known = Number(status) < 500 && /already exists|file exists|directory exists/i.test(raw) ? "Diretório já existe (already exists)."
+    : Number(status) < 500 && /no space left|disk quota|disk.+full|ENOSPC/i.test(raw) ? "Espaço em disco insuficiente na hospedagem." : "";
+  const detail = known || (transient ? "Falha temporária no painel da hospedagem."
+    : Number(status) === 401 ? "A chave da hospedagem foi recusada."
+    : Number(status) === 403 ? "A hospedagem recusou a permissão desta operação."
+    : Number(status) === 404 ? "Recurso não encontrado na hospedagem."
+    : Number(status) === 429 ? "Limite de solicitações da hospedagem atingido."
+    : "A hospedagem recusou esta operação.");
+  // Não repassar SQL, URLs internas, HTML ou credenciais do corpo de erro.
+  return Object.assign(new Error(`Pterodactyl ${status}: ${detail}`), {
+    statusCode: Number(status), status: Number(status), pterodactyl: true, transient,
+    code: transient ? "HOST_PROVIDER_UNAVAILABLE" : `HOST_HTTP_${status}`,
+    retryAfter,
+  });
+}
+
 async function req(slot, method, endpoint, body, headers = {}, timeoutMs = 10000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), apiTimeout(slot, timeoutMs));
-  try {
-    const r = await fetch(
-      `${slot.base}/api/client/servers/${encodeURIComponent(slot.serverId)}${endpoint}`,
-      {
-        method,
-        headers: {
-          Authorization: `Bearer ${slot.token}`,
-          Accept: "Application/vnd.pterodactyl.v1+json",
-          ...headers,
-        },
-        body,
-        signal: controller.signal,
-      }
-    );
-
-    const txt = await r.text();
-    let data = null;
-    try { data = txt ? JSON.parse(txt) : null; } catch { data = txt; }
-
-    if (!r.ok) {
-      const error = new Error(
-        `Pterodactyl ${r.status}: ${typeof data === "string" ? data : (data?.errors?.[0]?.detail || data?.message || "erro")}`
+  const deadline = Date.now() + apiTimeout(slot, timeoutMs);
+  for (let attempt = 0; ; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), Math.max(1, deadline - Date.now()));
+    let failure;
+    try {
+      const r = await fetch(
+        `${slot.base}/api/client/servers/${encodeURIComponent(slot.serverId)}${endpoint}`,
+        { method, headers: { Authorization: `Bearer ${slot.token}`,
+          Accept: "Application/vnd.pterodactyl.v1+json", ...headers }, body, signal: controller.signal }
       );
-      error.statusCode = r.status;
-      error.pterodactyl = true;
-      throw error;
+      if (!r.ok) {
+        // Consume a resposta sem colocar detalhes internos no erro/log.
+        const body = await r.text();
+        throw providerApiError(r.status, r.headers?.get?.("retry-after") || null, body);
+      }
+      const txt = await r.text();
+      if (/text\/html/i.test(r.headers?.get?.("content-type") || "") && /^\s*(?:<!doctype|<html)/i.test(txt)) {
+        throw providerApiError(502);
+      }
+      if (headers.Accept === "text/plain") return txt;
+      try { return txt ? JSON.parse(txt) : null; } catch { return txt; }
+    } catch (err) {
+      failure = err?.name === "AbortError"
+        ? Object.assign(new Error("Timeout ao acessar o servidor de hospedagem."), { code: "HOST_PROVIDER_TIMEOUT", transient: true })
+        : err;
+    } finally {
+      clearTimeout(timer);
     }
-    return data;
-  } catch (err) {
-    if (err?.name === "AbortError") throw new Error("Timeout ao acessar o servidor de hospedagem.");
-    throw err;
-  } finally {
-    clearTimeout(timer);
+    // Uma repetição somente para leitura, dentro do mesmo orçamento total.
+    // Nunca repetir POST (upload/power/comando) após resposta ambígua nem 429.
+    if (method !== "GET" || attempt >= 1 || !isTransientProviderError(failure) || deadline - Date.now() < 1000) throw failure;
+    await sleep(250);
   }
 }
 
@@ -281,11 +297,12 @@ function sleep(ms) {
 }
 
 function isTransientProviderError(error) {
-  const status = Number(error?.statusCode || 0);
+  const status = Number(error?.statusCode || error?.status || 0);
   const raw = String(error?.message || error || "").toLowerCase();
   return (
-    [502, 503, 504, 520, 521, 522, 523, 524].includes(status) ||
-    /pterodactyl\s+(502|503|504|520|521|522|523|524)/i.test(raw) ||
+    error?.transient === true ||
+    [500, 502, 503, 504, 520, 521, 522, 523, 524].includes(status) ||
+    /pterodactyl\s+(500|502|503|504|520|521|522|523|524)/i.test(raw) ||
     raw.includes("could not establish a connection to the machine") ||
     raw.includes("timeout ao acessar") ||
     raw.includes("fetch failed") ||
@@ -648,12 +665,15 @@ async function signedZipDeploy(slot, zipPath) {
   try {
     const ur = await fetch(url, { method: "POST", headers: { ...form.getHeaders() }, body: form, signal: controller.signal });
     if (!ur.ok) {
-      const body = await ur.text().catch(() => "");
-      throw new Error(`Falha no upload (${ur.status})${body ? `: ${body.slice(0, 180)}` : ""}.`);
+      await ur.text().catch(() => "");
+      throw providerApiError(ur.status, ur.headers?.get?.("retry-after") || null);
     }
   } catch (error) {
-    if (error?.name === "AbortError") throw new Error("Timeout no upload do arquivo.");
-    throw error;
+    if (error?.pterodactyl) throw error;
+    // A URL assinada contém credenciais temporárias: não logar FetchError bruto.
+    throw Object.assign(new Error(error?.name === "AbortError" ? "Timeout no upload do arquivo." : "Falha de conexão durante o upload do arquivo."), {
+      code: error?.name === "AbortError" ? "HOST_PROVIDER_TIMEOUT" : "HOST_UPLOAD_FAILED", transient: true,
+    });
   } finally {
     clearTimeout(timer);
   }
@@ -948,24 +968,8 @@ async function readFile(slot, filePath, timeoutMs = 9000) {
 }
 
 async function readFileViaApi(slot, filePath, timeoutMs = 9000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), apiTimeout(slot, timeoutMs));
-  try {
-    const r = await fetch(`${slot.base}/api/client/servers/${encodeURIComponent(slot.serverId)}/files/contents?file=${encodeURIComponent(filePath)}`, {
-      method: "GET",
-      headers: { Authorization: `Bearer ${slot.token}`, Accept: "text/plain" },
-      signal: controller.signal,
-    });
-    const text = await r.text();
-    if (!r.ok) throw new Error(`Pterodactyl ${r.status}: ${text || "erro ao ler arquivo"}`);
-    if (/text\/html/i.test(r.headers.get("content-type") || "") && /^\s*(?:<!doctype|<html)/i.test(text)) throw Object.assign(new Error("Pterodactyl 502: o painel devolveu HTML em vez do arquivo."), { statusCode: 502 });
-    return text;
-  } catch (err) {
-    if (err?.name === "AbortError") throw new Error("Timeout ao ler arquivo no servidor.");
-    throw err;
-  } finally {
-    clearTimeout(timer);
-  }
+  return req(slot, "GET", `/files/contents?file=${encodeURIComponent(filePath)}`,
+    undefined, { Accept: "text/plain" }, timeoutMs);
 }
 
 async function writeFile(slot, filePath, content) {

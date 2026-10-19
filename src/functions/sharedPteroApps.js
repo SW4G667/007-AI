@@ -775,6 +775,9 @@ async function deploy(slot, zipPath, { appKey, language, entrypoint, ramMb = 0, 
         uploadMode = "api-archive";
       } catch (error) {
         archiveError = error;
+        if (error?.transient || [401, 403, 429, 500, 502, 503, 504].includes(Number(error?.statusCode || error?.status))) {
+          throw error; // Queda/autenticação/cota não se resolve enviando centenas de arquivos.
+        }
         console.warn(`[VALTREX DEPLOY] Arquivo compactado indisponível em ${slot.provider}#${slot.slot}; tentando transferência direta:`, error?.code || error?.name || "ERROR");
       }
     }

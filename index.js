@@ -109,7 +109,7 @@ for (const file of handlers) {
 client.handleCommands(path.join(__dirname, "src", "slashCommands"));
 
 // login: manter avisos de migração/sincronização visíveis nos logs.
-console.info("[VALTREX] R49 • Manager iniciado");
+console.info("[VALTREX] R50 • Manager iniciado");
 const discordToken = String(process.env.DISCORD_TOKEN || config.botToken || "").trim();
 if (!discordToken) {
   console.error("DISCORD_TOKEN não configurado. Defina a variável de ambiente antes de iniciar o bot.");

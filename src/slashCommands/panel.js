@@ -630,26 +630,27 @@ function buildMainPanel() {
   }).length;
   const suspended = apps.filter((row) => String((row.data || row).runtimeState || "").toLowerCase() === "suspended").length;
   const providers = [...new Set(apps.map((row) => String((row.data || row).provedor || (row.data || row).provider || "").trim()).filter(Boolean))];
-  const capacity = stats.updatedAt
-    ? `RAM: **${stats.ramMeasured ? Math.round(stats.ramUsedMb) : "?"} / ${stats.ramTotalMb ? Math.round(stats.ramTotalMb) : "?"} MB** • Disco: **${stats.diskMeasured ? Math.round(stats.diskUsedMb) : "?"} / ${stats.diskTotalMb ? Math.round(stats.diskTotalMb) : "?"} MB**`
-    : "RAM e disco: consulte Infra → Atualizar estatísticas";
-  const categories = new ActionRowBuilder().addComponents(
-    new StringSelectMenuBuilder().setCustomId("panel_category")
-      .setPlaceholder("Escolha uma área do Manager")
-      .addOptions(PANEL_CATEGORIES.map((category) => ({
-        label: category.label,
-        value: category.id,
-        description: category.description,
-        emoji: panelEmoji(category.emojiAsset, category.emojiFallback),
-      }))));
-  const shortcuts = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId("panel_bots_menu").setLabel("Bots").setStyle(ButtonStyle.Primary),
-    new ButtonBuilder().setCustomId("panel_infra_stats").setLabel("Atualizar recursos").setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId("panel_emojis").setLabel("Emojis").setEmoji(E.reload).setStyle(ButtonStyle.Secondary));
+  const categories = PANEL_CATEGORIES.map(category => new ButtonBuilder()
+    .setCustomId(`panel_category_${category.id}`).setLabel(category.label)
+    .setEmoji(panelEmoji(category.emojiAsset, category.emojiFallback))
+    .setStyle(ButtonStyle.Secondary));
+  const rows = [];
+  for (let i = 0; i < categories.length; i += 3) {
+    rows.push(new ActionRowBuilder().addComponents(categories.slice(i, i + 3)));
+  }
+  rows.push(new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId("panel_infra_stats").setLabel("Atualizar recursos").setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId("panel_emojis").setLabel("Sincronizar emojis").setEmoji(E.reload).setStyle(ButtonStyle.Secondary)));
+  const measured = stats.updatedAt ? `Última coleta <t:${Math.floor(Number(stats.updatedAt) / 1000)}:R>.` : "Recursos ainda não consultados.";
   return makeContainer({
     title: `${E.config} Valtrex Manager`,
-    description: `**${stats.bots}** bots registrados • **${stats.online}** online confirmados • **${stats.starting}** iniciando • **${stats.expired}** vencidos • **${suspended}** suspensos\n**${clients.size}** clientes com bot • **${activePlans}** planos com validade ativa\n${capacity}\nRAM reservada para bots: **${Math.round(stats.reservedRamMb)} MB**\nProvedores cadastrados: **${providers.length ? providers.join(", ") : "nenhum"}**\n-# Estados e recursos são lidos dos registros e APIs; ? indica informação indisponível.`,
-    rows:[categories,shortcuts], color:null
+    description: "Bem-vindo à sua **Central de Controle**.\nEscolha uma área para gerenciar sua operação.",
+    sections: [
+      `**Aplicações**  ${stats.bots || 0} registradas • ${stats.online || 0} online confirmadas • ${stats.starting || 0} iniciando\n**Clientes**  ${clients.size} • **Planos ativos**  ${activePlans}\n**Atenção**  ${stats.expired || 0} vencidos • ${suspended} suspensos`,
+    ],
+    rows,
+    footer: `-# ${measured} Estados refletem a última verificação. Veja RAM e disco em Hospedagem.`,
+    color: null,
   });
 }
 
@@ -829,8 +830,9 @@ module.exports.handlePanelInteractions = async function (interaction) {
     return true;
   }
 
-  if (cid === "panel_category" && interaction.isStringSelectMenu()) {
-    const category = buildCategoryPanel(interaction.values?.[0]);
+  if ((cid === "panel_category" && interaction.isStringSelectMenu()) ||
+      (cid.startsWith("panel_category_") && interaction.isButton())) {
+    const category = buildCategoryPanel(cid === "panel_category" ? interaction.values?.[0] : cid.slice("panel_category_".length));
     if (!category) {
       await safeReply(interaction, { content: "Categoria não encontrada. Abra /panel novamente." });
       return true;

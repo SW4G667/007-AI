@@ -43,6 +43,8 @@ const {
 const shardcloud = require("../../../src/functions/shardcloud.js");
 const pterodactyl = require("../../../src/functions/pterodactyl.js");
 const sharedPteroApps = require("../../functions/sharedPteroApps.js");
+const managedAppFiles = require("../../functions/managedAppFiles.js");
+const { replaceManagedToken } = require("../../functions/managedTokenUpdate.js");
 const botHealth = require("../../../src/functions/botHealth.js");
 const hostedBotRepair = require("../../../src/functions/hostedBotRepair.js");
 const { syncManagedProfile } = require("../../../src/functions/managedProfiles.js");
@@ -845,7 +847,10 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
       // implanta no servidor do runtime correto. Não mexe em apps que já tiveram
       // heartbeat real para evitar perda de dados existentes.
       const migrationNeeded = Boolean(safeDbGet(infoapps, `${appId}.runtimeMigrationNeeded`, false));
-      const mainExists = await sharedPteroApps.appFileExists(pslot, appId, actualEntrypoint).catch(() => false);
+      const mainExists = await sharedPteroApps.appFileExists(pslot, appId, actualEntrypoint).catch(error => {
+        if (Number(error?.statusCode || error?.status) === 404) return false;
+        throw error; // timeout/500 não prova ausência de arquivos
+      });
       if (migrationNeeded || !mainExists) {
         const lastReadyAt = Number(safeDbGet(infoapps, `${appId}.lastReadyAt`, 0) || 0);
         if (lastReadyAt > 0 && migrationNeeded) {
@@ -870,7 +875,7 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
           });
           safeDbSet(infoapps, `${appId}.healthNonce`, repair.healthNonce);
           safeDbSet(infoapps, `${appId}.hostEntrypoint`, repair.hostEntrypoint);
-          await sharedPteroApps.deploy(pslot, repair.zipPath, { appKey: appId, language, entrypoint: repair.hostEntrypoint });
+          await sharedPteroApps.deploy(pslot, repair.zipPath, { appKey: appId, language, entrypoint: repair.hostEntrypoint, ownerId });
           safeDbSet(infoapps, `${appId}.runtimeMigrationNeeded`, false);
           safeDbSet(infoapps, `${appId}.hostServerId`, pslot.serverId);
           safeDbSet(infoapps, `${appId}.hostServerUuid`, pslot.serverUuid || pslot.serverId);
@@ -1187,10 +1192,11 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
 
     async function updateCamposCloudAppStatus(appId, status) {
       const managed = infoapps.get(appId);
-      if (status !== "stop" && managed && ["valtrex-sallers", "valtrex-buxx", "safe-vendas", "safe-robux"].includes(String(managed.idproduto || ""))) {
-        const synced = await syncManagedProfile(appId, { restart: false, forceSource: false, patchProfile: false });
-        if (!synced.ok || synced.skipped) throw new Error(`Atualização não concluída: ${(synced.warnings || []).join(" | ").slice(0,180) || "Aplicação suspensa"}`);
+      if (status !== "stop" && require("../../functions/managedProfiles.js").isSuspended(managed)) {
+        throw new Error("Aplicação suspensa. Reative-a antes de iniciar.");
       }
+      // Controle de processo não depende de atualizar todo o código remoto.
+      // Atualizações continuam no sincronizador e na ação explícita do painel.
       const provider = getSavedProvider(appId);
       if (provider === "shardcloud") {
         return await startShardCloudManagedApp(appId, status);
@@ -1218,7 +1224,7 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
 
     async function listCamposCloudFiles(appId, pathValue = "/") {
       const pslot=getPteroSlotForApp(appId);
-      if(pslot) return await pterodactyl.listFiles(pslot, pathValue || "/");
+      if(pslot) return await managedAppFiles.list(pslot, appId, pathValue || "/");
       if (getSavedProvider(appId) === "shardcloud") {
         const auth = getShardCloudAuth(appId);
         const response = await shardcloud.listFiles(getShardCloudRemoteId(appId), pathValue, { token: auth.token });
@@ -1234,7 +1240,7 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
 
     async function getCamposCloudFileContent(appId, filePath) {
       const pslot=getPteroSlotForApp(appId);
-      if(pslot) return await pterodactyl.readFile(pslot, filePath);
+      if(pslot) return await managedAppFiles.read(pslot, appId, filePath);
       if (getSavedProvider(appId) === "shardcloud") {
         const auth = getShardCloudAuth(appId);
         return await shardcloud.readFile(getShardCloudRemoteId(appId), filePath, { token: auth.token });
@@ -1246,7 +1252,7 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
 
     async function createCamposCloudFile(appId, filePath, content) {
       const pslot=getPteroSlotForApp(appId);
-      if(pslot) return await pterodactyl.writeFile(pslot, filePath, content);
+      if(pslot) return await managedAppFiles.write(pslot, appId, filePath, content);
       if (getSavedProvider(appId) === "shardcloud") {
         const auth = getShardCloudAuth(appId);
         return await shardcloud.writeFile(getShardCloudRemoteId(appId), filePath, content, { token: auth.token });
@@ -1261,7 +1267,7 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
 
     async function deleteCamposCloudPath(appId, filePath) {
       const pslot=getPteroSlotForApp(appId);
-      if(pslot) return await pterodactyl.deletePath(pslot, filePath);
+      if(pslot) return await managedAppFiles.remove(pslot, appId, filePath);
       if (getSavedProvider(appId) === "shardcloud") {
         const auth = getShardCloudAuth(appId);
         return await shardcloud.deletePath(getShardCloudRemoteId(appId), filePath, { token: auth.token });
@@ -1426,11 +1432,12 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
 
     async function patchAppConfigFiles(appId, mode, value) {
       // Busca apenas na raiz e em configs/ — rápido e suficiente
-      const rootItems = await listCamposCloudFiles(appId, "/").catch(() => []);
-      await sleep(1000);
-      const configItems = await listCamposCloudFiles(appId, "/configs").catch(() => []);
-      await sleep(1000);
-      const connItems = await listCamposCloudFiles(appId, "/connections").catch(() => []);
+      const rootItems = await listCamposCloudFiles(appId, "/");
+      const directories = new Set(rootItems.filter(item => item.type === "directory").map(item => item.name));
+      const [configItems, connItems] = await Promise.all([
+        directories.has("configs") ? listCamposCloudFiles(appId, "/configs") : [],
+        directories.has("connections") ? listCamposCloudFiles(appId, "/connections") : [],
+      ]);
 
       const allItems = [...rootItems, ...configItems, ...connItems];
       const files = allItems
@@ -1449,6 +1456,7 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
       }
 
       const originals = new Map();
+      const attemptedWrites = new Set();
       const changedFiles = [];
       let derivedBotId = "";
       let derivedServerId = "";
@@ -1496,7 +1504,10 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
               derivedServerId = value;
             }
 
-            if (!envChanged) continue;
+            if (!envChanged) {
+              if (mode === "token" && /^(?:TOKEN|BOT_TOKEN|DISCORD_TOKEN)\s*=/im.test(envText)) changedFiles.push(filePath);
+              continue;
+            }
             nextContent = envText;
           } else {
             if (mode === "token") {
@@ -1509,24 +1520,19 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
               throw new Error("Modo de alteração inválido.");
             }
 
-            if (!result.changed) continue;
+            if (!result.changed) {
+              if (mode === "token" && [parsed?.token, parsed?.botToken, parsed?.discordToken, parsed?.TOKEN, parsed?.BOT_TOKEN, parsed?.DISCORD_TOKEN, parsed?.bot?.token, parsed?.discord?.token].some(v => v === value)) changedFiles.push(filePath);
+              continue;
+            }
             nextContent = JSON.stringify(result.json, null, 2);
           }
 
-          // Tenta update direto primeiro (sem deletar)
-          let writeOk = false;
-          try {
-            await createCamposCloudFile(appId, filePath, nextContent);
-            writeOk = true;
-          } catch {
-            // Se falhar, tenta delete + create com delay
-            await deleteCamposCloudPath(appId, filePath).catch(() => null);
-            await sleep(2000);
-            await createCamposCloudFile(appId, filePath, nextContent);
-            writeOk = true;
-          }
-
-          if (writeOk) changedFiles.push(filePath);
+          // A API sobrescreve o arquivo; nunca apagá-lo após um timeout.
+          attemptedWrites.add(filePath);
+          await createCamposCloudFile(appId, filePath, nextContent);
+          const confirmed = await getCamposCloudFileContent(appId, filePath);
+          if (String(confirmed) !== nextContent) throw new Error("A hospedagem não confirmou a gravação da configuração.");
+          changedFiles.push(filePath);
         }
 
         if (!changedFiles.length) {
@@ -1544,13 +1550,13 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
           serverId: derivedServerId || "",
         };
       } catch (error) {
-        for (const [filePath, originalContent] of originals.entries()) {
+        let rollbackFailed = false;
+        for (const filePath of attemptedWrites) {
           try {
-            await deleteCamposCloudPath(appId, filePath).catch(() => null);
-            await createCamposCloudFile(appId, filePath, originalContent);
-          } catch {}
+            await createCamposCloudFile(appId, filePath, originals.get(filePath));
+          } catch { rollbackFailed = true; }
         }
-
+        if (rollbackFailed) throw new Error("A gravação falhou e a hospedagem não confirmou a restauração. Confira os arquivos da aplicação antes de reiniciar.");
         throw error;
       }
     }
@@ -2686,35 +2692,31 @@ Código interno: \`${ref}\``,
         );
 
         try {
-          const result = await patchAppConfigFiles(appId, "token", token);
-          await restartCamposCloudApp(appId).catch(() => null);
-
-          const serverId = result.serverId || dbGet(appId, "serverId", "");
-
-          dbSet(appId, "token", token);
-          dbSet(appId, "botToken", token);
-          dbSet(appId, "botId", botId);
-          dbSet(appId, "serverId", serverId);
-          dbSet(appId, "provedor", getSavedProvider(appId));
-
-          safeDbSet(expiracao, `${appId}.botId`, botId);
-          if (serverId) safeDbSet(expiracao, `${appId}.serverId`, serverId);
-
-          await safeEdit(
-            makePanel({
-              title: "Atualização concluída",
-              description: "As alterações foram aplicadas com sucesso na sua aplicação.",
-              sections: [
-                [
-                  `**Novo Bot ID:** \`${botId}\``,
-                  `**Server ID atual:** ${serverId ? `\`${serverId}\`` : "`Não definido`"}`,
-                  `**Itens atualizados:** ${result.changedFiles.map((x) => `\`${x}\``).join(", ")}`,
-                  `**OAuth2:** ${buildOauthUrl(botId) || "Indisponível"}`,
-                ].join("\n"),
-              ],
-              ephemeral: true,
-            })
-          );
+          const outcome = await require("../../functions/asyncLocks.js").withKeyLock(`token:${appId}`, () => replaceManagedToken({
+            token,
+            patch: (value) => patchAppConfigFiles(appId, "token", value),
+            persist: ({ identity, files }) => {
+              dbSet(appId, "token", token);
+              dbSet(appId, "botToken", token);
+              dbSet(appId, "botId", identity.id);
+              dbSet(appId, "runtimeState", "starting");
+              dbSet(appId, "runtimeStateAt", Date.now());
+              dbSet(appId, "runtimeError", "");
+              if (files.serverId) dbSet(appId, "serverId", files.serverId);
+              safeDbSet(expiracao, `${appId}.botId`, identity.id);
+            },
+            restart: () => restartCamposCloudApp(appId),
+          }));
+          await safeEdit(makePanel({
+            title: outcome.restartConfirmed ? "Token atualizado • reinício confirmado" : "Token salvo • reinício pendente",
+            description: outcome.restartConfirmed
+              ? "O Discord validou o token, a configuração foi gravada e o reinício foi confirmado."
+              : "O Discord validou o token e a configuração foi gravada. A hospedagem não confirmou o reinício; use Reiniciar no gerenciamento para tentar novamente.",
+            sections: [
+              `**Bot ID:** \`${outcome.identity.id}\`\n**Arquivos verificados:** ${outcome.files.changedFiles.length}\n**Convite:** ${buildOauthUrl(outcome.identity.id) || "Indisponível"}`,
+            ],
+            ephemeral: true,
+          }));
         } catch (err) {
           await safeEdit(
             makePanel({

@@ -26,6 +26,22 @@ test('painel de pagamentos e modais respeitam limites do Discord', async () => {
     throw new Error(name);
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/slashCommands/panel.js'), 'utf8'), { module, require: load, process, console, Buffer });
+  const home = module.exports.buildMainPanel().toJSON();
+  const flatten = item => [item, ...(item.components || []).flatMap(flatten)];
+  const components = flatten(home);
+  assert.ok(components.length <= 40);
+  assert.equal(components.filter(c => c.type === 3).length, 0);
+  const categories = components.filter(c => c.custom_id?.startsWith('panel_category_'));
+  assert.equal(categories.length, 13);
+  for (const component of categories) {
+    let rendered;
+    const interaction = { customId: component.custom_id, user: { id: 'owner' },
+      isButton: () => true, isStringSelectMenu: () => false, isModalSubmit: () => false,
+      isChannelSelectMenu: () => false, isRoleSelectMenu: () => false,
+      update: async payload => { rendered = payload.components[0].toJSON(); } };
+    assert.equal(await module.exports.handlePanelInteractions(interaction), true);
+    assert.ok(flatten(rendered).some(c => c.custom_id === 'panel_back'));
+  }
   for (const customId of ['panel_payments', 'panel_renewal_magnus', 'panel_imap_rules', 'panel_pay_imap_config', 'panel_slot_capacity']) {
     let rendered = false;
     function validate(payload) {

@@ -149,7 +149,7 @@ function diagnoseStartup(raw, after = 0) {
   try { data = JSON.parse(String(raw || "").trim()); } catch { return ""; }
   if (!data || Number(data.at || 0) < Number(after || 0)) return "";
   const message = String(data.message || "");
-  if (/invalid token|improper token|token was provided|401|unauthorized/i.test(message)) return "O token do bot foi recusado pelo Discord.";
+  if (/\bLoginFailure\b|\bTokenInvalid\b|improper token|an invalid token was provided|Discord[^\n]*(?:invalid token|token[^\n]*invalid)/i.test(message)) return "O token do bot foi recusado pelo Discord.";
   if (/disallowed intents|privileged intents/i.test(message)) return "O Discord recusou as intents do bot. Ative as intents exigidas no Developer Portal.";
   if (/cannot find module|module not found|modulenotfounderror|no module named/i.test(message)) return "O bot não encontrou uma dependência necessária. Verifique a instalação de dependências nos logs da hospedagem.";
   if (/enoent|no such file|file not found/i.test(message)) return "Um arquivo necessário para iniciar o bot não foi encontrado no servidor.";

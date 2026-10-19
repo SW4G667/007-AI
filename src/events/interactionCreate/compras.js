@@ -239,8 +239,9 @@ function technicalHostingError(error) {
 // Mensagens ao cliente são controladas; detalhes da API ficam nos logs internos.
 function publicHostingError(error) {
   const code = String(error?.code || "");
-  const status = Number(error?.status || 0);
+  const status = Number(error?.status || error?.statusCode || 0);
   const message = String(error?.message || "");
+  if (status >= 500 || code === "HOST_PROVIDER_UNAVAILABLE" || code === "HOST_PROVIDER_TIMEOUT") return "O painel da hospedagem está indisponível ou demorou a responder. Aguarde e tente novamente neste pedido; o pagamento aprovado continua registrado.";
   if (code === "HOST_CAPACITY_EXCEEDED") return "A hospedagem está sem capacidade disponível. Avise o suporte.";
   if (code === "SHARDCLOUD_TOKEN_MISSING") return "A hospedagem ainda não foi configurada. Avise o suporte.";
   if (status === 401 || /AUTH_FAILED|MCP_SCOPED_TOKEN/.test(code)) return "Não foi possível autenticar a hospedagem. Avise o suporte.";
@@ -968,7 +969,7 @@ async function addProgressLine(interaction, linesArray, line, force = false) {
       makePanel({
         title: "Progresso da hospedagem",
         description: linesArray.slice(-12).join("\n"),
-        footer: "-# Preparando seu bot, aguarde alguns instantes",
+        footer: isError ? "-# Inicialização não concluída • consulte o motivo acima" : "-# Preparando seu bot, aguarde alguns instantes",
       })
     );
   } catch (e) {
@@ -2201,6 +2202,7 @@ if (detectedLanguage === "python") {
         const checks = await pterodactyl.preflightSlots(slots, wantedLanguage);
         for (const check of checks) {
           if (!check.ok) {
+            lastError = check.error;
             providerErrors.push(`enzonic#${check.slot.slot}: ${String(check.error?.message || check.error).slice(0, 180)}`);
             continue;
           }
@@ -2239,6 +2241,7 @@ if (detectedLanguage === "python") {
             });
             break;
           } catch (error) {
+            lastError = error;
             providerErrors.push(`enzonic#${check.slot.slot}: ${String(error?.message || error).slice(0, 180)}`);
             console.warn(`[ENZONIC] deploy slot ${check.slot.slot}:`, error?.message || error);
             if (error?.uploadCompleted) break; // Há arquivos no servidor; evitar duplicar a aplicação.
@@ -2250,7 +2253,7 @@ if (detectedLanguage === "python") {
         const summary = providerErrors.join(" | ").slice(0, 1500);
         const error = new Error(`Falha no deploy pela hospedagem.${summary ? ` ${summary}` : ""}`);
         error.code = lastError?.code || "HOST_DEPLOY_FAILED";
-        error.status = lastError?.status;
+        error.status = lastError?.status || lastError?.statusCode;
         throw error;
       }
       await addProgressLine(interaction, progress, discordReady ? "Bot conectado ao Discord e verificado com sucesso" : "Aplicação iniciada pela hospedagem com sucesso", true);
