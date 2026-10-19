@@ -9,9 +9,9 @@ test('Buxx: /painel e /botconfig têm categorias distintas e botões válidos',a
  const panel=load('Functions/Painel.js',n=>n==='discord.js'?discord:n==='../DataBaseJson'?{EmojisHelper:{get:()=>''}}:n==='node:fs'?{readFileSync:()=> '{}'}:(()=>{throw Error(n)})());let payload;
  const i={user:{id:'123456789012345678',toString:()=> 'Cliente'},reply:async p=>payload=p};const client={};
  await panel.Painel(i,client);let all=payload.components.map(c=>c.toJSON()).flatMap(flatten);const operation=all.filter(c=>c.custom_id).map(c=>c.custom_id);
- assert.ok(operation.includes('r47:clock:status'));assert.ok(operation.includes('formasdepagamentos'));assert.equal(operation.includes('painelconfigbv'),false);
+ assert.ok(operation.includes('r47:clock:status'));assert.ok(operation.includes('formasdepagamentos'));assert.ok(operation.includes('painelpersonalizar'));assert.equal(operation.includes('painelconfigbv'),false);
  await panel.BotConfig(i,client);all=payload.components.map(c=>c.toJSON()).flatMap(flatten);const config=all.filter(c=>c.custom_id).map(c=>c.custom_id);
- assert.ok(config.includes('painelconfigrobux'));assert.ok(config.includes('painelconfigticket'));assert.ok(config.includes('painelpersonalizar'));assert.equal(config.includes('r47:clock:status'),false);
+ assert.ok(config.includes('painelconfigrobux'));assert.ok(config.includes('painelconfigticket'));assert.equal(config.includes('painelpersonalizar'),false);assert.equal(config.includes('r47:clock:status'),false);
  assert.ok(all.length<=40);assert.equal(all.some(c=>c.type===3),false);assert.equal(config.length,new Set(config).size);
 });
 function operations(){const data={};let allowed=true;

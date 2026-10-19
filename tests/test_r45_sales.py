@@ -84,7 +84,7 @@ class SalesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(rows),2);self.assertEqual(sum(len(row.children) for row in rows),8)
         self.assertFalse(any(isinstance(c,disnake.ui.StringSelect) for row in rows for c in row.children))
         ids={c.custom_id for row in rows for c in row.children}
-        self.assertIn('PainelGrupo_Vendas',ids);self.assertIn('PainelGrupo_Mais',ids)
+        self.assertIn('Painel_Loja',ids);self.assertIn('PainelGrupo_Mais',ids)
         self.assertIn('Painel_Rendimentos',{v[1] for v in ns['PANEL_GROUPS']['PainelGrupo_Vendas']['items']})
         for group in ns['PANEL_GROUP_IDS']:
             group_rows=ns['_group_button_rows'](group,ns['get_panel_button_states']())

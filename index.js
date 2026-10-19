@@ -9,7 +9,7 @@ bootstrapEnv();
 
 // Revisão do template que garante o sync prioritário de emojis personalizados
 // nos bots já hospedados. O marcador é monotônico e não toca nos dados do cliente.
-const MANAGED_PROFILE_VERSION = "R49-CODE-SYNC";
+const MANAGED_PROFILE_VERSION = "R51-CODE-SYNC";
 
 // config
 const config = require("./config.json");
@@ -109,7 +109,7 @@ for (const file of handlers) {
 client.handleCommands(path.join(__dirname, "src", "slashCommands"));
 
 // login: manter avisos de migração/sincronização visíveis nos logs.
-console.info("[VALTREX] R50 • Manager iniciado");
+console.info("[VALTREX] R51 • Manager iniciado");
 const discordToken = String(process.env.DISCORD_TOKEN || config.botToken || "").trim();
 if (!discordToken) {
   console.error("DISCORD_TOKEN não configurado. Defina a variável de ambiente antes de iniciar o bot.");

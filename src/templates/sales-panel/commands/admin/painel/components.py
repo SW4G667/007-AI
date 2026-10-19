@@ -287,8 +287,18 @@ def get_panel_button_states(button_states: dict = None) -> dict:
     }
 
 
+PANEL_FALLBACK_EMOJIS = {
+    "store": "🛍️", "wallet": "💳", "chart": "📊", "clock": "🕒",
+    "paint": "🎨", "ticket": "🎫", "cardbox": "📦", "members": "👥",
+    "settings": "⚙️", "wand": "🪄", "shield": "🛡️", "commands": "🧩",
+    "back": "↩️", "gift": "🎁", "robot": "🤖", "cloud": "☁️",
+    "partner": "🤝", "speech": "💬", "image": "🖼️", "trophy": "🏆",
+}
+
+
 def _emoji(key: str, default=None):
-    return getattr(emoji, key, None) or default or ""
+    value = getattr(emoji, key, None)
+    return value or default or PANEL_FALLBACK_EMOJIS.get(key, "🧩")
 
 
 def _button(label: str, custom_id: str, style=disnake.ButtonStyle.grey, disabled: bool = False, emoji_value=None) -> disnake.ui.Button:
@@ -476,25 +486,25 @@ def _rows_from_definitions(definitions, button_states):
 
 
 def _main_panel_button_rows(button_states: dict) -> list[disnake.ui.ActionRow]:
+    # /painel: rotina e ajustes básicos da operação.
     return _rows_from_definitions([
-        ("Estoque e pedidos", "Painel_Loja", "store", "loja"),
         ("Pagamentos", "Painel_Pagamentos", "wallet", "pagamentos"),
+        ("Bater ponto", "Painel_BatePonto", "clock", "bateponto"),
+        ("Personalização", "Painel_Personalizacao", "paint", "personalizacao"),
         ("Rendimentos", "Painel_Rendimentos", "chart", "rendimentos"),
-        ("Bater ponto", "Painel_BaterPonto", "clock", "bateponto"),
-        ("Atendimento", "Painel_Ticket", "ticket", "ticket"),
         ("Avisos de estoque", "Painel_Stock", "cardbox", "stock"),
-        ("Minha equipe", "Painel_BatePonto", "members", "bateponto"),
         ("Configurar bot", "BotConfigInicial", "settings", None),
     ], button_states)
 
 
 def _config_panel_button_rows(button_states: dict) -> list[disnake.ui.ActionRow]:
+    # /botconfig: criação de loja, tickets e sistemas do bot.
     return _rows_from_definitions([
-        ("Loja", "PainelGrupo_Vendas", "store", "loja"),
+        ("Loja e produtos", "Painel_Loja", "store", "loja"),
         ("Ticket", "Painel_Ticket", "ticket", "ticket"),
-        ("Personalização", "Painel_Personalizacao", "paint", "personalizacao"),
         ("Automações", "Painel_Automacoes", "wand", "automacoes"),
         ("Proteção", "Painel_Protection", "shield", "protection"),
+        ("Boas-vindas", "Painel_BoasVindas", "members", "boasvindas"),
         ("Configurações", "Painel_Configuracoes", "settings", "configuracoes"),
         ("Comunidade", "PainelGrupo_Comunidade", "members", None),
         ("Mais sistemas", "PainelGrupo_Mais", "commands", None),
@@ -590,15 +600,16 @@ def _home_components(inter, button_states=None, show_header_image=False, configu
     states.setdefault("pagamentos", should_enable_panel_button("pagamentos"))
     name = disnake.utils.escape_markdown(_user_display_name(inter))
     title = "Configuração do bot" if configure else "Central de operações"
-    subtitle = "Organize sua loja, atendimento e sistemas." if configure else "Vendas, pagamentos e equipe em um só lugar."
+    subtitle = "Crie produtos, configure tickets e organize seus sistemas." if configure else "Gerencie pagamentos, personalização e a rotina da equipe."
     rows = _config_panel_button_rows(states) if configure else _main_panel_button_rows(states)
     items = []
     if show_header_image:
-        items.append(disnake.ui.MediaGallery(disnake.MediaGalleryItem(PANEL_HEADER_ATTACHMENT, description=title)))
+        image_url = show_header_image if isinstance(show_header_image, str) and show_header_image.startswith("https://") else PANEL_HEADER_ATTACHMENT
+        items.append(disnake.ui.MediaGallery(disnake.MediaGalleryItem(image_url, description=title)))
     items.extend([
-        disnake.ui.TextDisplay(f"## {_emoji('store' if not configure else 'settings', '')} {title}"),
+        disnake.ui.TextDisplay(f"## {_emoji('store' if not configure else 'settings')} {title}"),
         disnake.ui.Separator(spacing=disnake.SeparatorSpacing.small),
-        disnake.ui.TextDisplay(f"Olá, **{name}**.\n**{get_salutation().capitalize()}!** {subtitle}"),
+        disnake.ui.TextDisplay(f"Olá, **{name}**.\n**{get_salutation().capitalize()}!** {subtitle}\n\nEscolha uma opção abaixo."),
         *rows,
     ])
     if configure:

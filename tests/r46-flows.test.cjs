@@ -40,7 +40,8 @@ test('Buxx: categorias serializam sem select e resposta deferida é editada',asy
  const panel=load('Functions/Painel.js',n=>n==='discord.js'?discord:n==='../DataBaseJson'?{EmojisHelper:{get:()=>''}}:n==='node:fs'?{readFileSync:()=>'{}'}:(()=>{throw Error(n)})());
  let payload;await panel.Painel({user:'Cliente',deferred:true,editReply:async p=>payload=p},{user:{username:'Bot'},ws:{ping:-1}});
  const json=payload.components.map(c=>typeof c.toJSON==='function'?c.toJSON():c);const walk=c=>[c,...(c.components||[]).flatMap(walk)];const all=json.flatMap(walk);
- assert.equal(payload.embeds.length,1);assert.equal(payload.embeds[0].data.title,'Central de operações');
+ assert.equal(payload.embeds?.length||0,0);assert.equal(payload.flags,discord.MessageFlags.IsComponentsV2);
+ assert.match(JSON.stringify(json),/Central de operações/);assert.equal(all.some(c=>c.accent_color!==undefined),false);
  assert.equal(all.filter(c=>c.type===2).length,8);assert.equal(all.some(c=>c.type===3),false);
 });
 test('grupo: falha de leitura após POST aceito preserva conciliação sem novo envio',async()=>{

@@ -1,0 +1,60 @@
+{
+  "revision": "R51",
+  "date": "2026-10-19",
+  "status": "local_code_tested_not_deployed",
+  "automated": [
+    {
+      "command": "npm test",
+      "component": "Manager Node",
+      "tests": 135,
+      "failed": 0,
+      "logSHA256": "5096e3b109551ee9a40116fc45d76826462ab181aad13726f7dc1c7ed6137999"
+    },
+    {
+      "command": "PYTHONPATH=/workspace/pydeps python -m unittest discover -s tests -p 'test_*.py'",
+      "component": "Manager Python",
+      "tests": 23,
+      "failed": 0,
+      "logSHA256": "bdfa78583452bab34c182fd49cd0ee183eda2d66d61a21b0e2cf6154d67b8f79"
+    },
+    {
+      "command": "PYTHONPATH=/workspace/pydeps python -m pytest -q tests",
+      "component": "Sallers",
+      "tests": 150,
+      "failed": 0,
+      "logSHA256": "6a5cbaadb3a139295238d0d98869e0d564c07135933bee48d2aa4f91d0385053"
+    },
+    {
+      "command": "NODE_PATH=/workspace/robux-test-r46/node_modules node --test test/panels-r49.test.js test/slash-sync.test.js",
+      "component": "Buxx focused",
+      "tests": 12,
+      "failed": 0,
+      "logSHA256": "83bbeb9e31c81fb43ff772950d2208a0a92c29dc95f4515e600250e507c33046"
+    }
+  ],
+  "liveReadOnly": {
+    "xsystems": {
+      "server": "7332630d",
+      "serverListHttp": 200,
+      "serverHttp": 200,
+      "resourcesHttp": 200,
+      "reportedState": "running",
+      "memoryLimitMiB": 4096,
+      "diskLimitMiB": 10240,
+      "cpuLimitPercent": 200,
+      "websocketHttp": 404,
+      "filesListHttp": 404,
+      "startupHttp": 404,
+      "managerProcessConfirmed": false,
+      "livePatchInstalled": false
+    },
+    "enzonicAndDiscord": "Resultados da auditoria R50; não repetidos como testes de produção R51."
+  },
+  "notTested": [
+    "Reinício de bot em produção R51",
+    "Dois bots de cliente simultâneos em produção",
+    "Cliques dos painéis no cliente Discord real",
+    "Entrega Robux e pagamento reais",
+    "Teste de carga no host XSystems"
+  ]
+}

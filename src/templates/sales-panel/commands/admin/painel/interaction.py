@@ -140,7 +140,7 @@ class PainelCommand(commands.Cog):
                 return await channel.send(components=components, **kwargs)
             except disnake.HTTPException as e:
                 if self._is_invalid_emoji_error(e):
-                    logger.warning("Discord recusou um emoji do painel. Reenviando fallback sem emojis.")
+                    logger.warning("Discord recusou um emoji do painel. Reenviando fallback com ícones padrão.")
                     components = self._strip_component_emojis(components)
                     return await channel.send(components=components, **kwargs)
                 raise
@@ -149,7 +149,7 @@ class PainelCommand(commands.Cog):
             return await channel.send(content=content, embed=embed, components=components, **kwargs)
         except disnake.HTTPException as e:
             if components and self._is_invalid_emoji_error(e):
-                logger.warning("Discord recusou um emoji do painel. Reenviando fallback sem emojis.")
+                logger.warning("Discord recusou um emoji do painel. Reenviando fallback com ícones padrão.")
                 components = self._strip_component_emojis(components)
                 return await channel.send(content=content, embed=embed, components=components, **kwargs)
             raise
@@ -164,24 +164,32 @@ class PainelCommand(commands.Cog):
             pass
 
     def _strip_component_emojis(self, components):
-        def strip_item(item):
+        # Quando um ID antigo é rejeitado, mantém ícones Unicode legíveis.
+        fallback = {
+            "pagamentos": "💳", "ponto": "🕒", "personalização": "🎨",
+            "loja": "🛍️", "produto": "🛍️", "ticket": "🎫",
+            "rendimento": "📊", "estoque": "📦", "equipe": "👥",
+            "automaç": "🪄", "proteção": "🛡️", "configur": "⚙️",
+            "comunidade": "👥", "sistema": "🧩", "voltar": "↩️",
+        }
+        def icon_for(item):
+            label = str(getattr(item, "label", "") or "").lower()
+            return next((icon for word, icon in fallback.items() if word in label), "✨")
+        def repair(item):
             if hasattr(item, "emoji"):
                 try:
-                    item.emoji = None
+                    item.emoji = icon_for(item)
                 except Exception:
                     pass
-
             for option in getattr(item, "options", []) or []:
                 try:
-                    option.emoji = None
+                    option.emoji = icon_for(option)
                 except Exception:
                     pass
-
             for child in list(getattr(item, "children", []) or []):
-                strip_item(child)
-
+                repair(child)
         for component in components or []:
-            strip_item(component)
+            repair(component)
         return components
 
     def _embed_to_v2_components(self, embed: disnake.Embed = None, components=None):
@@ -241,7 +249,7 @@ class PainelCommand(commands.Cog):
                 return await inter.edit_original_response(content=None, embed=None, components=components, **kwargs)
             except disnake.HTTPException as e:
                 if self._is_invalid_emoji_error(e):
-                    logger.warning("Discord recusou um emoji do painel. Reenviando componentes sem emojis.")
+                    logger.warning("Discord recusou um emoji do painel. Reenviando componentes com ícones padrão.")
                     components = self._strip_component_emojis(components)
                     return await inter.edit_original_response(content=None, embed=None, components=components, **kwargs)
                 raise
@@ -253,7 +261,7 @@ class PainelCommand(commands.Cog):
                 logger.warning("Mensagem original estava em Components V2. Reenviando painel embed em follow-up.")
                 return await self._send_embed_followup(inter, embed=embed, components=components)
             if components and self._is_invalid_emoji_error(e):
-                logger.warning("Discord recusou um emoji do painel. Reenviando componentes sem emojis.")
+                logger.warning("Discord recusou um emoji do painel. Reenviando componentes com ícones padrão.")
                 components = self._strip_component_emojis(components)
                 return await inter.edit_original_response(content=None, embed=embed, components=components, **kwargs)
             raise
@@ -273,7 +281,7 @@ class PainelCommand(commands.Cog):
                 return await inter.edit_original_message(content=None, embed=None, components=components, **kwargs)
             except disnake.HTTPException as e:
                 if self._is_invalid_emoji_error(e):
-                    logger.warning("Discord recusou um emoji do painel. Reenviando componentes sem emojis.")
+                    logger.warning("Discord recusou um emoji do painel. Reenviando componentes com ícones padrão.")
                     components = self._strip_component_emojis(components)
                     return await inter.edit_original_message(content=None, embed=None, components=components, **kwargs)
                 raise
@@ -285,7 +293,7 @@ class PainelCommand(commands.Cog):
                 logger.warning("Mensagem original estava em Components V2. Reenviando painel embed em follow-up.")
                 return await self._send_embed_followup(inter, embed=embed, components=components)
             if components and self._is_invalid_emoji_error(e):
-                logger.warning("Discord recusou um emoji do painel. Reenviando componentes sem emojis.")
+                logger.warning("Discord recusou um emoji do painel. Reenviando componentes com ícones padrão.")
                 components = self._strip_component_emojis(components)
                 return await inter.edit_original_message(content=None, embed=embed, components=components, **kwargs)
             raise
@@ -379,14 +387,14 @@ class PainelCommand(commands.Cog):
     def _get_mode(self) -> str:
         # A home administrativa tem apresentação consistente com os comandos
         # /painel, /panel e /botconfig, independentemente do modo da vitrine.
-        return "embed"
+        return "components"
 
     def _panel_banner_url(self) -> str | None:
         url = configured_banner()
         return url if url.startswith("https://") else None
 
     def _get_style(self) -> str:
-        return get_bot_style()
+        return "full_v2"
 
     def _get_primary_color_hex(self) -> str | None:
         colors = db.get_document("custom_colors")
@@ -445,7 +453,7 @@ class PainelCommand(commands.Cog):
                 inter,
                 primary_color_hex,
                 button_states,
-                show_header_image=show_header_image,
+                show_header_image=self._panel_banner_url() or False,
                 panel_layout=panel_layout,
             )
         }
@@ -523,172 +531,20 @@ class PainelCommand(commands.Cog):
 
     async def _open_home(self, inter, configure=False):
         self._set_root(inter, configure)
-        interaction_ready = False
+        if not await self._try_initial_defer(inter):
+            await self._send_expired_permission_notice(inter, "O comando expirou. Abra /painel ou /botconfig novamente.")
+            return
         try:
-            interaction_ready = await self._try_initial_defer(inter)
-            if not interaction_ready:
-                await self._send_expired_permission_notice(
-                    inter, "O comando expirou antes de responder. Use /painel ou /botconfig novamente."
-                )
+            if not await perms.check(inter.user.id):
+                await self._send_panel_error(inter, "Você não tem permissão para usar este comando.")
                 return
-
-            # Obter configurações iniciais
-            try:
-                style = self._get_style()
-                mode = self._get_mode()
-                panel_layout = get_panel_layout()
-            except Exception as e:
-                logger.error(f"Erro ao obter modo do painel: {e}")
-                style = "full_v2"
-                mode = "components"
-                panel_layout = "both"
-            
-            try:
-                primary_color_hex = self._get_primary_color_hex()
-            except Exception as e:
-                logger.error(f"Erro ao obter cor primária: {e}")
-                primary_color_hex = None
-
-            # Mostrar carregamento apenas no modo V2; embed deve manter a resposta sem a flag IS_COMPONENTS_V2.
-            if interaction_ready and mode != "embed":
-                await message.wait(inter, send=False, use_v2_components=True)
-
-            # Verificar permissões
-            try:
-                if not await perms.check(inter.user.id):
-                    if not interaction_ready:
-                        await self._send_expired_permission_notice(inter, f"{emoji.wrong} Voce nao tem permissao para usar este comando.")
-                    elif mode == "embed":
-                        await embed_message.error(inter, "Você não tem permissão para usar este comando", send=False)
-                    else:
-                        await message.error(inter, "Você não tem permissão para usar este comando", send=False)
-                    return
-            except Exception as e:
-                logger.error(f"Erro ao verificar permissões: {e}")
-                if interaction_ready:
-                    await message.error(inter, "Erro ao verificar permissões", send=False)
-                else:
-                    await self._send_expired_permission_notice(inter, f"{emoji.wrong} Erro ao verificar permissões.")
-                return
-
-            # Obter estados dos botões
-            try:
-                button_states = get_panel_button_states()
-            except Exception as e:
-                logger.error(f"Erro ao obter estados dos botões: {e}")
-                button_states = get_panel_button_states()
-
-            # Exibir painel no modo embed
-            if mode == "embed":
-                try:
-                    embed, components = self._home_embed(inter, primary_color_hex, button_states, panel_layout=panel_layout)
-                    banner_url = self._panel_banner_url()
-                    if banner_url:
-                        embed.set_image(url=banner_url)
-                    if interaction_ready:
-                        await self._edit_original_response(inter, embed=embed, components=components)
-                        self._register_panel_session(inter, "response", mode, style, bool(banner_url), panel_layout)
-                    else:
-                        await self._send_channel_fallback(inter, embed=embed, components=components)
-                except Exception as e:
-                    logger.error(f"Erro ao exibir painel em modo embed: {e}\n{traceback.format_exc()}")
-                    if interaction_ready:
-                        await message.error(inter, "Erro ao carregar o painel", send=False)
-                return
-
-            # Exibir painel no modo components
-            try:
-                file = await load_panel_image_file()
-            except Exception as e:
-                logger.error(f"Erro ao carregar imagem do painel: {e}")
-                file = None
-
-            try:
-                panel_embed, _ = self._home_embed(inter, primary_color_hex, button_states, panel_layout=panel_layout)
-            except Exception as e:
-                logger.error(f"Erro ao criar embed do painel: {e}\n{traceback.format_exc()}")
-                if interaction_ready:
-                    await message.error(inter, "Erro ao carregar o painel", send=False)
-                return
-
-            if style == "hybrid":
-                try:
-                    embed, classic_components = self._home_embed(inter, primary_color_hex, button_states, panel_layout=panel_layout)
-                    if file:
-                        embed.set_image(url="attachment://painel_sistema.png")
-                    hybrid_components = self._embed_to_v2_components(embed, classic_components)
-                    if interaction_ready:
-                        await self._edit_original_response(inter, components=hybrid_components, file=file)
-                        self._register_panel_session(inter, "response", mode, style, file is not None, panel_layout)
-                    else:
-                        await self._send_channel_fallback(inter, components=hybrid_components, file=file)
-                except Exception as e:
-                    logger.error(f"Erro ao exibir painel em modo hybrid: {e}\n{traceback.format_exc()}")
-                    if interaction_ready:
-                        await message.error(inter, "Erro ao carregar o painel", send=False)
-                return
-
-            try:
-                panel_components = self._home_components(
-                    inter,
-                    primary_color_hex,
-                    button_states,
-                    show_header_image=file is not None,
-                    panel_layout=panel_layout,
-                )
-            except Exception as e:
-                logger.error(f"Erro ao criar componentes do painel: {e}\n{traceback.format_exc()}")
-                if interaction_ready:
-                    await message.error(inter, "Erro ao carregar os botões do painel", send=False)
-                else:
-                    await self._send_channel_fallback(inter, content=f"{emoji.wrong} Erro ao carregar os botões do painel.")
-                return
-
-            # Enviar painel com imagem se disponível
-            if file:
-                try:
-                    panel_embed.set_image(url="attachment://painel_sistema.png")
-                    if interaction_ready:
-                        await self._edit_original_response(inter, embed=panel_embed, components=panel_components, file=file)
-                        self._register_panel_session(inter, "response", mode, style, True, panel_layout)
-                    else:
-                        await self._send_channel_fallback(inter, components=panel_components, file=file)
-                except Exception as e:
-                    logger.error(f"Erro ao enviar painel com imagem: {e}\n{traceback.format_exc()}")
-                    retry_file = await load_panel_image_file()
-                    fallback_components = self._home_components(
-                        inter,
-                        primary_color_hex,
-                        button_states,
-                        show_header_image=retry_file is not None,
-                        panel_layout=panel_layout,
-                    )
-                    if interaction_ready:
-                        await self._edit_original_response(inter, embed=panel_embed, components=fallback_components, file=retry_file)
-                        self._register_panel_session(inter, "response", mode, style, retry_file is not None, panel_layout)
-                    else:
-                        await self._send_channel_fallback(inter, components=fallback_components, file=retry_file)
-                return
-
-            # Enviar painel sem imagem
-            try:
-                if interaction_ready:
-                    await self._edit_original_response(inter, embed=panel_embed, components=panel_components)
-                    self._register_panel_session(inter, "response", mode, style, False, panel_layout)
-                else:
-                    await self._send_channel_fallback(inter, components=panel_components)
-            except Exception as e:
-                logger.error(f"Erro ao enviar painel: {e}\n{traceback.format_exc()}")
-                if interaction_ready:
-                    await message.error(inter, "Erro ao carregar o painel", send=False)
-
-        except Exception as e:
-            logger.error(f"Erro não tratado no painel: {e}\n{traceback.format_exc()}")
-            try:
-                if interaction_ready:
-                    await message.error(inter, "Erro ao abrir o painel", send=False)
-            except:
-                pass
+            banner = self._panel_banner_url()
+            components = self._home_components(inter, get_panel_button_states(), show_header_image=banner or False)
+            await self._edit_original_response(inter, components=components)
+            self._register_panel_session(inter, "response", "components", "full_v2", bool(banner), get_panel_layout())
+        except Exception as error:
+            logger.error(f"Erro ao abrir /{'botconfig' if configure else 'painel'}: {type(error).__name__}")
+            await self._send_panel_error(inter, "Não foi possível abrir o painel. Consulte os logs do bot.")
 
     @commands.slash_command(name="botconfig", description="Configura loja, tickets e sistemas do bot.", guild_ids=utils.obter_guild_ids())
     async def botconfig(self, inter: disnake.ApplicationCommandInteraction):
@@ -720,43 +576,11 @@ class PainelCommand(commands.Cog):
         if panel_id in {"PainelInicial", "PainelOperacoes", "BotConfigInicial"}:
             if panel_id != "PainelInicial":
                 self._set_root(inter, panel_id == "BotConfigInicial")
-            style = self._get_style()
-            mode = self._get_mode()
-            panel_layout = get_panel_layout()
-            primary_color_hex = self._get_primary_color_hex()
-
-            if mode == "embed":
-                await embed_message.wait(inter)
-            else:
-                await self._defer_message_update(inter)
-
-            button_states = get_panel_button_states()
-            if mode == "embed":
-                embed, components = self._home_embed(inter, primary_color_hex, button_states, panel_layout=panel_layout)
-                banner_url = self._panel_banner_url()
-                if banner_url:
-                    embed.set_image(url=banner_url)
-                await self._edit_original_message(inter, embed=embed, components=components)
-                self._register_panel_session(inter, "message", mode, style, bool(banner_url), panel_layout)
-            elif style == "hybrid":
-                file = await load_panel_image_file()
-                embed, components = self._home_embed(inter, primary_color_hex, button_states, panel_layout=panel_layout)
-                if file:
-                    embed.set_image(url="attachment://painel_sistema.png")
-                await self._edit_original_message(
-                    inter,
-                    components=self._embed_to_v2_components(embed, components),
-                    file=file,
-                )
-                self._register_panel_session(inter, "message", mode, style, file is not None, panel_layout)
-            else:
-                file = await load_panel_image_file()
-                await self._edit_original_message(
-                    inter,
-                    components=self._home_components(inter, primary_color_hex, button_states, show_header_image=file is not None, panel_layout=panel_layout),
-                    file=file,
-                )
-                self._register_panel_session(inter, "message", mode, style, file is not None, panel_layout)
+            await self._defer_message_update(inter)
+            banner = self._panel_banner_url()
+            components = self._home_components(inter, get_panel_button_states(), show_header_image=banner or False)
+            await self._edit_original_message(inter, components=components)
+            self._register_panel_session(inter, "message", "components", "full_v2", bool(banner), get_panel_layout())
             return
 
         if not self._ensure_panel_system(panel_id):
