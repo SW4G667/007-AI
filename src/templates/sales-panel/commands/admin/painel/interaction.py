@@ -76,7 +76,7 @@ class PainelCommand(commands.Cog):
         return bool(components and isinstance(components[0], disnake.ui.Container))
 
     def _is_invalid_emoji_error(self, error: disnake.HTTPException) -> bool:
-        return getattr(error, "code", None) == 50035 and "Invalid emoji" in str(error)
+        return getattr(error, "code", None) == 50035 and "emoji" in str(error).lower()
 
     def _is_embed_with_v2_flag_error(self, error: disnake.HTTPException) -> bool:
         text = str(error)

@@ -16,7 +16,7 @@
 
 - Sallers: `/painel`, `/panel` e `/botconfig` agora abrem um container Components V2 sem cor lateral. Operação e configuração têm botões próprios; banner configurado aparece via URL HTTPS sem bloquear o comando por download.
 - Buxx: painéis próprios de Robux em Components V2, com categorias separadas, sem embed clássico nem `accent_color`.
-- Emojis personalizados verificados continuam nos botões; caso o Discord recuse um ID, os botões usam ícones Unicode. A lista nativa de comandos `/` não oferece ícone personalizado por comando, então há um ícone Unicode na descrição.
+- Emojis personalizados verificados continuam nos botões; caso o Discord recuse um ID, Sallers e Buxx repetem o painel com ícones Unicode. A lista nativa de comandos `/` não oferece ícone personalizado por comando, então há um ícone Unicode na descrição.
 - O Manager conserva o painel público de compra com imagem, select de planos e dois botões. Correções anteriores R50 de token, envio e reinício permanecem.
 
 ## Verificação e limitações
