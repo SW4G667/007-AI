@@ -600,22 +600,19 @@ def _home_components(inter, button_states=None, show_header_image=False, configu
     states.setdefault("pagamentos", should_enable_panel_button("pagamentos"))
     name = disnake.utils.escape_markdown(_user_display_name(inter))
     title = "Configuração do bot" if configure else "Central de operações"
-    subtitle = "Crie produtos, configure tickets e organize seus sistemas." if configure else "Gerencie pagamentos, personalização e a rotina da equipe."
+    subtitle = "Organize loja, tickets e sistemas do bot." if configure else "Gerencie pagamentos, personalização e equipe."
     rows = _config_panel_button_rows(states) if configure else _main_panel_button_rows(states)
-    items = []
-    if show_header_image:
-        image_url = show_header_image if isinstance(show_header_image, str) and show_header_image.startswith("https://") else PANEL_HEADER_ATTACHMENT
-        items.append(disnake.ui.MediaGallery(disnake.MediaGalleryItem(image_url, description=title)))
-    items.extend([
+    # O cartão inicial segue o formato compacto do Discord Components V2.
+    # O banner grande e as métricas variáveis faziam o painel crescer e gerar
+    # edições periódicas sem necessidade.
+    items = [
         disnake.ui.TextDisplay(f"## {_emoji('store' if not configure else 'settings')} {title}"),
         disnake.ui.Separator(spacing=disnake.SeparatorSpacing.small),
-        disnake.ui.TextDisplay(f"Olá, **{name}**.\n**{get_salutation().capitalize()}!** {subtitle}\n\nEscolha uma opção abaixo."),
+        disnake.ui.TextDisplay(f"Olá, **{name}**.\n**{get_salutation().capitalize()}!** {subtitle}"),
         *rows,
-    ])
+    ]
     if configure:
         items.append(disnake.ui.ActionRow(_button("Ir para operações", "PainelOperacoes", emoji_value=_emoji("back") or None)))
-    else:
-        items.append(disnake.ui.TextDisplay(f"-# {_emoji('wifi', '')} {_format_ping(inter)} · Sessão ativa há {_format_uptime(inter)}"))
     return [disnake.ui.Container(*items)]
 
 

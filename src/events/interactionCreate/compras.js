@@ -67,6 +67,7 @@ const { nodeBootstrapSource } = require("../../../src/functions/nodeBootstrapSou
 const secrets = require("../../../src/functions/secrets.js");
 const shardcloudRuntimeRepair = require("../../../src/functions/shardcloudRuntimeRepair.js");
 const { sourceZipPath } = require("../../../src/functions/canonicalSources.js");
+const productHostPolicy = require("../../../src/functions/productHostPolicy.js");
 
 // ================== CONFIG ==================
 const _config = require("../../../databases/config.json");
@@ -2013,17 +2014,20 @@ if (detectedLanguage === "python") {
       // O servidor principal é uma escolha explícita do Manager. Aplicações
       // existentes continuam vinculadas ao provider salvo no banco.
       const wantedLanguage = detectedLanguage === "python" ? "python" : "javascript";
-      const preferredProvider = String(safeDbGet(geral, "infra_primary_provider", process.env.VALTREX_PRIMARY_PROVIDER || "shardcloud") || "shardcloud").toLowerCase();
-      const enzonicPrimary = preferredProvider === "enzonic";
-      const enzonicSlots = pterodactyl.getSlots("enzonic").filter((slot) => slot.runtime === wantedLanguage || slot.runtime === "any");
-      const fallbackFlag = String(process.env.VALTREX_ALLOW_ENZONIC_FALLBACK || "").trim();
-      const legacyFlag = String(process.env.VALTREX_ENABLE_LEGACY_PROVIDERS || "").trim();
-      const explicitlyDisabled = (value) => /^(0|false|no|off)$/i.test(value);
-      // Se um slot Enzonic válido está configurado, ele funciona como contingência
-      // por padrão. Só fica desativado quando o administrador escreve false/off.
-      const allowEnzonic = enzonicSlots.length > 0 &&
-        !explicitlyDisabled(legacyFlag) && (enzonicPrimary || !explicitlyDisabled(fallbackFlag));
-      if (enzonicPrimary && !allowEnzonic) throw new Error(`A Enzonic foi selecionada como servidor principal, mas não há slot ${wantedLanguage} configurado e habilitado.`);
+      const fixedRoute = productHostPolicy.route(productId, safeDbGet(produto, productId, {}) || {}, wantedLanguage);
+      const hostProvider = fixedRoute?.provider || "enzonic";
+      const enzonicPrimary = !!fixedRoute;
+      // Os servidores dedicados não recebem ZIPs de outros produtos. Produtos
+      // genéricos continuam no provedor compartilhado configurado para eles.
+      const enzonicSlots = fixedRoute
+        ? pterodactyl.getSlots(hostProvider).filter((slot) => slot.runtime === wantedLanguage || slot.runtime === "any")
+        : [];
+      const allowEnzonic = enzonicSlots.length > 0;
+      if (enzonicPrimary && !allowEnzonic) {
+        const error = new Error(`Não há slot ${hostProvider} com runtime ${wantedLanguage} configurado para este produto.`);
+        error.code = "HOST_SLOT_NOT_CONFIGURED";
+        throw error;
+      }
       const ramMb = Math.max(256, Number(safeDbGet(geral, detectedLanguage === "python" ? "infra_ram_python" : "infra_ram_node", 0) || safeDbGet(produto, `${productId}.memory`, 350) || 350));
       await addProgressLine(interaction, progress, "Conectando à hospedagem...", true);
 
@@ -2034,7 +2038,7 @@ if (detectedLanguage === "python") {
         throw error;
       }
 
-      console.log(`[HOST MODE] ${enzonicPrimary ? "Enzonic principal" : "ShardCloud principal"}${!enzonicPrimary && allowEnzonic ? " • Enzonic contingência" : ""} • ${shardSlots.length} slot(s) de API`);
+      console.log(`[HOST MODE] ${enzonicPrimary ? `${hostProvider} principal` : "ShardCloud principal"}${!enzonicPrimary && allowEnzonic ? " • Enzonic contingência" : ""} • ${shardSlots.length} slot(s) de API`);
       await addProgressLine(interaction, progress, "Verificando disponibilidade da hospedagem...", true);
 
       // Testa as APIs REST reais antes de criar qualquer aplicação. Se a
@@ -2194,35 +2198,35 @@ if (detectedLanguage === "python") {
         await addProgressLine(
           interaction,
           progress,
-          shardCapacityReached ? "Limite da ShardCloud atingido. Ativando contingência Enzonic..." : "Verificando o servidor alternativo...",
+          shardCapacityReached ? "Limite da ShardCloud atingido. Ativando contingência Enzonic..." : `Verificando ${hostProvider}...`,
           true
         );
         const slots = enzonicSlots;
-        console.log(`[ENZONIC FALLBACK] ${slots.length} slot(s) compatível(is) para ${wantedLanguage}${shardCapacityReached ? " após limite ShardCloud" : ""}`);
+        console.log(`[HOST SELECT] ${hostProvider}: ${slots.length} slot(s) compatível(is) para ${wantedLanguage}${shardCapacityReached ? " após limite ShardCloud" : ""}`);
         const checks = await pterodactyl.preflightSlots(slots, wantedLanguage);
         for (const check of checks) {
           if (!check.ok) {
             lastError = check.error;
-            providerErrors.push(`enzonic#${check.slot.slot}: ${String(check.error?.message || check.error).slice(0, 180)}`);
+            providerErrors.push(`${hostProvider}#${check.slot.slot}: ${String(check.error?.message || check.error).slice(0, 180)}`);
             continue;
           }
           if (check.fileApi === false && check.fileWarning) {
-            console.warn(`[ENZONIC] slot ${check.slot.slot}: API de arquivos indisponível; deploy seguirá via SFTP:`, check.fileWarning?.message || check.fileWarning);
+            console.warn(`[${hostProvider.toUpperCase()}] slot ${check.slot.slot}: API de arquivos indisponível; deploy seguirá via SFTP:`, check.fileWarning?.code || check.fileWarning?.statusCode || "ERROR");
           }
-          const capability = providerCapabilities.describeEnzonic(check.slot, check.info);
-          const admission = providerCapabilities.admitEnzonic(capability, { runtime: wantedLanguage, ramMb });
+          const capability = providerCapabilities.describePterodactyl(check.slot, check.info);
+          const admission = providerCapabilities.admitPterodactyl(capability, { runtime: wantedLanguage, ramMb });
           if (!admission.ok) {
-            providerErrors.push(`enzonic#${check.slot.slot}: ${admission.code}`);
+            providerErrors.push(`${hostProvider}#${check.slot.slot}: ${admission.code}`);
             continue;
           }
           const limitMb = Number(check.info?.limits?.memory || 0);
           const usedMb = Number(check.info?.resources?.memory_bytes || 0) / 1048576;
           const reserved = (infoapps.all?.() || []).map(row => row.data || {}).filter(app =>
-            String(app.provedor || app.provider) === "enzonic" && Number(app.providerSlot || 1) === Number(check.slot.slot));
+            String(app.provedor || app.provider) === hostProvider && Number(app.providerSlot || 1) === Number(check.slot.slot));
           const reservationKnown = reserved.every(app => Number(app.ram) > 0);
           const reservedMb = reserved.reduce((sum, app) => sum + Number(app.ram || 0), 0);
           if (limitMb > 0 && (!reservationKnown || Math.max(usedMb, reservedMb) + ramMb + 256 > limitMb)) {
-            providerErrors.push(`enzonic#${check.slot.slot}: RAM disponível insuficiente`);
+            providerErrors.push(`${hostProvider}#${check.slot.slot}: RAM disponível insuficiente`);
             continue;
           }
           const localId = crypto.randomUUID();
@@ -2233,7 +2237,7 @@ if (detectedLanguage === "python") {
             });
             chosen = { ptero: { ...check.slot, verifiedIdentifier: check.info?.identifier, verifiedUuid: check.info?.uuid } };
             appId = localId;
-            hostingProvider = "enzonic";
+            hostingProvider = hostProvider;
             providerSlot = Number(check.slot.slot);
             const state = await sharedPteroApps.status(check.slot, localId).catch(() => null);
             discordReady = state?.state === "running" && botHealth.checkHeartbeat(state?.heartbeat, botClientId, {
@@ -2242,8 +2246,8 @@ if (detectedLanguage === "python") {
             break;
           } catch (error) {
             lastError = error;
-            providerErrors.push(`enzonic#${check.slot.slot}: ${String(error?.message || error).slice(0, 180)}`);
-            console.warn(`[ENZONIC] deploy slot ${check.slot.slot}:`, error?.message || error);
+            providerErrors.push(`${hostProvider}#${check.slot.slot}: ${String(error?.message || error).slice(0, 180)}`);
+            console.warn(`[${hostProvider.toUpperCase()}] deploy slot ${check.slot.slot}:`, error?.code || error?.statusCode || "ERROR");
             if (error?.uploadCompleted) break; // Há arquivos no servidor; evitar duplicar a aplicação.
           }
         }

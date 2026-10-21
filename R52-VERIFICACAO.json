@@ -1,0 +1,51 @@
+{
+  "revision": "R52",
+  "date": "2026-10-21",
+  "local": {
+    "manager": {
+      "command": "npm test",
+      "passed": 139,
+      "failed": 0,
+      "log": "/tmp/zenyx-manager-r52-test.log"
+    },
+    "sallers": {
+      "command": "PYTHONPATH=. pytest -q tests",
+      "passed": 152,
+      "failed": 0,
+      "log": "/tmp/zenyx-sales-pytest-r52.log"
+    },
+    "buxx": {
+      "command": "node --test test/*.test.js",
+      "passed": 13,
+      "failed": 0,
+      "log": "/tmp/zenyx-buxx-r52-test.log"
+    }
+  },
+  "remote": {
+    "enzonic_slot_1": {
+      "client_api_http": 401,
+      "deploy_tested": false
+    },
+    "enzonic_slot_2": {
+      "client_api_http": 401,
+      "deploy_tested": false
+    },
+    "xsystem_slot_1": {
+      "client_api_http": 200,
+      "state": "running",
+      "runtime": "javascript-nodejs-24",
+      "file_api_http": 404,
+      "sftp_direct": "connection_refused",
+      "sftp_http_tunnel": "ssh_handshake_timeout",
+      "deploy_tested": false
+    }
+  },
+  "real_discord_bot_start_tested": false,
+  "real_discord_purchase_tested": false,
+  "limitations": [
+    "Enzonic API keys denied",
+    "XSystems file API unavailable",
+    "SFTP inaccessible from this execution environment",
+    "XSystems server currently runs the Manager and cannot safely be repurposed until it is migrated"
+  ]
+}

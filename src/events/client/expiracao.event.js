@@ -1549,7 +1549,7 @@ module.exports = {
       safeSet(expiracao, `${appId}.expiredProcessedAt`, Date.now());
       safeSet(expiracao, `${appId}.deletedProvider`, stopResult?.provider || "unknown");
       safeSet(expiracao, `${appId}.deletedSuccessfully`, false);
-      safeSet(expiracao, `${appId}.appStopped`, !!stopResult?.stopped);
+      safeSet(expiracao, `${appId}.appStopped`, !!stopResult?.ok);
       safeSet(expiracao, `${appId}.recoverable`, true);
       safeSet(expiracao, `${appId}.recoveryUntil`, recoveryUntil);
 
@@ -1739,6 +1739,21 @@ module.exports = {
                 if (!currentExpiry || getAppLifecycleStatus(appId, currentExpiry) !== "expired_recoverable") return;
                 if (!hasTruthy(appId, "expiredProcessedAt")) {
                   await moveToRecoverableExpiredState(appId, appName, userId, currentExpiry);
+                } else if (!hasTruthy(appId, "appStopped")) {
+                  // A primeira tentativa pode falhar quando a API está fora.
+                  // Sem nova tentativa, o plano vence e o bot continua ligado
+                  // durante todos os sete dias de recuperação.
+                  const last = Number(safeGet(expiracao, `${appId}.lastStopRetryAt`, 0) || 0);
+                  if (Date.now() - last >= 60_000) {
+                    safeSet(expiracao, `${appId}.lastStopRetryAt`, Date.now());
+                    const retry = await stopAppFromProviders(appId);
+                    if (retry?.ok) {
+                      safeSet(expiracao, `${appId}.appStopped`, true);
+                      safeSet(expiracao, `${appId}.stopConfirmedAt`, Date.now());
+                    } else {
+                      console.warn(`[EXPIRACAO] Stop pendente para ${appId}: ${retry?.provider || "host"}`);
+                    }
+                  }
                 }
               });
               continue;

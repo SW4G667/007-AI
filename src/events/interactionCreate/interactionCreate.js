@@ -1719,6 +1719,7 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
       const value = String(state || "offline").toLowerCase();
       if (value === "online") return "🟢 **Online**";
       if (value === "starting") return "🟡 **Iniciando**";
+      if (value === "unconfirmed") return "🟡 **Conexão não confirmada**";
       if (value === "error") return "🔴 **Erro**";
       return "⚪ **Offline**";
     }
@@ -1865,6 +1866,7 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
               status: state,
               state,
               ram: r?.resources?.memory_bytes || (Number(r?.resources?.memory?.used || 0) * 1024 * 1024) || 0,
+              disk: r?.resources?.disk_bytes || (Number(r?.resources?.disk?.used || 0) * 1024 * 1024) || 0,
               cpu: r?.resources?.cpu_absolute || r?.resources?.cpu?.absolute || 0,
               uptime: uptimeSeconds,
               container_uptime_seconds: uptimeSeconds,
@@ -1876,11 +1878,17 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
             return null;
           });
 
-        const heartbeatPromise = pterodactyl.readFile(pteroSlot, botHealth.FILE, 1200)
+        // Cada bot compartilha o mesmo contêiner, porém publica o heartbeat na
+        // própria pasta. Ler a raiz mostrava falso "conexão não confirmada".
+        const heartbeatPromise = sharedPteroApps.readAppFile(pteroSlot, appId, botHealth.FILE)
           .catch(() => "");
 
         [statusData, heartbeatRaw] = await Promise.all([hostPromise, heartbeatPromise]);
-        detailsData = { app: { id: appId, name: dbGet(appId, "nome", "Aplicação") }, project_info: {} };
+        detailsData = { app: { id: appId, name: dbGet(appId, "nome", "Aplicação") }, project_info: {
+          ram: statusData?.ram ? `${Math.round(statusData.ram / 1048576)} MiB (servidor)` : "—",
+          vcpu: Number.isFinite(Number(statusData?.cpu)) ? `${Number(statusData.cpu).toFixed(1)}% (servidor)` : "—",
+          storage: statusData?.disk ? `${Math.round(statusData.disk / 1048576)} MiB (servidor)` : "—",
+        } };
       } else if (pterodactyl.PROVIDERS.includes(getSavedProvider(appId))) {
         // Provedor é Pterodactyl/Enzonic, porém o vínculo não pôde ser resolvido.
         // Não tenta cair no fluxo legado (que faria chamadas extras e poderia
@@ -1955,8 +1963,8 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
           runtimeState = "starting";
           runtimeDetail = "aguardando confirmação da conexão com o Discord";
         } else if (hostProcessRunning) {
-          runtimeState = "error";
-          runtimeDetail = "processo ligado, mas conexão com o Discord não confirmada";
+          runtimeState = "unconfirmed";
+          runtimeDetail = "sem heartbeat recente desta aplicação no Discord";
         } else {
           runtimeState = "error";
           runtimeDetail = `estado do servidor: ${statusValue || "desconhecido"}`;
@@ -1966,7 +1974,7 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
         runtimeDetail = "servidor da aplicação não pôde ser resolvido";
       } else {
         runtimeState = statusValue === "starting" ? "starting" : statusValue === "running" ? "error" : "offline";
-        if (statusValue === "running") runtimeDetail = "processo ligado, mas conexão com o Discord não confirmada";
+        if (statusValue === "running") runtimeDetail = "sem confirmação recente do Discord";
       }
       const online = runtimeState === "online";
       // Se a consulta rápida falhar, usa o último estado apenas para evitar

@@ -49,7 +49,7 @@ async function knownOwner(slot, key, entry) {
 }
 
 async function enforceSingleOwner(slot, manifest, appKey, ownerId) {
-  if (slot?.provider !== "enzonic") return;
+  if (!["enzonic", "xsystem", "heaven", "monkey"].includes(slot?.provider)) return;
   const requested = validDiscordOwner(ownerId);
   if (!requested) {
     throw Object.assign(new Error("Proprietário Discord válido é obrigatório para hospedar nesta instância compartilhada."), { code: "HOST_OWNER_REQUIRED" });
@@ -715,6 +715,20 @@ async function deploy(slot, zipPath, { appKey, language, entrypoint, ramMb = 0, 
   const key = safeKey(appKey);
   const dir = appDir(key);
   const lang = normalizeLanguage(language);
+  if (slot?.provider === "xsystem") {
+    // O único servidor XSystems visível nesta conta executa hoje o Manager.
+    // Não alteramos o arquivo de startup de um processo ativo desconhecido:
+    // isso derrubaria o próprio Manager antes de iniciar o Buxx.
+    const resources = await ptero.getResources(slot, 2600);
+    if (String(resources?.state || "").toLowerCase() === "running") {
+      const supervisor = await readSupervisorHeartbeat(slot);
+      if (!supervisorHeartbeatFresh(supervisor, lang)) {
+        const error = new Error("XSystems está ligado sem supervisor Valtrex. Migre/desligue o Manager antigo neste servidor antes de dedicá-lo ao Buxx.");
+        error.code = "HOST_OCCUPIED_BY_OTHER_PROCESS";
+        throw error;
+      }
+    }
+  }
   const main = String(entrypoint || (lang === "python" ? "bot.py" : "index.js")).replace(/^\/+/, "");
   if (!main || main.includes("\\") || main.split("/").some((part) => !part || part === "." || part === "..")) {
     throw new Error("Arquivo principal inválido para hospedagem.");
@@ -752,22 +766,20 @@ async function deploy(slot, zipPath, { appKey, language, entrypoint, ramMb = 0, 
     let archiveError = null;
     const transport = String(slot?.deployTransport || process.env.ENZONIC_DEPLOY_TRANSPORT || "auto").trim().toLowerCase();
 
-    // Para o modo automático, um ZIP assinado usa apenas upload + extração,
-    // inclusive quando o bot possui mais de mil arquivos. SFTP explícito
-    // permanece disponível, mas nenhuma porta externa é exigida no modo auto.
-    if (transport === "sftp" && sftp.isConfigured(slot) && sftp.dependencyAvailable()) {
+    const sftpReady = sftp.isConfigured(slot) && sftp.dependencyAvailable();
+    async function trySftp() {
       try {
         await sftp.uploadDirectory(slot, tmp, dir);
         uploadMode = "sftp";
       } catch (error) {
         sftpError = error;
-        console.warn(`[VALTREX DEPLOY] SFTP ${slot.provider}#${slot.slot} falhou; tentando API de arquivos:`, error?.message || error);
-        if (transport === "sftp") {
-          // Mesmo em modo sftp explícito, não deixa o bot preso se a API do painel
-          // estiver funcional; o erro original fica preservado no log.
-        }
+        console.warn(`[VALTREX DEPLOY] SFTP ${slot.provider}#${slot.slot} falhou:`, error?.code || error?.name || "ERROR");
       }
     }
+
+    // O painel XSystems desta instalação expõe recursos, mas não as rotas de
+    // arquivos da Client API. Quando há autenticação SFTP, use-a diretamente.
+    if (sftpReady && (transport === "sftp" || (slot.provider === "xsystem" && transport !== "api"))) await trySftp();
 
     if (!uploadMode) {
       try {
@@ -775,10 +787,16 @@ async function deploy(slot, zipPath, { appKey, language, entrypoint, ramMb = 0, 
         uploadMode = "api-archive";
       } catch (error) {
         archiveError = error;
-        if (error?.transient || [401, 403, 429, 500, 502, 503, 504].includes(Number(error?.statusCode || error?.status))) {
-          throw error; // Queda/autenticação/cota não se resolve enviando centenas de arquivos.
+        if (sftpReady && transport !== "api" && !sftpError) await trySftp();
+        if (uploadMode) {
+          // O upload SFTP único foi confirmado; não inicia a cascata de PUTs.
+        } else if (slot.provider === "xsystem" && Number(error?.statusCode || error?.status) === 404) {
+          throw Object.assign(new Error("API de arquivos XSystems indisponível (HTTP 404). Configure a senha/chave SFTP para este slot."), { code: "HOST_FILE_TRANSPORT_MISSING" });
+        } else if (error?.transient || [401, 403, 429, 500, 502, 503, 504].includes(Number(error?.statusCode || error?.status))) {
+          throw error; // Não tentar centenas de gravações após falha incerta.
+        } else {
+          console.warn(`[VALTREX DEPLOY] Arquivo compactado indisponível em ${slot.provider}#${slot.slot}; tentando transferência direta:`, error?.code || error?.name || "ERROR");
         }
-        console.warn(`[VALTREX DEPLOY] Arquivo compactado indisponível em ${slot.provider}#${slot.slot}; tentando transferência direta:`, error?.code || error?.name || "ERROR");
       }
     }
 

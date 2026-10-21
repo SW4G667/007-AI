@@ -514,14 +514,6 @@ class PainelCommand(commands.Cog):
             )
 
     @commands.slash_command(
-        name="painel",
-        description="Abre o painel de controle do bot.",
-        guild_ids=utils.obter_guild_ids(),
-    )
-    async def painel(self, inter: disnake.ApplicationCommandInteraction):
-        await self._open_home(inter, False)
-
-    @commands.slash_command(
         name="panel",
         description="Abre o painel de controle do bot.",
         guild_ids=utils.obter_guild_ids(),
@@ -532,18 +524,16 @@ class PainelCommand(commands.Cog):
     async def _open_home(self, inter, configure=False):
         self._set_root(inter, configure)
         if not await self._try_initial_defer(inter):
-            await self._send_expired_permission_notice(inter, "O comando expirou. Abra /painel ou /botconfig novamente.")
+            await self._send_expired_permission_notice(inter, "O comando expirou. Abra /panel ou /botconfig novamente.")
             return
         try:
             if not await perms.check(inter.user.id):
                 await self._send_panel_error(inter, "Você não tem permissão para usar este comando.")
                 return
-            banner = self._panel_banner_url()
-            components = self._home_components(inter, get_panel_button_states(), show_header_image=banner or False)
+            components = self._home_components(inter, get_panel_button_states(), show_header_image=False)
             await self._edit_original_response(inter, components=components)
-            self._register_panel_session(inter, "response", "components", "full_v2", bool(banner), get_panel_layout())
         except Exception as error:
-            logger.error(f"Erro ao abrir /{'botconfig' if configure else 'painel'}: {type(error).__name__}")
+            logger.error(f"Erro ao abrir /{'botconfig' if configure else 'panel'}: {type(error).__name__}")
             await self._send_panel_error(inter, "Não foi possível abrir o painel. Consulte os logs do bot.")
 
     @commands.slash_command(name="botconfig", description="Configura loja, tickets e sistemas do bot.", guild_ids=utils.obter_guild_ids())

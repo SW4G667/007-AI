@@ -13,7 +13,9 @@ test('owner é relido do .env e usuários estranhos continuam recusados',()=>{le
 function fakeSftp({failWrite=false,corrupt=false}={}){
  const files=new Map([['/valtrex-apps/client/bot.py',Buffer.from('bot antigo')],['/valtrex-apps/client/modules/x.py',Buffer.from('modulo antigo')],['/valtrex-apps/client/.revision',Buffer.from('old')]]);
  class Client{
-  async connect(){} async end(){} async mkdir(){} async exists(p){return files.has(p)?'-':false}
+  async connect(){} async end(){} async mkdir(){} async exists(p){return files.has(p)?'-':[...files.keys()].some(name=>name.startsWith(p.replace(/\/$/,'')+'/'))?'d':false}
+  async list(p){return [...files.keys()].filter(name=>name.startsWith(p.replace(/\/$/,'')+'/')).map(name=>({name:path.posix.basename(name),type:'-',size:files.get(name).length}))}
+  async delete(p){files.delete(p)}
   async get(p){if(!files.has(p))throw Object.assign(Error('No such file'),{code:2});return corrupt&&p.includes('.valtrex-stage-')?Buffer.from('corrompido'):files.get(p)}
   async put(data,p){if(failWrite&&p.includes('/modules/'))throw Error('ENOSPC');files.set(p,Buffer.from(data))}
   async posixRename(a,b){if(!files.has(a))throw Error('missing staged file');files.set(b,files.get(a));files.delete(a)}
@@ -28,6 +30,23 @@ for(const mode of ['failWrite','corrupt'])test(`SFTP ${mode}: erro antes da troc
  assert.equal(files.get('/valtrex-apps/client/bot.py').toString(),'bot antigo');assert.equal(files.get('/valtrex-apps/client/modules/x.py').toString(),'modulo antigo');assert.equal(files.get('/valtrex-apps/client/.revision').toString(),'old');assert.equal([...files.keys()].some(k=>k.includes('.valtrex-stage-')),false);
 });
 test('SFTP confirma todos os temporários, troca código e grava marcador por último',async()=>{const {files,sftp}=fakeSftp();assert.equal(await sftp.syncFiles(sftpSlot,payload,'/valtrex-apps/client/.revision','new'),2);assert.equal(files.get('/valtrex-apps/client/bot.py').toString(),'bot novo');assert.equal(files.get('/valtrex-apps/client/.revision').toString(),'new');assert.equal(await sftp.syncFiles(sftpSlot,payload,'/valtrex-apps/client/.revision','new'),0)});
+test('XSystems confirma, lista e exclui arquivo por SFTP quando Client API de arquivos responde 404',async()=>{
+ const {files,sftp}=fakeSftp();let api=0;
+ const host=ptero(sftp,async()=>{api++;throw Error('API de arquivos indisponível')});
+ const x={...sftpSlot,provider:'xsystem',serverId:'7332630d',serverUuid:'7332630d',deployTransport:'sftp'};
+ assert.equal(await host.remoteFileExists(x,'valtrex-apps/client/bot.py'),true);
+ assert.ok((await host.listFiles(x,'/valtrex-apps/client')).some(item=>item.name==='bot.py'));
+ await host.deletePath(x,'valtrex-apps/client/bot.py');
+ assert.equal(files.has('/valtrex-apps/client/bot.py'),false);
+ assert.equal(api,0);
+});
+test('credencial XSystems explícita no env prevalece sobre registro antigo',()=>{
+ const env={XSYSTEM_1_API_BASE:'https://panel.example',XSYSTEM_1_API_TOKEN:'updated-fixture',XSYSTEM_1_SERVER_ID:'7332630d',XSYSTEM_1_RUNTIME:'javascript'};
+ const host=load('src/functions/pterodactyl.js',{'./secrets.js':{get:(key,fallback)=>key.endsWith('.token')?'stale-fixture':fallback},'./providerFetch.js':async()=>{}},{process:{env}});
+ const slot=host.getSlots('xsystem')[0];
+ assert.equal(slot.token,'updated-fixture');
+ assert.equal(slot.runtime,'javascript');
+});
 test('sincronização de emojis respeita Retry-After sem repetir chamadas bloqueadas',async()=>{
  const os=require('os'),root=fs.mkdtempSync(path.join(os.tmpdir(),'vtx-emojis-'));try{fs.mkdirSync(path.join(root,'assets'));fs.copyFileSync(path.join(__dirname,'../database/emojis/assets/settings.png'),path.join(root,'assets/settings.png'));let calls=0;const {syncEmojis}=require('../src/functions/emojis');const options={assetsPath:path.join(root,'assets'),dbPath:path.join(root,'emojis.json'),statePath:path.join(root,'state.json'),guildId:'222222222222222222',request:async()=>{calls++;return {status:429,headers:{'retry-after':'120'},body:{retry_after:120}}}};await assert.rejects(syncEmojis('unique-dummy-rate-token','123456789012345678',options),/429/);await assert.rejects(syncEmojis('unique-dummy-rate-token','123456789012345678',options),/429/);assert.equal(calls,1)}finally{fs.rmSync(root,{recursive:true,force:true})}
 });

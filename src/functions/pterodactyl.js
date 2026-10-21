@@ -21,7 +21,7 @@ async function fileOperation(slot, filePath, apiOperation, sftpOperation) {
   if (remote.includes("\\") || remote.includes("\0") || remote.split("/").some(p => p === "." || p === "..")) throw new Error("Caminho remoto inválido.");
   const mode = String(slot.deployTransport || "auto").toLowerCase();
   const key = `${slot.provider}:${slot.serverUuid || slot.serverId || slot.slot}`;
-  const available = slot.provider === "enzonic" && mode !== "api" && sftpTransport.isConfigured(slot) && sftpTransport.dependencyAvailable();
+  const available = mode !== "api" && sftpTransport.isConfigured(slot) && sftpTransport.dependencyAvailable();
   if (available && (mode === "sftp" || Date.now() >= (sftpRetryAt.get(key) || 0))) {
     try { const value = await sftpOperation(remote); sftpRetryAt.delete(key); return value; }
     catch (error) {
@@ -162,7 +162,7 @@ function getSlots(provider) {
     // R23: a configuração do .env é a fonte de verdade. Não substituímos
     // SERVER_ID/UUID/runtime por IDs fixos de uma instalação antiga. Isso
     // permite trocar/recriar os dois servidores Enzonic sem editar o código.
-    if (provider === "enzonic") {
+    if (provider === "enzonic" || provider === "xsystem") {
       const explicitBase = cleanBase(envFirst(`${pre}_${i}_PANEL_URL`, `${pre}_${i}_API_BASE`));
       const explicitToken = String(envFirst(`${pre}_${i}_API_KEY`, `${pre}_${i}_API_TOKEN`) || "").trim();
       const explicitServerId = String(envFirst(`${pre}_${i}_SERVER_ID`) || "").trim();
@@ -178,7 +178,7 @@ function getSlots(provider) {
       if (explicitBase) base = explicitBase;
       // Chave Client API compartilhada é opt-in e vale para todos os slots.
       // Permite atualizar uma credencial da conta sem reutilizar tokens antigos.
-      const sharedToken = String(envFirst("ENZONIC_SHARED_API_KEY") || "").trim();
+      const sharedToken = provider === "enzonic" ? String(envFirst("ENZONIC_SHARED_API_KEY") || "").trim() : "";
       if (sharedToken) token = sharedToken;
       else if (explicitToken) token = explicitToken;
       if (explicitServerId) serverId = explicitServerId;
@@ -231,10 +231,12 @@ function allSlots(language = "any") {
 }
 
 function apiTimeout(slot, requested) {
-  const value = Number(requested) || 9000;
-  if (slot?.provider !== "enzonic") return Math.max(1500, value);
-  const configured = Number(process.env.ENZONIC_API_TIMEOUT_MS) || 15000;
-  return Math.min(60000, Math.max(value, configured, 3500));
+  const configured = slot?.provider === "enzonic"
+    ? Number(process.env.ENZONIC_API_TIMEOUT_MS) || 15000 : 9000;
+  const value = Number(requested) > 0 ? Number(requested) : configured;
+  // A consulta rápida do painel passa 1,5–2,6 s explicitamente. Um mínimo
+  // global de 15 s fazia cada clique aguardar o timeout inteiro da Enzonic.
+  return Math.min(60000, Math.max(1000, value));
 }
 
 function providerApiError(status, retryAfter = null, raw = "") {
@@ -450,6 +452,9 @@ async function preflightSlots(slots, language = "any") {
         } catch (fileError) {
           const sftpReady = sftpTransport.isConfigured(slot) && sftpTransport.dependencyAvailable();
           if (sftpReady) {
+            // Credenciais configuradas não provam que a porta aceita conexão.
+            // Sem este teste o cliente aguardava upload para descobrir a falha.
+            await sftpTransport.exists(slot, "/");
             return { ok: true, slot, info, fileApi: false, fileWarning: fileError };
           }
           throw fileError;
@@ -620,6 +625,7 @@ async function configureStartupForProject(slot, { language = "any", entrypoint =
 async function remoteFileExists(slot, filePath) {
   const normalized = String(filePath || "").replace(/\\/g, "/").replace(/^\/+/, "");
   if (!normalized) return false;
+  return fileOperation(slot, normalized, async () => {
   const parts = normalized.split("/");
   const name = parts.pop();
   const dir = parts.length ? `/${parts.join("/")}` : "/";
@@ -629,6 +635,7 @@ async function remoteFileExists(slot, filePath) {
     const a = item?.attributes || item || {};
     return String(a.name || "") === name && (a.is_file !== false);
   });
+  }, remote => sftpTransport.exists(slot, remote));
 }
 
 async function ensureHardcodedEntrypointAlias(slot, configuredMain, hardcodedMain, language) {
@@ -948,6 +955,7 @@ async function deployZip(slot, zipPath, { language = "any", entrypoint = "", sta
 }
 
 async function listFiles(slot, directory = "/") {
+  return fileOperation(slot, directory || "/", async () => {
   const d = await req(slot, "GET", `/files/list?directory=${encodeURIComponent(directory || "/")}`, undefined, {}, 9000);
   const list = Array.isArray(d) ? d : (d?.data || []);
   return list.map((item) => {
@@ -961,6 +969,14 @@ async function listFiles(slot, directory = "/") {
       size: a.size,
     };
   });
+  }, async remote => (await sftpTransport.list(slot, remote)).map(item => ({
+    name: item.name,
+    path: `${remote.replace(/\/$/, "")}/${item.name}`.replace(/\/+/g, "/"),
+    type: item.type === "d" ? "directory" : "file",
+    is_file: item.type !== "d",
+    isFile: item.type !== "d",
+    size: item.size,
+  })));
 }
 
 async function readFile(slot, filePath, timeoutMs = 9000) {
@@ -985,17 +1001,18 @@ async function writeFile(slot, filePath, content) {
 
 async function deletePath(slot, filePath) {
   const normalized = String(filePath || "").replace(/^\/+/, "");
+  if (!normalized || normalized.includes("\\") || normalized.includes("\0") || normalized.split("/").some(p => p === "." || p === "..")) throw new Error("Caminho remoto inválido para exclusão.");
   if (normalized === ".cache/pip" && slot.provider === "enzonic" && slot.deployTransport !== "api" && sftpTransport.isConfigured(slot) && sftpTransport.dependencyAvailable()) {
     try { return await sftpTransport.clearPipCache(slot); } catch (error) { if (slot.deployTransport === "sftp") throw error; }
   }
-  return req(
+  return fileOperation(slot, normalized, () => req(
     slot,
     "POST",
     "/files/delete",
     JSON.stringify({ root: "/", files: [normalized] }),
     { "Content-Type": "application/json" },
     10000
-  );
+  ), remote => sftpTransport.removePath(slot, remote));
 }
 
 /**

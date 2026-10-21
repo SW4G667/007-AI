@@ -3,12 +3,12 @@
 // Capacidades declaradas antes de escolher um host. "Processo separado" não
 // equivale a isolamento entre clientes: os filhos do Pterodactyl usam o mesmo
 // usuário Unix dentro de uma instância compartilhada.
-function describeEnzonic(slot, info = {}) {
+function describePterodactyl(slot, info = {}) {
   const limits = info.limits || {};
   const resources = info.resources || {};
   const runtime = String(slot?.runtime || "any").toLowerCase();
   return {
-    provider: "enzonic",
+    provider: String(slot?.provider || "enzonic"),
     serverId: String(slot?.serverId || ""),
     runtimes: runtime === "any" ? [] : [runtime],
     limits: {
@@ -47,8 +47,8 @@ function describeHuggingFace({ plan = "free", sdk = "gradio", hardware = "zerogp
   };
 }
 
-function admitEnzonic(capability, { runtime, ramMb, diskReserveMb = 128 } = {}) {
-  if (capability.provider !== "enzonic") return { ok: false, code: "HOST_PROVIDER_UNSUPPORTED" };
+function admitPterodactyl(capability, { runtime, ramMb, diskReserveMb = 128 } = {}) {
+  if (!["enzonic", "xsystem", "heaven", "monkey"].includes(capability.provider)) return { ok: false, code: "HOST_PROVIDER_UNSUPPORTED" };
   const language = String(runtime || "").toLowerCase();
   if (!capability.runtimes.includes(language)) return { ok: false, code: "HOST_RUNTIME_UNSUPPORTED" };
   const memory = Number(ramMb || 0);
@@ -63,4 +63,6 @@ function admitEnzonic(capability, { runtime, ramMb, diskReserveMb = 128 } = {}) 
   return { ok: true };
 }
 
-module.exports = { describeEnzonic, describeHuggingFace, admitEnzonic };
+const describeEnzonic = describePterodactyl;
+const admitEnzonic = admitPterodactyl;
+module.exports = { describePterodactyl, admitPterodactyl, describeEnzonic, describeHuggingFace, admitEnzonic };

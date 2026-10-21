@@ -70,13 +70,14 @@ async function withClient(slot, runner, operationTimeoutMs = 600000) {
   }
   const a = authFor(slot);
   if (!a.host || !a.username || (!a.password && !a.privateKey)) {
-    const e = new Error("SFTP sem autenticação: informe username e password ou private key nas variáveis ENZONIC_*_SFTP_*.");
+    const e = new Error("SFTP sem autenticação: informe username e password ou private key nas variáveis de SFTP do provedor.");
     e.code = "SFTP_AUTH_MISSING";
     throw e;
   }
 
   const client = new SftpClient(`valtrex-${slot?.provider || "host"}-${slot?.slot || 0}`);
-  const readyTimeout = Math.max(2500, Number(process.env.ENZONIC_SFTP_CONNECT_TIMEOUT_MS || 4500));
+  const prefix = String(slot?.provider || "enzonic").toUpperCase();
+  const readyTimeout = Math.max(2500, Number(process.env[`${prefix}_SFTP_CONNECT_TIMEOUT_MS`] || process.env.ENZONIC_SFTP_CONNECT_TIMEOUT_MS || 4500));
   try {
     await client.connect({
       host: a.host,
@@ -226,6 +227,24 @@ async function exists(slot, remotePath) {
   });
 }
 
+async function list(slot, remotePath) {
+  return await withClient(slot, async (client) => client.list(remotePath), 20000);
+}
+
+async function removePath(slot, remotePath) {
+  const normalized = String(remotePath || "").replace(/\\/g, "/");
+  if (!normalized.startsWith("/") || normalized === "/" || normalized.split("/").some((part) => part === "." || part === "..")) {
+    throw new Error("Caminho SFTP inválido para exclusão.");
+  }
+  return await withClient(slot, async (client) => {
+    const kind = await client.exists(normalized);
+    if (!kind) return false;
+    if (kind === "d") await client.rmdir(normalized, true);
+    else await client.delete(normalized);
+    return true;
+  }, 30000);
+}
+
 async function removeStrict(slot, remotePath) {
   return await withClient(slot, async (client) => {
     await client.delete(remotePath);
@@ -251,17 +270,30 @@ async function uploadDirectory(slot, localDir, remoteDir) {
         if (!exists) throw e;
       }
     }
-    await ensureRemote(remoteRoot);
-    async function walk(local, remote) {
-      const entries = fs.readdirSync(local, { withFileTypes: true });
-      for (const entry of entries) {
+    const directories = [remoteRoot], files = [];
+    function walk(local, remote) {
+      for (const entry of fs.readdirSync(local, { withFileTypes: true })) {
         const lp = path.join(local, entry.name);
         const rp = `${remote}/${entry.name}`.replace(/\/+/g, "/");
-        if (entry.isDirectory()) { await ensureRemote(rp); await walk(lp, rp); }
-        else if (entry.isFile()) await client.fastPut(lp, rp, { concurrency: 4, chunkSize: 32768 });
+        if (entry.isDirectory()) { directories.push(rp); walk(lp, rp); }
+        else if (entry.isFile()) files.push([lp, rp]);
+        else throw new Error("Pacote SFTP contém tipo de arquivo não permitido.");
       }
     }
-    await walk(root, remoteRoot);
+    walk(root, remoteRoot);
+    for (const directory of directories) await ensureRemote(directory);
+    // Uma conexão SFTP aceita transferências independentes em paralelo. O
+    // limite pequeno reduz a latência de centenas de arquivos sem saturar o nó.
+    const workers = Math.min(files.length, Math.max(1, Math.min(6, Number(process.env.VALTREX_SFTP_UPLOAD_WORKERS) || 4)));
+    let next = 0, failure = null;
+    await Promise.all(Array.from({ length: workers }, async () => {
+      while (!failure && next < files.length) {
+        const [local, remote] = files[next++];
+        try { await client.fastPut(local, remote, { concurrency: 4, chunkSize: 32768 }); }
+        catch (error) { failure = error; }
+      }
+    }));
+    if (failure) throw failure;
     return true;
   });
 }
@@ -285,6 +317,8 @@ module.exports = {
   writeFiles,
   syncFiles,
   exists,
+  list,
+  removePath,
   removeStrict,
   remove,
 };

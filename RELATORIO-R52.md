@@ -1,0 +1,32 @@
+# Relatório técnico e verificação R52 — 21/10/2026
+
+## Alterações verificadas no código
+
+- Rotas dedicadas: Sallers → Enzonic/Python; Buxx → XSystems/JavaScript. Produtos genéricos deixam de ocupar os dois provedores dedicados.
+- Cliente Pterodactyl aceita SFTP para ler, escrever, listar, confirmar e excluir arquivos quando as rotas de arquivos da Client API não estão disponíveis. O preflight testa a conexão SFTP real antes do upload. Upload de muitos arquivos usa concorrência limitada.
+- Timeout explícito das consultas rápidas deixa de herdar o mínimo global de 15 segundos. O painel lê o heartbeat na pasta da aplicação; estado `Conexão não confirmada` substitui o falso `Erro` quando o processo está ligado sem prova do gateway Discord.
+- XSystems recusa assumir o startup de um contêiner ativo sem supervisor Valtrex. O isolamento por proprietário passou a valer para todos os provedores Pterodactyl compartilhados.
+- Sallers: `/painel` duplicado removido; `/panel` e `/botconfig` compactos; entrega em DM reorganizada com emojis personalizados e tentativa Unicode; recibo mostra nome do produto; divisor artificial removido da vitrine de embed normal.
+- Buxx: cartões iniciais compactos, `/painel` duplicado retirado do registro slash, opção ValtrexCloud presente em Mais sistemas, lockfile de dependências corrigido para `npm ci`.
+- Expiração: uma falha no primeiro stop não deixa o bot rodando até a exclusão final; o Manager tenta novamente, com intervalo mínimo de 60 segundos.
+
+## Testes locais
+
+Os resultados completos estão em `R52-VERIFICACAO.json`. Foram executadas as suítes de Node do Manager, `pytest` do Sallers e `node --test` do Buxx. Há testes de regressão para rota de produto, SFTP sem API de arquivos, nome no recibo e fallback de emoji da DM. Estes testes simulam o Discord e a hospedagem; não equivalem a uma compra ou conexão real com o gateway.
+
+## Provas de acesso real aos provedores
+
+| Verificação | Resultado |
+| --- | --- |
+| Enzonic slot 1, Client API | HTTP 401 |
+| Enzonic slot 2, Client API | HTTP 401 |
+| XSystems, Client API de conta/servidor/recursos | HTTP 200; 1 servidor, ligado, imagem Node.js 24 |
+| XSystems, rotas de startup/arquivos/console | HTTP 404 |
+| XSystems, SFTP direto | Conexão TCP recusada |
+| XSystems, SFTP via proxy HTTP | CONNECT 200; handshake SSH expirou |
+
+Não foram enviados arquivos nem alterados processos nos servidores. Não foi possível verificar um bot conectado ao Discord, iniciar dois bots em paralelo, reiniciar um bot real, consultar logs remotos ou medir isolamento de CPU/RAM por bot. A infraestrutura live ainda tem bloqueios críticos: Enzonic 401, XSystems sem transporte de arquivos alcançável e XSystems atualmente ocupado pelo Manager.
+
+## Limitações
+
+Um servidor Pterodactyl de 4 GB não vira várias instâncias isoladas. O supervisor aplica orçamento de memória por processo e backoff, mas não oferece limite rígido de CPU nem separação segura entre clientes. Por isso a R52 admite somente um proprietário por contêiner compartilhado. Os dois servidores Enzonic só poderão executar Sallers se ambos tiverem Python e API válida. O Buxx entregue é JavaScript; tratá-lo como Python faria o startup falhar.
