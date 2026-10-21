@@ -50,6 +50,7 @@ test('credencial XSystems explícita no env prevalece sobre registro antigo',()=
 test('contêiner ligado sem supervisor confirmado recusa alteração em Enzonic e XSystems',async()=>{
  const shared=load('src/functions/sharedPteroApps.js',{'./pterodactyl.js':{
   getResources:async()=>({state:'running'}),
+  listFiles:async()=>[],
   readFile:async()=>{throw Object.assign(Error('arquivo ausente'),{statusCode:404})},
  }});
  for(const provider of ['enzonic','xsystem']){
@@ -60,11 +61,61 @@ test('contêiner desligado ou com supervisor confirmado pode receber bot',async(
  let state='offline';
  const shared=load('src/functions/sharedPteroApps.js',{'./pterodactyl.js':{
   getResources:async()=>({state}),
+  listFiles:async()=>[{name:'.valtrex-supervisor-heartbeat.json',type:'file',isFile:true}],
   readFile:async()=>JSON.stringify({at:Date.now(),version:12,runtime:'python',apps:[]}),
  }});
  assert.equal((await shared.assertContainerAvailable({provider:'enzonic',slot:1},'python')).state,'offline');
  state='running';
  assert.equal((await shared.assertContainerAvailable({provider:'enzonic',slot:1},'python')).state,'running');
+});
+const ENZONIC_IDLE_FIXTURE='import time\nprint("[Enzonic] Discord.py Bot server ready. Upload your bot files to begin!", flush=True)\nwhile True:\n    time.sleep(3600)\n';
+const ENZONIC_ROOT_METADATA_FIXTURE=[
+ {name:'.enzonic-install-outcome-ec518fa164f4c313562fb8d387002bc10a88ed09dd67b693',type:'file',isFile:true,size:0},
+ {name:'.valtrex-legacy-requirements-0123456789abcdef.txt',type:'file',isFile:true,size:0},
+];
+function idleBootstrapFixture({content=ENZONIC_IDLE_FIXTURE,manifest=false,startup='python3 .valtrex-supervisor.py',extra=[]}={}){
+ const reads=[];
+ const root=[{name:'.valtrex-supervisor.py',type:'file',isFile:true,size:Buffer.byteLength(content)},...ENZONIC_ROOT_METADATA_FIXTURE,...extra];
+ if(manifest)root.push({name:'.valtrex-supervisor.json',type:'file',isFile:true});
+ const shared=load('src/functions/sharedPteroApps.js',{'./pterodactyl.js':{
+  getResources:async()=>({state:'running'}),
+  listFiles:async(_slot,directory)=>directory==='/'?root:[],
+  readFile:async(_slot,file)=>{reads.push(file);if(file==='/.valtrex-supervisor.py')return content;throw Error('leitura inesperada: '+file)},
+  getStartup:async()=>startup?{startup_command:startup}:null,
+ }});
+ return {shared,reads};
+}
+test('Enzonic aceita apenas o stub ocioso exato confirmado pelo startup',async()=>{
+ const {shared,reads}=idleBootstrapFixture();
+ const result=await shared.assertContainerAvailable({provider:'enzonic',slot:1,serverId:'example'},'python');
+ assert.equal(result.state,'running');
+ assert.equal(result.idleBootstrapProof.provider,'enzonic');
+ assert.deepEqual(reads,['/.valtrex-supervisor.py']);
+});
+test('Enzonic recusa arquivo de mesmo tamanho com conteúdo diferente',async()=>{
+ const content=ENZONIC_IDLE_FIXTURE.replace('Bot server ready','Bot server reAdy');
+ assert.equal(Buffer.byteLength(content),Buffer.byteLength(ENZONIC_IDLE_FIXTURE));
+ const {shared}=idleBootstrapFixture({content});
+ await assert.rejects(shared.assertContainerAvailable({provider:'enzonic',slot:1},'python'),error=>error.code==='HOST_OCCUPIED_BY_OTHER_PROCESS');
+});
+test('Enzonic recusa o stub se existir manifesto de aplicações',async()=>{
+ const {shared,reads}=idleBootstrapFixture({manifest:true});
+ await assert.rejects(shared.assertContainerAvailable({provider:'enzonic',slot:1},'python'),error=>error.code==='HOST_OCCUPIED_BY_OTHER_PROCESS');
+ assert.deepEqual(reads,[]);
+});
+for(const name of ['bot.py','config.json'])test(`Enzonic recusa stub ocioso quando ${name} existe na raiz`,async()=>{
+ const {shared}=idleBootstrapFixture({extra:[{name,type:'file',isFile:true,size:10}]});
+ await assert.rejects(shared.assertContainerAvailable({provider:'enzonic',slot:1},'python'),error=>error.code==='HOST_OCCUPIED_BY_OTHER_PROCESS');
+});
+test('Enzonic recusa migrar o stub sem confirmação do comando de startup',async()=>{
+ const {shared}=idleBootstrapFixture({startup:''});
+ await assert.rejects(shared.assertContainerAvailable({provider:'enzonic',slot:1},'python'),error=>error.code==='HOST_STARTUP_UNVERIFIED');
+});
+test('ausência de manifesto é confirmada pela listagem sem ler arquivo ausente',async()=>{
+ const {shared,reads}=idleBootstrapFixture({extra:[{name:'valtrex-apps',type:'directory',isFile:false}]});
+ const result=await shared.assertContainerAvailable({provider:'enzonic',slot:1},'python');
+ assert.ok(result.idleBootstrapProof);
+ assert.deepEqual(reads,['/.valtrex-supervisor.py']);
 });
 test('sincronização de emojis respeita Retry-After sem repetir chamadas bloqueadas',async()=>{
  const os=require('os'),root=fs.mkdtempSync(path.join(os.tmpdir(),'vtx-emojis-'));try{fs.mkdirSync(path.join(root,'assets'));fs.copyFileSync(path.join(__dirname,'../database/emojis/assets/settings.png'),path.join(root,'assets/settings.png'));let calls=0;const {syncEmojis}=require('../src/functions/emojis');const options={assetsPath:path.join(root,'assets'),dbPath:path.join(root,'emojis.json'),statePath:path.join(root,'state.json'),guildId:'222222222222222222',request:async()=>{calls++;return {status:429,headers:{'retry-after':'120'},body:{retry_after:120}}}};await assert.rejects(syncEmojis('unique-dummy-rate-token','123456789012345678',options),/429/);await assert.rejects(syncEmojis('unique-dummy-rate-token','123456789012345678',options),/429/);assert.equal(calls,1)}finally{fs.rmSync(root,{recursive:true,force:true})}

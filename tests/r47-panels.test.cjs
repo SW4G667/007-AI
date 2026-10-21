@@ -40,7 +40,7 @@ test('Enzonic: chave compartilhada explícita é usada nos dois slots sem mudar 
 });
 test('supervisor: parar ID ausente não cria aplicação fantasma nem grava manifesto',async()=>{
  let writes=0;const module={exports:{}};const code=fs.readFileSync(path.join(__dirname,'../src/functions/sharedPteroApps.js'),'utf8');
- vm.runInNewContext(code,{module,require:n=>n==='./pterodactyl.js'?{readFile:async()=>'{"apps":{"existing":{"desired":"running"}}}',writeFile:async()=>writes++}:n==='./asyncLocks.js'?{withKeyLock:async(_k,f)=>f()}:n.startsWith('./')?{}:require(n),console,Buffer,Date,process,setTimeout,clearTimeout});
+ vm.runInNewContext(code,{module,require:n=>n==='./pterodactyl.js'?{listFiles:async()=>[{name:'.valtrex-supervisor.json',type:'file',isFile:true}],readFile:async()=>'{"apps":{"existing":{"desired":"running"}}}',writeFile:async()=>writes++}:n==='./asyncLocks.js'?{withKeyLock:async(_k,f)=>f()}:n.startsWith('./')?{}:require(n),console,Buffer,Date,process,setTimeout,clearTimeout});
  await assert.rejects(module.exports.action({provider:'enzonic',serverId:'test'},'missing','stop'),e=>e.code==='HOST_APP_NOT_FOUND');assert.equal(writes,0);
 });
 test('provedores: ZeroGPU gratuito fica indisponível para bots e Enzonic exige runtime/cota',()=>{
@@ -57,7 +57,7 @@ test('Enzonic: cliente diferente não envia arquivos para instância de outro pr
  const code=fs.readFileSync(path.join(__dirname,'../src/functions/sharedPteroApps.js'),'utf8');
  const module={exports:{}};let uploads=0;
  const existing='223456789012345678',requester='123456789012345678';
- const ptero={getResources:async()=>({state:'offline'}),readFile:async(_slot,file)=>file==='/.valtrex-supervisor.json'
+ const ptero={getResources:async()=>({state:'offline'}),listFiles:async()=>[{name:'.valtrex-supervisor.json',type:'file',isFile:true}],readFile:async(_slot,file)=>file==='/.valtrex-supervisor.json'
    ?JSON.stringify({apps:{legacy:{desired:'running',entrypoint:'bot.py'}}})
    :JSON.stringify({bot:{owner:existing}}),uploadDirectoryFromLocal:async()=>uploads++};
  vm.runInNewContext(code,{module,require:n=>n==='./pterodactyl.js'?ptero:n==='./databases.js'?{infoapps:{get:()=>({})}}:n==='./asyncLocks.js'?{withKeyLock:async(_k,f)=>f()}:n.startsWith('./')?{}:require(n),console,Buffer,Date,process,setTimeout,clearTimeout});

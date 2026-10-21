@@ -562,7 +562,14 @@ async function syncOneUnlocked(id, info, profileKey, { restart = true, forceSour
   const revision = sourceRevision(profileKey);
   const sourceChanged = info.managedSourceRevision !== revision;
   const slot = hostedSlot(info);
-  if (slot) await sharedPteroApps.assertContainerAvailable(slot, profileKey === "sales" ? "python" : "javascript");
+  if (slot) {
+    const available = await sharedPteroApps.assertContainerAvailable(slot, profileKey === "sales" ? "python" : "javascript");
+    if (available?.idleBootstrapProof) {
+      const error = new Error("A Enzonic ainda executa o arquivo de espera; provisione a aplicação antes de sincronizar o perfil.");
+      error.code = "HOST_SUPERVISOR_NOT_RUNNING";
+      throw error;
+    }
+  }
   if (profileKey === "sales" && slot?.provider === "enzonic") await sharedPteroApps.preparePythonEggRequirements(slot);
   const provider = String(info.provedor || info.provider || "").toLowerCase();
   if (provider === "shardcloud") {

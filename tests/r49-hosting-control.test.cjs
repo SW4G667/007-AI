@@ -13,7 +13,11 @@ const registryModule = require("../src/functions/supabaseRuntimeRegistry.js");
 test("START recupera crash loop, START saudável preserva PID e RESTART exige nova geração", async () => {
   const originals = {
     readFile: ptero.readFile,
+    readControlFile: ptero.readControlFile,
+    listFiles: ptero.listFiles,
+    listControlFiles: ptero.listControlFiles,
     writeFile: ptero.writeFile,
+    writeControlFile: ptero.writeControlFile,
     getResources: ptero.getResources,
     configureStartupForProject: ptero.configureStartupForProject,
     createRegistry: registryModule.createRegistry,
@@ -29,7 +33,7 @@ test("START recupera crash loop, START saudável preserva PID e RESTART exige no
   let health = { botId: "987654321098765432", at: Date.now(), nonce: "test-nonce", pid: 12345 };
   let writes = 0;
   let startupWrites = 0;
-  ptero.readFile = async (_slot, file) => {
+  ptero.readFile = ptero.readControlFile = async (_slot, file) => {
     if (file === "/.valtrex-supervisor.json") return JSON.stringify(manifest);
     if (file === "/.valtrex-supervisor-heartbeat.json") {
       return JSON.stringify({ version: 12, runtime: "python", at: Date.now(), apps: [key] });
@@ -38,7 +42,8 @@ test("START recupera crash loop, START saudável preserva PID e RESTART exige no
     if (file.endsWith("/valtrex-health.json")) return JSON.stringify(health);
     throw Object.assign(new Error("Pterodactyl 404"), { statusCode: 404 });
   };
-  ptero.writeFile = async (_slot, file, body) => {
+  ptero.listFiles = ptero.listControlFiles = async () => [{ name: ".valtrex-supervisor.json", type: "file", isFile: true }];
+  ptero.writeFile = ptero.writeControlFile = async (_slot, file, body) => {
     if (file !== "/.valtrex-supervisor.json") startupWrites += 1;
     else { manifest = JSON.parse(body); writes += 1; }
   };

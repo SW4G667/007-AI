@@ -15,6 +15,17 @@ const SUPERVISOR_HEARTBEAT = "/.valtrex-supervisor-heartbeat.json";
 const SUPERVISOR_VERSION = 12;
 const SUPERVISOR_STALE_MS = 25000;
 const MANAGED_EGG_REQUIREMENTS = "# VALTREX_SHARED_SUPERVISOR_REQUIREMENTS\n# Cada bot instala suas dependências a partir de valtrex-apps/<id>/requirements.txt.\n";
+// Arquivo de espera criado pelo egg Python da Enzonic. A igualdade exata
+// impede tratar um bot legado ou outro processo como um contêiner vazio.
+const ENZONIC_IDLE_SOURCE = 'import time\nprint("[Enzonic] Discord.py Bot server ready. Upload your bot files to begin!", flush=True)\nwhile True:\n    time.sleep(3600)\n';
+const IDLE_METADATA_FILES = new Set([".valtrex-canonical.json", "manager_runtime.json"]);
+const verifiedIdleProofs = new WeakSet();
+const controlListFiles = (slot, directory) =>
+  (typeof ptero.listControlFiles === "function" ? ptero.listControlFiles : ptero.listFiles)(slot, directory);
+const controlReadFile = (slot, filename, timeoutMs) =>
+  (typeof ptero.readControlFile === "function" ? ptero.readControlFile : ptero.readFile)(slot, filename, timeoutMs);
+const controlWriteFile = (slot, filename, content) =>
+  (typeof ptero.writeControlFile === "function" ? ptero.writeControlFile : ptero.writeFile)(slot, filename, content);
 
 function safeKey(v) {
   return String(v || "").replace(/[^a-zA-Z0-9_.-]/g, "_").slice(0, 96) || "app";
@@ -41,7 +52,7 @@ async function knownOwner(slot, key, entry) {
   // A configuração original do bot é lida apenas em memória; tokens nunca
   // entram no manifesto, no diagnóstico ou nos logs do Manager.
   try {
-    const config = JSON.parse(await ptero.readFile(slot, `${appDir(key)}/config.json`, 5000));
+    const config = JSON.parse(await controlReadFile(slot, `${appDir(key)}/config.json`, 5000));
     return validDiscordOwner(config?.bot?.owner || config?.ownerId || config?.owner);
   } catch {
     return "";
@@ -389,7 +400,16 @@ function supervisorSource(language) {
 
 async function readManifest(slot) {
   try {
-    const parsed = JSON.parse(await ptero.readFile(slot, MANIFEST, 2500));
+    if (slot?.provider === "enzonic") {
+      // Neste painel, /files/contents de um arquivo ausente pode expirar ou
+      // responder 502. A listagem da raiz confirma a ausência sem inventar
+      // um manifesto vazio quando o arquivo existente ficou ilegível.
+      const root = await controlListFiles(slot, "/");
+      if (!root.some(item => item.name === ".valtrex-supervisor.json" && item.isFile !== false)) {
+        return { version: SUPERVISOR_VERSION, apps: {} };
+      }
+    }
+    const parsed = JSON.parse(await controlReadFile(slot, MANIFEST, 5500));
     if (parsed && typeof parsed === "object") {
       parsed.apps = parsed.apps && typeof parsed.apps === "object" ? parsed.apps : {};
       return parsed;
@@ -414,12 +434,16 @@ async function writeManifest(slot, manifest) {
   next.version = SUPERVISOR_VERSION;
   next.updatedAt = Date.now();
   next.apps = next.apps && typeof next.apps === "object" ? next.apps : {};
-  await ptero.writeFile(slot, MANIFEST, JSON.stringify(next, null, 2));
+  await controlWriteFile(slot, MANIFEST, JSON.stringify(next, null, 2));
 }
 
-async function readSupervisorHeartbeat(slot) {
+async function readSupervisorHeartbeat(slot, { confirmExists = false } = {}) {
   try {
-    const parsed = JSON.parse(await ptero.readFile(slot, SUPERVISOR_HEARTBEAT, 1800));
+    if (confirmExists && slot?.provider === "enzonic") {
+      const root = await controlListFiles(slot, "/");
+      if (!root.some(item => item.name === ".valtrex-supervisor-heartbeat.json" && item.isFile !== false)) return null;
+    }
+    const parsed = JSON.parse(await controlReadFile(slot, SUPERVISOR_HEARTBEAT, 5500));
     return parsed && typeof parsed === "object" ? parsed : null;
   } catch {
     return null;
@@ -435,11 +459,67 @@ function supervisorHeartbeatFresh(heartbeat, language) {
   return !runtime || runtime === normalizeLanguage(language);
 }
 
-async function assertContainerAvailable(slot, language) {
-  const resources = await ptero.getResources(slot, 2600);
+async function verifiedEnzonicIdleBootstrap(slot, language, root, appKey = "") {
+  if (slot?.provider !== "enzonic" || normalizeLanguage(language) !== "python") return null;
+  // O stub do egg pode coexistir com arquivos de um bot legado na raiz. Só os
+  // arquivos inertes observados no bootstrap da Enzonic autorizam a migração.
+  const expectedRootItem = (item) => {
+    const name = String(item?.name || "");
+    if ([".local", "valtrex-apps"].includes(name)) return item.type === "directory";
+    if ([".valtrex-supervisor.py", "requirements.txt"].includes(name)) return item.type === "file";
+    if (/^\.enzonic-install-outcome-[0-9a-f]{48}$/.test(name)) return item.type === "file";
+    if (/^\.valtrex-legacy-requirements-[0-9a-f]{16}\.txt$/.test(name)) return item.type === "file";
+    return false;
+  };
+  if (!Array.isArray(root) || root.some(item => !expectedRootItem(item))) return null;
+  if (root.some(item => [".valtrex-supervisor.json", ".valtrex-supervisor-heartbeat.json"].includes(item.name))) return null;
+  const stub = root.find(item => item.name === ".valtrex-supervisor.py" && item.isFile !== false);
+  if (!stub || Number(stub.size) !== Buffer.byteLength(ENZONIC_IDLE_SOURCE)) return null;
+  const content = await controlReadFile(slot, "/.valtrex-supervisor.py", 5000);
+  if (content !== ENZONIC_IDLE_SOURCE) return null;
+  let startup = await ptero.getStartup(slot);
+  if (!startup) startup = await ptero.getStartup(slot);
+  if (!startup) {
+    const error = new Error("A Enzonic não confirmou o comando de inicialização do contêiner. Tente novamente.");
+    error.code = "HOST_STARTUP_UNVERIFIED";
+    throw error;
+  }
+  if (!/python3?\s+\.valtrex-supervisor\.py(?:\s|[;"']|$)/.test(JSON.stringify(startup))) return null;
+
+  // Pastas deixadas por tentativas incompletas só podem conter metadados
+  // inertes. Um bot ou configuração privada bloqueia a migração automática.
+  const appRoot = root.some(item => item.name === "valtrex-apps")
+    ? await controlListFiles(slot, "/valtrex-apps") : [];
+  for (const item of appRoot) {
+    if (item.type !== "directory") return null;
+    if (appKey && item.name === safeKey(appKey)) continue;
+    const children = await controlListFiles(slot, item.path);
+    if (children.some(child => child.type !== "file" || !IDLE_METADATA_FILES.has(child.name))) return null;
+  }
+
+  const proof = Object.freeze({ provider: slot.provider, serverId: slot.serverId,
+    serverUuid: String(slot.serverUuid || ""), base: String(slot.base || "").replace(/\/+$/, ""),
+    verifiedAt: Date.now() });
+  verifiedIdleProofs.add(proof);
+  return proof;
+}
+
+async function assertContainerAvailable(slot, language, { appKey = "" } = {}) {
+  const resources = await ptero.getResources(slot, 5500);
   if (String(resources?.state || "").toLowerCase() !== "running") return resources;
-  const heartbeat = await readSupervisorHeartbeat(slot);
-  if (supervisorHeartbeatFresh(heartbeat, language)) return resources;
+  if (slot?.provider === "enzonic" && normalizeLanguage(language) === "python") {
+    const root = await controlListFiles(slot, "/");
+    if (root.some(item => item.name === ".valtrex-supervisor-heartbeat.json")) {
+      const heartbeat = await readSupervisorHeartbeat(slot);
+      if (supervisorHeartbeatFresh(heartbeat, language)) return resources;
+    } else {
+      const idleBootstrapProof = await verifiedEnzonicIdleBootstrap(slot, language, root, appKey);
+      if (idleBootstrapProof) return { ...resources, idleBootstrapProof };
+    }
+  } else {
+    const heartbeat = await readSupervisorHeartbeat(slot);
+    if (supervisorHeartbeatFresh(heartbeat, language)) return resources;
+  }
   // Um contêiner ligado sem supervisor confirmado pode estar executando um
   // Manager ou bot legado. Nem upload automático nem alteração de startup são
   // seguros até a migração explícita desse processo.
@@ -452,7 +532,7 @@ async function waitSupervisorReady(slot, language, timeoutMs = 9000) {
   const started = Date.now();
   let last = null;
   while (Date.now() - started < timeoutMs) {
-    last = await readSupervisorHeartbeat(slot);
+    last = await readSupervisorHeartbeat(slot, { confirmExists: true });
     if (supervisorHeartbeatFresh(last, language)) return { ok: true, heartbeat: last };
     await new Promise((resolve) => setTimeout(resolve, 650));
   }
@@ -590,8 +670,15 @@ async function ensureSupervisor(slot, language, options = {}) {
   const lang = normalizeLanguage(language);
   const file = supervisorFile(lang);
   const allowRestart = options.allowRestart !== false;
+  const proof = options.idleBootstrapProof;
+  const proofAge = Date.now() - Number(proof?.verifiedAt || 0);
+  const verifiedIdle = !!(slot?.provider === "enzonic" && lang === "python" &&
+    proof && verifiedIdleProofs.has(proof) && proof.provider === slot.provider &&
+    proof.serverId === slot.serverId && proof.serverUuid === String(slot.serverUuid || "") &&
+    proof.base === String(slot.base || "").replace(/\/+$/, "") &&
+    proofAge >= 0 && proofAge < 90000);
 
-  const active = await readSupervisorHeartbeat(slot);
+  const active = verifiedIdle ? null : await readSupervisorHeartbeat(slot);
   if (supervisorHeartbeatFresh(active, lang)) {
     return { ok: true, file, binding: { matched: true, mode: "active-supervisor" }, bootMode: "already-running", heartbeat: active };
   }
@@ -599,7 +686,7 @@ async function ensureSupervisor(slot, language, options = {}) {
   // Uma leitura isolada do arquivo de heartbeat pode falhar enquanto o Wings
   // processa a escrita seguinte. Não reconfigure o egg de um container ligado
   // até confirmar que o supervisor realmente parou.
-  if (!active) {
+  if (!active && !verifiedIdle) {
     const resources = await ptero.getResources(slot, 3000).catch(() => null);
     if (String(resources?.state || "").toLowerCase() === "running") {
       const recovered = await waitSupervisorReady(slot, lang, 5500);
@@ -609,28 +696,32 @@ async function ensureSupervisor(slot, language, options = {}) {
     }
   }
 
-  await assertContainerAvailable(slot, lang);
+  if (!verifiedIdle) await assertContainerAvailable(slot, lang);
 
   if (lang === "python") await preparePythonEggRequirements(slot);
   await ptero.writeFile(slot, `/${file}`, supervisorSource(lang));
-  const resumed = await readSupervisorHeartbeat(slot);
+  const resumed = verifiedIdle ? null : await readSupervisorHeartbeat(slot);
   if (supervisorHeartbeatFresh(resumed, lang)) {
     return { ok: true, file, binding: { matched: true, mode: "active-supervisor" }, bootMode: "already-running", heartbeat: resumed };
   }
-  const binding = await ensureStartupBinding(slot, lang, file);
+  // A prova do egg ocioso já confirmou que o startup executa exatamente este
+  // arquivo. Reconsultar /startup aqui cria outro ponto de falha na Enzonic.
+  const binding = verifiedIdle
+    ? { matched: true, changed: false, mode: "verified-idle-bootstrap" }
+    : await ensureStartupBinding(slot, lang, file);
 
-  let resources = await ptero.getResources(slot, 3000).catch(() => ({ state: "unknown" }));
+  let resources = verifiedIdle ? { state: "running" } : await ptero.getResources(slot, 3000).catch(() => ({ state: "unknown" }));
   let state = String(resources?.state || "unknown").toLowerCase();
 
   if (state === "running") {
-    const live = await readSupervisorHeartbeat(slot);
+    const live = verifiedIdle ? null : await readSupervisorHeartbeat(slot);
     if (supervisorHeartbeatFresh(live, lang)) {
       return { ok: true, file, binding, bootMode: "already-running", heartbeat: live };
     }
 
     // A rota Wings da Enzonic pode executar o comando no container já ligado.
     // Isso evita reiniciar todos os bots só para migrar/recuperar o supervisor.
-    try {
+    if (!verifiedIdle) try {
       if (live && Date.now() - Number(live.at || 0) < SUPERVISOR_STALE_MS) throw new Error("Supervisor anterior ativo; reinício necessário para atualizar.");
       await ptero.launchProjectCommand(slot, { language: lang, entrypoint: file });
       const commandReady = await waitSupervisorReady(slot, lang, 12000);
@@ -664,8 +755,8 @@ async function ensureSupervisor(slot, language, options = {}) {
     }
   }
 
-  let ready = await waitSupervisorReady(slot, lang, 22000);
-  if (!ready.ok) {
+  let ready = await waitSupervisorReady(slot, lang, verifiedIdle ? 45000 : 22000);
+  if (!ready.ok && !verifiedIdle) {
     // Última tentativa sem reiniciar novamente: executa o supervisor explicitamente.
     try {
       await ptero.launchProjectCommand(slot, { language: lang, entrypoint: file });
@@ -687,12 +778,24 @@ async function ensureSupervisor(slot, language, options = {}) {
 }
 
 async function appFileExists(slot, appKey, file) {
-  return ptero.remoteFileExists(slot, `${appDir(appKey)}/${String(file || "").replace(/^\/+/, "")}`);
+  const filename = String(file || "").replace(/^\/+/, "");
+  if (slot?.provider === "enzonic" && String(slot.deployTransport || "auto").toLowerCase() === "auto") {
+    const remote = `${appDir(appKey)}/${filename}`;
+    const directory = remote.slice(0, remote.lastIndexOf("/")) || "/";
+    const basename = remote.slice(remote.lastIndexOf("/") + 1);
+    const files = await controlListFiles(slot, directory);
+    return files.some(item => item.name === basename && item.isFile !== false);
+  }
+  return ptero.remoteFileExists(slot, `${appDir(appKey)}/${filename}`);
 }
 
-async function hasExistingAppData(slot, key, manifest, listRemoteFiles = ptero.listFiles) {
+async function hasExistingAppData(slot, key, manifest, listRemoteFiles = controlListFiles) {
   if (Object.prototype.hasOwnProperty.call(manifest?.apps || {}, key)) return true;
   try {
+    // O endpoint de listagem de uma pasta inexistente na Enzonic pode expirar
+    // em vez de retornar 404. A pasta pai permite descartar essa hipótese.
+    const parent = await listRemoteFiles(slot, "/valtrex-apps");
+    if (!parent.some(item => item.name === key && item.type === "directory")) return false;
     return (await listRemoteFiles(slot, appDir(key))).length > 0;
   } catch (error) {
     if (Number(error?.statusCode) === 404) return false;
@@ -730,7 +833,7 @@ async function deploy(slot, zipPath, { appKey, language, entrypoint, ramMb = 0, 
   const key = safeKey(appKey);
   const dir = appDir(key);
   const lang = normalizeLanguage(language);
-  await assertContainerAvailable(slot, lang);
+  await assertContainerAvailable(slot, lang, { appKey: key });
   const main = String(entrypoint || (lang === "python" ? "bot.py" : "index.js")).replace(/^\/+/, "");
   if (!main || main.includes("\\") || main.split("/").some((part) => !part || part === "." || part === "..")) {
     throw new Error("Arquivo principal inválido para hospedagem.");
@@ -829,7 +932,7 @@ async function deploy(slot, zipPath, { appKey, language, entrypoint, ramMb = 0, 
 
     // O contêiner pode ter sido iniciado por outro processo durante o upload.
     // Reconfirme antes de adicionar a aplicação ao manifesto de execução.
-    await assertContainerAvailable(slot, lang);
+    const availability = await assertContainerAvailable(slot, lang, { appKey: key });
 
     // O manifesto vem ANTES do start do container. Assim, se o host estava
     // desligado, o supervisor já encontra o bot assim que o terminal abre.
@@ -853,7 +956,7 @@ async function deploy(slot, zipPath, { appKey, language, entrypoint, ramMb = 0, 
     });
 
     try {
-      const supervisor = await ensureSupervisor(slot, lang);
+      const supervisor = await ensureSupervisor(slot, lang, { idleBootstrapProof: availability.idleBootstrapProof });
       queueRegistryMirror(slot, key, { ownerId, desired: "running", runtime: lang, entrypoint: main, generation: Date.now() }, { state: "starting" });
       return { ok: true, appKey: key, appDir: dir, supervisor, uploadMode, preserved };
     } catch (error) {
@@ -961,7 +1064,7 @@ async function setRamBudget(slot, appKey, ramMb) {
 }
 
 async function readAppFile(slot, appKey, file) {
-  return ptero.readFile(slot, `${appDir(appKey)}/${String(file || "").replace(/^\/+/, "")}`, 2600);
+  return controlReadFile(slot, `${appDir(appKey)}/${String(file || "").replace(/^\/+/, "")}`, 5500);
 }
 
 async function deleteAppFile(slot, appKey, file) {

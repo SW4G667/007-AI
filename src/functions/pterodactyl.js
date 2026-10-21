@@ -954,9 +954,8 @@ async function deployZip(slot, zipPath, { language = "any", entrypoint = "", sta
   return { ok: true, uploadMode, runtime: tested.runtime, startup };
 }
 
-async function listFiles(slot, directory = "/") {
-  return fileOperation(slot, directory || "/", async () => {
-  const d = await req(slot, "GET", `/files/list?directory=${encodeURIComponent(directory || "/")}`, undefined, {}, 9000);
+async function listFilesViaApi(slot, directory = "/", timeoutMs = 9000) {
+  const d = await req(slot, "GET", `/files/list?directory=${encodeURIComponent(directory || "/")}`, undefined, {}, timeoutMs);
   const list = Array.isArray(d) ? d : (d?.data || []);
   return list.map((item) => {
     const a = item?.attributes || item || {};
@@ -969,7 +968,10 @@ async function listFiles(slot, directory = "/") {
       size: a.size,
     };
   });
-  }, async remote => (await sftpTransport.list(slot, remote)).map(item => ({
+}
+
+async function listFiles(slot, directory = "/") {
+  return fileOperation(slot, directory || "/", () => listFilesViaApi(slot, directory), async remote => (await sftpTransport.list(slot, remote)).map(item => ({
     name: item.name,
     path: `${remote.replace(/\/$/, "")}/${item.name}`.replace(/\/+/g, "/"),
     type: item.type === "d" ? "directory" : "file",
@@ -986,6 +988,55 @@ async function readFile(slot, filePath, timeoutMs = 9000) {
 async function readFileViaApi(slot, filePath, timeoutMs = 9000) {
   return req(slot, "GET", `/files/contents?file=${encodeURIComponent(filePath)}`,
     undefined, { Accept: "text/plain" }, timeoutMs);
+}
+
+function controlPath(value, allowRoot = false) {
+  const remote = "/" + String(value || "").replace(/^\/+/, "");
+  if ((!allowRoot && remote === "/") || remote.includes("\\") || remote.includes("\0") ||
+      remote.split("/").some(part => part === "." || part === "..")) {
+    throw new Error("Caminho remoto inválido para consulta de controle.");
+  }
+  return remote;
+}
+
+function controlApiFirst(slot) {
+  return slot?.provider === "enzonic" && String(slot.deployTransport || "auto").toLowerCase() === "auto";
+}
+
+async function readControlFile(slot, filePath, timeoutMs = 2600) {
+  const remote = controlPath(filePath);
+  if (!controlApiFirst(slot)) return readFile(slot, remote, timeoutMs);
+  try { return await readFileViaApi(slot, remote, timeoutMs); }
+  catch (error) {
+    if (!isTransientProviderError(error)) throw error;
+    return readFile(slot, remote, timeoutMs);
+  }
+}
+
+async function listControlFiles(slot, directory = "/") {
+  const remote = controlPath(directory, true);
+  if (!controlApiFirst(slot)) return listFiles(slot, remote);
+  try { return await listFilesViaApi(slot, remote, 5500); }
+  catch (error) {
+    if (!isTransientProviderError(error)) throw error;
+    return listFiles(slot, remote);
+  }
+}
+
+async function writeControlFile(slot, filePath, content) {
+  const remote = controlPath(filePath);
+  if (!controlApiFirst(slot)) return writeFile(slot, remote, content);
+  try {
+    return await writeFile({ ...slot, deployTransport: "api" }, remote, content);
+  } catch (error) {
+    if (!isTransientProviderError(error)) throw error;
+    // Um timeout na resposta do POST não prova que a gravação falhou.
+    // Confirme os bytes antes de tentar o transporte alternativo.
+    try {
+      if (await readFileViaApi(slot, remote, 5500) === String(content ?? "")) return true;
+    } catch {}
+    return writeFile(slot, remote, content);
+  }
 }
 
 async function writeFile(slot, filePath, content) {
@@ -1284,6 +1335,9 @@ module.exports = {
   deployZip,
   listFiles,
   readFile,
+  listControlFiles,
+  readControlFile,
+  writeControlFile,
   writeFile,
   writeFileBuffer,
   ensureRemoteDirectory,

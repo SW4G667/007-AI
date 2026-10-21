@@ -244,6 +244,13 @@ function publicHostingError(error) {
   const message = String(error?.message || "");
   if (status >= 500 || code === "HOST_PROVIDER_UNAVAILABLE" || code === "HOST_PROVIDER_TIMEOUT") return "O painel da hospedagem está indisponível ou demorou a responder. Aguarde e tente novamente neste pedido; o pagamento aprovado continua registrado.";
   if (code === "HOST_CAPACITY_EXCEEDED") return "A hospedagem está sem capacidade disponível. Avise o suporte.";
+  if (code === "HOST_OCCUPIED_BY_OTHER_PROCESS") return "O servidor já executa outro processo e não confirmou o supervisor Valtrex. O suporte precisa liberar ou migrar essa instância.";
+  if (code === "HOST_STARTUP_UNVERIFIED") return "A hospedagem não confirmou o comando de inicialização. Aguarde alguns segundos e tente novamente neste pedido.";
+  if (code === "HOST_SUPERVISOR_NOT_RUNNING") return "O servidor está ligado, mas ainda executa apenas o arquivo de espera. O suporte precisa concluir a configuração.";
+  if (code === "HOST_RAM_INSUFFICIENT") return "A memória disponível no servidor não comporta este bot. Avise o suporte.";
+  if (code === "HOST_DISK_INSUFFICIENT" || code === "HOST_DISK_FULL") return "O servidor está sem espaço em disco suficiente. Avise o suporte.";
+  if (code === "HOST_FILE_TRANSPORT_MISSING") return "A hospedagem não disponibilizou o envio de arquivos. O suporte precisa corrigir o acesso ao servidor.";
+  if (code === "HOST_SLOT_NOT_CONFIGURED") return "Não há servidor com a linguagem necessária para este produto. Avise o suporte.";
   if (code === "SHARDCLOUD_TOKEN_MISSING") return "A hospedagem ainda não foi configurada. Avise o suporte.";
   if (status === 401 || /AUTH_FAILED|MCP_SCOPED_TOKEN/.test(code)) return "Não foi possível autenticar a hospedagem. Avise o suporte.";
   if (status === 403) return "A hospedagem recusou a operação. O suporte precisa verificar as permissões e o plano.";
@@ -2216,6 +2223,7 @@ if (detectedLanguage === "python") {
           const capability = providerCapabilities.describePterodactyl(check.slot, check.info);
           const admission = providerCapabilities.admitPterodactyl(capability, { runtime: wantedLanguage, ramMb });
           if (!admission.ok) {
+            lastError = Object.assign(new Error(`O slot ${check.slot.slot} não passou na verificação de capacidade.`), { code: admission.code });
             providerErrors.push(`${hostProvider}#${check.slot.slot}: ${admission.code}`);
             continue;
           }
@@ -2226,6 +2234,7 @@ if (detectedLanguage === "python") {
           const reservationKnown = reserved.every(app => Number(app.ram) > 0);
           const reservedMb = reserved.reduce((sum, app) => sum + Number(app.ram || 0), 0);
           if (limitMb > 0 && (!reservationKnown || Math.max(usedMb, reservedMb) + ramMb + 256 > limitMb)) {
+            lastError = Object.assign(new Error(`O slot ${check.slot.slot} não tem reserva de RAM livre para este bot.`), { code: "HOST_RAM_INSUFFICIENT" });
             providerErrors.push(`${hostProvider}#${check.slot.slot}: RAM disponível insuficiente`);
             continue;
           }
