@@ -19,6 +19,17 @@
       "passed": 13,
       "failed": 0,
       "log": "/tmp/zenyx-buxx-r52-test.log"
+    },
+    "manager_python": {
+      "command": "python -m unittest discover -s tests -p test_*.py",
+      "passed": 23,
+      "failed": 0,
+      "log": "/tmp/zenyx-manager-python-r52-test.log"
+    },
+    "buxx_native_dependencies": {
+      "command": "npm ci --no-audit --no-fund",
+      "completed": true,
+      "native_scripts_enabled": true
     }
   },
   "remote": {
@@ -47,5 +58,10 @@
     "XSystems file API unavailable",
     "SFTP inaccessible from this execution environment",
     "XSystems server currently runs the Manager and cannot safely be repurposed until it is migrated"
-  ]
+  ],
+  "github_ci": {
+    "branch": "zenyx-manager-r52",
+    "run_id": 39558248238,
+    "status": "success"
+  }
 }

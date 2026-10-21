@@ -12,7 +12,7 @@
 
 ## Testes locais
 
-Os resultados completos estão em `R52-VERIFICACAO.json`. Foram executadas as suítes de Node do Manager, `pytest` do Sallers e `node --test` do Buxx. Há testes de regressão para rota de produto, SFTP sem API de arquivos, nome no recibo e fallback de emoji da DM. Estes testes simulam o Discord e a hospedagem; não equivalem a uma compra ou conexão real com o gateway.
+Os resultados completos estão em `R52-VERIFICACAO.json`. Passaram 139 testes Node e 23 Python do Manager, 152 testes do Sallers e 13 do Buxx. A instalação `npm ci` do Buxx também completou com scripts nativos habilitados. O workflow privado do GitHub, execução `39558248238`, passou. Há testes de regressão para rota de produto, SFTP sem API de arquivos, nome no recibo e fallback de emoji da DM. Estes testes simulam o Discord e a hospedagem; não equivalem a uma compra ou conexão real com o gateway.
 
 ## Provas de acesso real aos provedores
 
