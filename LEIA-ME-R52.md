@@ -6,7 +6,7 @@ Este pacote contém o Manager, as fontes completas do ValtrexSallers (Python) e 
 
 1. Faça backup da instalação atual do Manager. Instale o Manager em um serviço **separado** das instâncias usadas para os bots.
 2. Extraia o ZIP completo somente no host privado do Manager. Preserve `.env`, `config.json` e `databases/` ao atualizar uma instalação em produção.
-3. Troque a chave Client API Enzonic no `.env` do Manager: as duas chaves disponíveis foram recusadas com HTTP 401 no teste de 21/10/2026. Valide a chave com `/api/client/servers/{identifier}` antes de aceitar pedidos.
+3. Mantenha as chaves Enzonic originais do seu `.env`: após restaurá-las, a Client API dos dois servidores respondeu HTTP 200. Teste também as rotas de arquivos antes de aceitar pedidos; a leitura do manifesto no slot 1 alternou entre timeout e HTTP 502 nesta execução.
 4. Configure o segundo servidor Enzonic com egg Python antes de habilitá-lo para Sallers. O slot 2 atual está marcado como JavaScript e não é selecionado para um ZIP Python.
 5. Libere SFTP TCP/2022 do host do Manager para `eu4-node.xsystemshosting.com`. Nesta execução a conexão direta foi recusada e o túnel HTTP não completou o handshake SSH. Teste uma listagem SFTP e a gravação de um arquivo temporário antes de aceitar pedidos Buxx.
 6. O único servidor XSystems visto pela API está **ligado** e as capturas mostram o Manager nele. A R52 recusa substituir o processo ativo por um supervisor de bots. Migre/desligue o Manager antigo desse servidor antes de dedicá-lo ao Buxx.

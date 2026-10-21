@@ -18,14 +18,16 @@ Os resultados completos estão em `R52-VERIFICACAO.json`. Passaram 139 testes No
 
 | Verificação | Resultado |
 | --- | --- |
-| Enzonic slot 1, Client API | HTTP 401 |
-| Enzonic slot 2, Client API | HTTP 401 |
+| Enzonic slot 1, Client API com credencial do `.env` original | HTTP 200; Python, ligado |
+| Enzonic slot 1, API de arquivos | Listagem HTTP 200; leitura do manifesto apresentou timeout/HTTP 502 |
+| Enzonic slot 2, Client API com credencial do `.env` original | HTTP 200; JavaScript, desligado |
+| Enzonic slot 2, API de arquivos/SFTP | Client API instável; preflight SFTP não completou |
 | XSystems, Client API de conta/servidor/recursos | HTTP 200; 1 servidor, ligado, imagem Node.js 24 |
 | XSystems, rotas de startup/arquivos/console | HTTP 404 |
 | XSystems, SFTP direto | Conexão TCP recusada |
 | XSystems, SFTP via proxy HTTP | CONNECT 200; handshake SSH expirou |
 
-Não foram enviados arquivos nem alterados processos nos servidores. Não foi possível verificar um bot conectado ao Discord, iniciar dois bots em paralelo, reiniciar um bot real, consultar logs remotos ou medir isolamento de CPU/RAM por bot. A infraestrutura live ainda tem bloqueios críticos: Enzonic 401, XSystems sem transporte de arquivos alcançável e XSystems atualmente ocupado pelo Manager.
+Não foram enviados arquivos nem alterados processos nos servidores. Não foi possível verificar um bot conectado ao Discord, iniciar dois bots em paralelo, reiniciar um bot real, consultar logs remotos ou medir isolamento de CPU/RAM por bot. A infraestrutura live ainda tem bloqueios críticos: leitura instável de arquivos na Enzonic, XSystems sem transporte de arquivos alcançável e XSystems atualmente ocupado pelo Manager.
 
 ## Limitações
 

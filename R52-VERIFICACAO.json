@@ -34,11 +34,18 @@
   },
   "remote": {
     "enzonic_slot_1": {
-      "client_api_http": 401,
+      "client_api_http": 200,
+      "state": "running",
+      "runtime": "python",
+      "file_list_http": 200,
+      "manifest_read": "timeout_or_http_502",
       "deploy_tested": false
     },
     "enzonic_slot_2": {
-      "client_api_http": 401,
+      "client_api_http": 200,
+      "state": "offline",
+      "runtime": "javascript",
+      "file_preflight": "failed",
       "deploy_tested": false
     },
     "xsystem_slot_1": {
@@ -54,7 +61,8 @@
   "real_discord_bot_start_tested": false,
   "real_discord_purchase_tested": false,
   "limitations": [
-    "Enzonic API keys denied",
+    "Enzonic slot 1 manifest read timed out or returned HTTP 502",
+    "Enzonic slot 2 is JavaScript and not eligible for Sallers Python",
     "XSystems file API unavailable",
     "SFTP inaccessible from this execution environment",
     "XSystems server currently runs the Manager and cannot safely be repurposed until it is migrated"
