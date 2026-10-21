@@ -827,6 +827,10 @@ async function deploy(slot, zipPath, { appKey, language, entrypoint, ramMb = 0, 
       throw error;
     }
 
+    // O contêiner pode ter sido iniciado por outro processo durante o upload.
+    // Reconfirme antes de adicionar a aplicação ao manifesto de execução.
+    await assertContainerAvailable(slot, lang);
+
     // O manifesto vem ANTES do start do container. Assim, se o host estava
     // desligado, o supervisor já encontra o bot assim que o terminal abre.
     await withKeyLock(manifestLockKey(slot), async () => {
