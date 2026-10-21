@@ -47,6 +47,25 @@ test('credencial XSystems explícita no env prevalece sobre registro antigo',()=
  assert.equal(slot.token,'updated-fixture');
  assert.equal(slot.runtime,'javascript');
 });
+test('contêiner ligado sem supervisor confirmado recusa alteração em Enzonic e XSystems',async()=>{
+ const shared=load('src/functions/sharedPteroApps.js',{'./pterodactyl.js':{
+  getResources:async()=>({state:'running'}),
+  readFile:async()=>{throw Object.assign(Error('arquivo ausente'),{statusCode:404})},
+ }});
+ for(const provider of ['enzonic','xsystem']){
+  await assert.rejects(shared.assertContainerAvailable({provider,slot:1},provider==='enzonic'?'python':'javascript'),error=>error.code==='HOST_OCCUPIED_BY_OTHER_PROCESS');
+ }
+});
+test('contêiner desligado ou com supervisor confirmado pode receber bot',async()=>{
+ let state='offline';
+ const shared=load('src/functions/sharedPteroApps.js',{'./pterodactyl.js':{
+  getResources:async()=>({state}),
+  readFile:async()=>JSON.stringify({at:Date.now(),version:12,runtime:'python',apps:[]}),
+ }});
+ assert.equal((await shared.assertContainerAvailable({provider:'enzonic',slot:1},'python')).state,'offline');
+ state='running';
+ assert.equal((await shared.assertContainerAvailable({provider:'enzonic',slot:1},'python')).state,'running');
+});
 test('sincronização de emojis respeita Retry-After sem repetir chamadas bloqueadas',async()=>{
  const os=require('os'),root=fs.mkdtempSync(path.join(os.tmpdir(),'vtx-emojis-'));try{fs.mkdirSync(path.join(root,'assets'));fs.copyFileSync(path.join(__dirname,'../database/emojis/assets/settings.png'),path.join(root,'assets/settings.png'));let calls=0;const {syncEmojis}=require('../src/functions/emojis');const options={assetsPath:path.join(root,'assets'),dbPath:path.join(root,'emojis.json'),statePath:path.join(root,'state.json'),guildId:'222222222222222222',request:async()=>{calls++;return {status:429,headers:{'retry-after':'120'},body:{retry_after:120}}}};await assert.rejects(syncEmojis('unique-dummy-rate-token','123456789012345678',options),/429/);await assert.rejects(syncEmojis('unique-dummy-rate-token','123456789012345678',options),/429/);assert.equal(calls,1)}finally{fs.rmSync(root,{recursive:true,force:true})}
 });
@@ -56,7 +75,7 @@ for(const provider of ['shardcloud','enzonic'])test(`runtime ${provider}: timeou
   './databases.js':{infoapps:{get:()=>info,set:()=>{},delete:()=>{}},geral:{get:()=>null},produto:{get:()=>null},expiracao:{get:()=>null}},
   './shardcloud.js':{getTokenForSlot:()=>({token:'dummy'}),readFile:async()=>{throw error},writeFile:noWrite,setStatus:async()=>{restarts++}},
   './pterodactyl.js':{PROVIDERS:['enzonic'],slotBy:()=>({provider:'enzonic',slot:2}),writeFile:noWrite},
-  './sharedPteroApps.js':{readAppFile:async()=>{throw error},action:async()=>{restarts++},appDir:id=>'/valtrex-apps/'+id},
+  './sharedPteroApps.js':{assertContainerAvailable:async()=>{},readAppFile:async()=>{throw error},action:async()=>{restarts++},appDir:id=>'/valtrex-apps/'+id},
   './sftpTransport.js':{},
  });await assert.rejects(profiles.syncManagedProfile('app'),/Timeout/);assert.equal(writes,0);assert.equal(restarts,0);
 });

@@ -435,6 +435,19 @@ function supervisorHeartbeatFresh(heartbeat, language) {
   return !runtime || runtime === normalizeLanguage(language);
 }
 
+async function assertContainerAvailable(slot, language) {
+  const resources = await ptero.getResources(slot, 2600);
+  if (String(resources?.state || "").toLowerCase() !== "running") return resources;
+  const heartbeat = await readSupervisorHeartbeat(slot);
+  if (supervisorHeartbeatFresh(heartbeat, language)) return resources;
+  // Um contêiner ligado sem supervisor confirmado pode estar executando um
+  // Manager ou bot legado. Nem upload automático nem alteração de startup são
+  // seguros até a migração explícita desse processo.
+  const error = new Error("Servidor ligado sem supervisor Valtrex confirmado. Migre ou desligue o processo existente antes de dedicar o contêiner aos bots gerenciados.");
+  error.code = "HOST_OCCUPIED_BY_OTHER_PROCESS";
+  throw error;
+}
+
 async function waitSupervisorReady(slot, language, timeoutMs = 9000) {
   const started = Date.now();
   let last = null;
@@ -596,6 +609,8 @@ async function ensureSupervisor(slot, language, options = {}) {
     }
   }
 
+  await assertContainerAvailable(slot, lang);
+
   if (lang === "python") await preparePythonEggRequirements(slot);
   await ptero.writeFile(slot, `/${file}`, supervisorSource(lang));
   const resumed = await readSupervisorHeartbeat(slot);
@@ -715,20 +730,7 @@ async function deploy(slot, zipPath, { appKey, language, entrypoint, ramMb = 0, 
   const key = safeKey(appKey);
   const dir = appDir(key);
   const lang = normalizeLanguage(language);
-  if (slot?.provider === "xsystem") {
-    // O único servidor XSystems visível nesta conta executa hoje o Manager.
-    // Não alteramos o arquivo de startup de um processo ativo desconhecido:
-    // isso derrubaria o próprio Manager antes de iniciar o Buxx.
-    const resources = await ptero.getResources(slot, 2600);
-    if (String(resources?.state || "").toLowerCase() === "running") {
-      const supervisor = await readSupervisorHeartbeat(slot);
-      if (!supervisorHeartbeatFresh(supervisor, lang)) {
-        const error = new Error("XSystems está ligado sem supervisor Valtrex. Migre/desligue o Manager antigo neste servidor antes de dedicá-lo ao Buxx.");
-        error.code = "HOST_OCCUPIED_BY_OTHER_PROCESS";
-        throw error;
-      }
-    }
-  }
+  await assertContainerAvailable(slot, lang);
   const main = String(entrypoint || (lang === "python" ? "bot.py" : "index.js")).replace(/^\/+/, "");
   if (!main || main.includes("\\") || main.split("/").some((part) => !part || part === "." || part === "..")) {
     throw new Error("Arquivo principal inválido para hospedagem.");
@@ -1063,5 +1065,6 @@ module.exports = {
   ensureSupervisor,
   preparePythonEggRequirements,
   readSupervisorHeartbeat,
+  assertContainerAvailable,
   waitSupervisorReady,
 };

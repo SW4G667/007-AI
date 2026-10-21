@@ -72,6 +72,7 @@ test('queda do upload compactado não dispara centenas de gravações nem inicia
  const zip=new Zip();zip.addFile('index.js',Buffer.from('console.log("fixture")'));zip.writeZip(file);
  let direct=0,writes=0;
  const shared=load('src/functions/sharedPteroApps.js',{'./pterodactyl.js':{
+  getResources:async()=>({state:'offline'}),
   readFile:async()=>'{"apps":{}}',listFiles:async()=>[],uploadDirectoryAsArchive:async()=>{throw Object.assign(Error('host down'),{statusCode:500,transient:true})},
   uploadDirectoryFromLocal:async()=>{direct++},writeFile:async()=>{writes++},
  }});

@@ -5,21 +5,23 @@
 - Rotas dedicadas: Sallers → Enzonic/Python; Buxx → XSystems/JavaScript. Produtos genéricos deixam de ocupar os dois provedores dedicados.
 - Cliente Pterodactyl aceita SFTP para ler, escrever, listar, confirmar e excluir arquivos quando as rotas de arquivos da Client API não estão disponíveis. O preflight testa a conexão SFTP real antes do upload. Upload de muitos arquivos usa concorrência limitada.
 - Timeout explícito das consultas rápidas deixa de herdar o mínimo global de 15 segundos. O painel lê o heartbeat na pasta da aplicação; estado `Conexão não confirmada` substitui o falso `Erro` quando o processo está ligado sem prova do gateway Discord.
-- XSystems recusa assumir o startup de um contêiner ativo sem supervisor Valtrex. O isolamento por proprietário passou a valer para todos os provedores Pterodactyl compartilhados.
+- Qualquer provedor Pterodactyl recusa upload, sincronização automática e alteração de startup quando o contêiner está ligado sem supervisor Valtrex confirmado. Isso protege o bot legado na Enzonic e o Manager atual na XSystems. O isolamento por proprietário passou a valer para todos os provedores Pterodactyl compartilhados.
 - Sallers: `/painel` duplicado removido; `/panel` e `/botconfig` compactos; entrega em DM reorganizada com emojis personalizados e tentativa Unicode; recibo mostra nome do produto; divisor artificial removido da vitrine de embed normal.
 - Buxx: cartões iniciais compactos, `/painel` duplicado retirado do registro slash, opção ValtrexCloud presente em Mais sistemas, lockfile de dependências corrigido para `npm ci`.
 - Expiração: uma falha no primeiro stop não deixa o bot rodando até a exclusão final; o Manager tenta novamente, com intervalo mínimo de 60 segundos.
 
 ## Testes locais
 
-Os resultados completos estão em `R52-VERIFICACAO.json`. Passaram 139 testes Node e 23 Python do Manager, 152 testes do Sallers e 13 do Buxx. A instalação `npm ci` do Buxx também completou com scripts nativos habilitados. O workflow privado do GitHub, execução `39558248238`, passou. Há testes de regressão para rota de produto, SFTP sem API de arquivos, nome no recibo e fallback de emoji da DM. Estes testes simulam o Discord e a hospedagem; não equivalem a uma compra ou conexão real com o gateway.
+Os resultados completos estão em `R52-VERIFICACAO.json`. Passaram os testes locais do Manager, Sallers e Buxx registrados nesse arquivo. A instalação `npm ci` do Buxx também completou com scripts nativos habilitados. O workflow privado do GitHub, execução `39558873462`, passou antes da proteção adicional de contêiner; uma nova execução será registrada após a publicação. Há testes de regressão para rota de produto, SFTP sem API de arquivos, proteção do contêiner ocupado, nome no recibo e fallback de emoji da DM. Estes testes simulam o Discord e a hospedagem; não equivalem a uma compra ou conexão real com o gateway.
 
 ## Provas de acesso real aos provedores
 
 | Verificação | Resultado |
 | --- | --- |
 | Enzonic slot 1, Client API com credencial do `.env` original | HTTP 200; Python, ligado |
-| Enzonic slot 1, API de arquivos | Listagem HTTP 200; leitura do manifesto apresentou timeout/HTTP 502 |
+| Enzonic slot 1, API de arquivos | Listagem HTTP 200; escrita, leitura e exclusão de um arquivo temporário passaram; leitura do manifesto existente apresentou timeout/HTTP 502 em outras tentativas |
+| Enzonic slot 1, upload pequeno isolado | Arquivo compactado com dois arquivos enviado, extraído, conferido e removido |
+| Enzonic slot 1, ZIP completo do Sallers em pasta isolada | 1.301 arquivos de fonte enviados por archive; entrada principal conferida contra o arquivo local; pasta de teste removida e ausência confirmada em nova listagem |
 | Enzonic slot 2, Client API com credencial do `.env` original | HTTP 200; JavaScript, desligado |
 | Enzonic slot 2, API de arquivos/SFTP | Client API instável; preflight SFTP não completou |
 | XSystems, Client API de conta/servidor/recursos | HTTP 200; 1 servidor, ligado, imagem Node.js 24 |
@@ -27,7 +29,7 @@ Os resultados completos estão em `R52-VERIFICACAO.json`. Passaram 139 testes No
 | XSystems, SFTP direto | Conexão TCP recusada |
 | XSystems, SFTP via proxy HTTP | CONNECT 200; handshake SSH expirou |
 
-Não foram enviados arquivos nem alterados processos nos servidores. Não foi possível verificar um bot conectado ao Discord, iniciar dois bots em paralelo, reiniciar um bot real, consultar logs remotos ou medir isolamento de CPU/RAM por bot. A infraestrutura live ainda tem bloqueios críticos: leitura instável de arquivos na Enzonic, XSystems sem transporte de arquivos alcançável e XSystems atualmente ocupado pelo Manager.
+Os testes de upload usaram somente pastas temporárias separadas no slot 1 da Enzonic. Nenhum processo do bot foi iniciado, reiniciado ou alterado nesses testes. A instalação do Manager dispara sincronização automática após o login; na R52 ela é recusada antes de qualquer escrita se o contêiner ativo não tiver supervisor confirmado. Não foi possível verificar um bot conectado ao Discord, iniciar dois bots em paralelo, reiniciar um bot real, consultar logs remotos ou medir isolamento de CPU/RAM por bot. A infraestrutura live ainda tem bloqueios críticos: a API da Enzonic tem falhas intermitentes, o segundo slot não oferece Python, a XSystems não oferece transporte de arquivos alcançável deste ambiente e seu único contêiner está ocupado pelo Manager.
 
 ## Limitações
 

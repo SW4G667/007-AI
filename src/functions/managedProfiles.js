@@ -562,6 +562,7 @@ async function syncOneUnlocked(id, info, profileKey, { restart = true, forceSour
   const revision = sourceRevision(profileKey);
   const sourceChanged = info.managedSourceRevision !== revision;
   const slot = hostedSlot(info);
+  if (slot) await sharedPteroApps.assertContainerAvailable(slot, profileKey === "sales" ? "python" : "javascript");
   if (profileKey === "sales" && slot?.provider === "enzonic") await sharedPteroApps.preparePythonEggRequirements(slot);
   const provider = String(info.provedor || info.provider || "").toLowerCase();
   if (provider === "shardcloud") {
