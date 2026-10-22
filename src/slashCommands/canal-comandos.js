@@ -29,6 +29,7 @@ const { uploadImageBuffer } = require("../functions/imgbb.js");
 const { createHostedApp } = require("../events/interactionCreate/compras.js");
 const { isAdminUser } = require("../functions/adminAuth.js");
 const { getOwnedAppIds } = require("../functions/appOwnership.js");
+const { isCommandsPanelMessage } = require("../functions/publicPanelIdentity.js");
 
 const activeUploadSessions = new Set();
 let panelPublication = Promise.resolve();
@@ -211,7 +212,7 @@ async function publishCommandsPanel(client, targetChannel) {
   let previous = null;
   if (oldChannelId === targetChannel.id && oldMsgId) {
     previous = await targetChannel.messages?.fetch?.(oldMsgId).catch(() => null);
-    if (previous?.author?.id === client.user.id && !previous.webhookId) {
+    if (previous?.author?.id === client.user.id && !previous.webhookId && isCommandsPanelMessage(previous)) {
       try {
         await previous.edit({ content: null, embeds: [], components: [panel], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
         return previous;
@@ -230,7 +231,9 @@ async function publishCommandsPanel(client, targetChannel) {
     const oldChannel = oldChannelId === targetChannel.id
       ? targetChannel : await client.channels.fetch(oldChannelId).catch(() => null);
     const oldMessage = previous || await oldChannel?.messages?.fetch?.(oldMsgId).catch(() => null);
-    if (oldMessage?.author?.id === client.user.id && !oldMessage.webhookId) {
+    // O ID persistido pode apontar para outra mensagem do Manager. Só remova
+    // um painel antigo se os botões confirmarem que ele é mesmo a central.
+    if (oldMessage?.author?.id === client.user.id && !oldMessage.webhookId && isCommandsPanelMessage(oldMessage)) {
       await oldMessage.delete().catch(() => {});
     }
   }

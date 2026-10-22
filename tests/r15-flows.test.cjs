@@ -99,6 +99,7 @@ test('duração do teste, criação de plano e publicação do painel público r
     if (name === 'discord.js') return require('discord.js');
     if (name.includes('databases')) return { geral, produto, infoapps: empty, perms: empty, carrinhos: empty, expiracao: empty };
     if (name.includes('emojis')) return { getEmoji: () => '✅' };
+    if (name.includes('publicPanelIdentity')) return require('../src/functions/publicPanelIdentity.js');
     if (name.includes('adminAuth')) return { isAdminUser: () => true };
     if (name.includes('secrets')) return { get: () => '', set: () => {}, configured: () => false };
     if (name.includes('keySystem')) return { getProductPlans: () => ({}) };

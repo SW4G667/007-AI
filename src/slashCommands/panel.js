@@ -507,7 +507,8 @@ async function editOrReplacePublicPlan(channel, messageId, profileKey, productId
   const payload = buildPublicPlanPayload(productId);
   if (!payload.components.length) throw new Error("Produto sem banner ou planos para publicar.");
   const previous = messageId ? await channel?.messages?.fetch(messageId).catch(() => null) : null;
-  const owned = Boolean(previous && channel?.client?.user?.id &&
+  const { isProtectedCommandsPanel } = require("../functions/publicPanelIdentity.js");
+  const owned = Boolean(previous && !isProtectedCommandsPanel(previous, channel.id, geral) && channel?.client?.user?.id &&
     String(previous.author?.id || "") === String(channel.client.user.id) && !previous.webhookId);
   if (owned) {
     try { return await previous.edit({ ...payload, content: null, embeds: [] }); }

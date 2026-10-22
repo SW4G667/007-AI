@@ -68,6 +68,8 @@ const secrets = require("../../../src/functions/secrets.js");
 const shardcloudRuntimeRepair = require("../../../src/functions/shardcloudRuntimeRepair.js");
 const { sourceZipPath } = require("../../../src/functions/canonicalSources.js");
 const productHostPolicy = require("../../../src/functions/productHostPolicy.js");
+const hostingPreflight = require("../../functions/hostingPreflight.js");
+const hostingOrder = require("../../functions/hostingOrder.js");
 
 // ================== CONFIG ==================
 const _config = require("../../../databases/config.json");
@@ -242,7 +244,10 @@ function publicHostingError(error) {
   const code = String(error?.code || "");
   const status = Number(error?.status || error?.statusCode || 0);
   const message = String(error?.message || "");
-  if (status >= 500 || code === "HOST_PROVIDER_UNAVAILABLE" || code === "HOST_PROVIDER_TIMEOUT") return "O painel da hospedagem está indisponível ou demorou a responder. Aguarde e tente novamente neste pedido; o pagamento aprovado continua registrado.";
+  if (code === "HOST_PROVIDER_WAF_BLOCKED") return "O firewall da hospedagem bloqueou a conexão antes de validar a API. O responsável pela hospedagem precisa liberar o acesso desta origem no painel de segurança.";
+  if (code === "HOST_CLIENT_API_DENIED") return "A API Client da hospedagem recusou o acesso aos servidores configurados. O suporte precisa corrigir a chave/permissão no painel.";
+  if (code === "HOST_FILE_TRANSPORT_UNAVAILABLE") return "O servidor de arquivos da hospedagem recusou a conexão. O suporte precisa restabelecer a API de arquivos ou o SFTP.";
+  if (status >= 500 || code === "HOST_PROVIDER_UNAVAILABLE" || code === "HOST_PROVIDER_TIMEOUT") return "O painel da hospedagem está indisponível ou demorou a responder. Aguarde e tente novamente.";
   if (code === "HOST_CAPACITY_EXCEEDED") return "A hospedagem está sem capacidade disponível. Avise o suporte.";
   if (code === "HOST_OCCUPIED_BY_OTHER_PROCESS") return "O servidor já executa outro processo e não confirmou o supervisor Valtrex. O suporte precisa liberar ou migrar essa instância.";
   if (code === "HOST_STARTUP_UNVERIFIED") return "A hospedagem não confirmou o comando de inicialização. Aguarde alguns segundos e tente novamente neste pedido.";
@@ -252,8 +257,7 @@ function publicHostingError(error) {
   if (code === "HOST_FILE_TRANSPORT_MISSING") return "A hospedagem não disponibilizou o envio de arquivos. O suporte precisa corrigir o acesso ao servidor.";
   if (code === "HOST_SLOT_NOT_CONFIGURED") return "Não há servidor com a linguagem necessária para este produto. Avise o suporte.";
   if (code === "SHARDCLOUD_TOKEN_MISSING") return "A hospedagem ainda não foi configurada. Avise o suporte.";
-  if (status === 401 || /AUTH_FAILED|MCP_SCOPED_TOKEN/.test(code)) return "Não foi possível autenticar a hospedagem. Avise o suporte.";
-  if (status === 403) return "A hospedagem recusou a operação. O suporte precisa verificar as permissões e o plano.";
+  if (status === 401 || status === 403 || /AUTH_FAILED|MCP_SCOPED_TOKEN/.test(code)) return "Não foi possível autenticar a hospedagem. O suporte precisa verificar a credencial e as permissões do servidor.";
   if (/version .+ not found|versão.*inválida/i.test(message)) return "A versão de execução do projeto não foi aceita. Avise o suporte.";
   if (code === "DISCORD_READY_TIMEOUT") return "O processo iniciou, mas o bot não confirmou conexão com o Discord a tempo. Avise o suporte.";
   if (/PROVISION_TIMEOUT|STATUS_TIMEOUT|ETIMEDOUT|ECONNABORTED/.test(code)) return "A hospedagem não confirmou a inicialização a tempo. Avise o suporte.";
@@ -455,7 +459,7 @@ async function addUsersToCartThread(thread, userIds) {
 
 function addUserApp(userId, appId) {
   const current = safeDbGet(appsuser, userId, []);
-  const arr = Array.isArray(current) ? current : [];
+  const arr = Array.isArray(current) ? [...current] : [];
   const appIdStr = String(appId || "");
   if (appIdStr && !arr.includes(appIdStr)) arr.push(appIdStr);
   safeDbSet(appsuser, userId, arr);
@@ -975,14 +979,62 @@ async function addProgressLine(interaction, linesArray, line, force = false) {
   try {
     await interaction.editReply(
       makePanel({
-        title: "Progresso da hospedagem",
-        description: linesArray.slice(-12).join("\n"),
-        footer: isError ? "-# Inicialização não concluída • consulte o motivo acima" : "-# Preparando seu bot, aguarde alguns instantes",
+        title: isError ? "Hospedagem • atenção" : "Hospedagem • preparando o bot",
+        description: isError ? String(line || "Falha na hospedagem") : `**Etapa atual**\n${line}`,
+        sections: linesArray.length > 1 ? [
+          `**Etapas concluídas**\n${linesArray.slice(0, -1).filter(item => !String(item).includes("❌")).slice(-4).map(item => `✓ ${item}`).join("\n")}`,
+        ] : [],
+        footer: isError ? "-# A aplicação ainda não foi confirmada online" : "-# A confirmação do Discord será verificada após iniciar o processo",
       })
     );
   } catch (e) {
     console.error("Erro editReply progress:", e?.message || e);
   }
+}
+
+function paidCartForOrder(interaction, productId) {
+  const channelId = String(interaction?.channel?.id || "");
+  const cart = channelId ? safeDbGet(carrinhos, channelId, null) : null;
+  return cart && String(cart.buyerId || "") === String(interaction?.user?.id || "") &&
+    String(cart.productId || "") === String(productId || "") &&
+    cartFinalization.isApproved(cart) && !cart.hostedAppId && cart.hostingState !== "deployed" ? cart : null;
+}
+
+function paidCartForSetup(interaction, productId) {
+  const cart = paidCartForOrder(interaction, productId);
+  return hostingOrder.validatePaidSetup(cart, interaction?.user?.id, productId).ok ? cart : null;
+}
+
+async function showHostingFailure(interaction, error, ref, { isFree = false, productId = "" } = {}) {
+  const detail = publicHostingError(error);
+  const cart = isFree ? null : paidCartForOrder(interaction, productId);
+  const retrySafe = error?.noRemoteWrite === true && cart?.hostingState !== "deploying";
+  if (cart) {
+    safeDbSet(carrinhos, interaction.channel.id, hostingOrder.afterHostingFailure(cart, error));
+  }
+  const retryableTrial = isFree && retrySafe;
+  const nextStep = cart
+    ? retrySafe
+      ? "**Seu pagamento aprovado continua registrado.** Após a hospedagem voltar, reenvie os dados neste mesmo pedido sem nova cobrança."
+      : "**Seu pagamento aprovado continua registrado.** A tentativa pode ter enviado arquivos ao servidor. Informe o código ao suporte para verificar a aplicação antes de um novo envio."
+    : retryableTrial
+      ? "Nenhuma aplicação foi enviada ao servidor. Volte ao painel de teste para tentar novamente após a hospedagem responder."
+      : isFree
+        ? "O suporte precisa conferir a tentativa antes de liberar outro teste."
+        : "O suporte precisa conferir este pedido antes de outra tentativa.";
+  const rows = cart && retrySafe ? [new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`${interaction.user.id}_${productId}_enviarbuteco`)
+      .setLabel(["HOST_CLIENT_API_DENIED", "HOST_PROVIDER_WAF_BLOCKED"].includes(error?.code) ? "Reenviar após correção" : "Tentar hospedagem novamente")
+      .setEmoji("🔄")
+      .setStyle(ButtonStyle.Secondary)
+  )] : [];
+  await interaction.editReply(makePanel({
+    title: isFree ? "Teste • hospedagem pendente" : "Aplicação • hospedagem pendente",
+    description: detail,
+    sections: [nextStep, `**Código para suporte:** \`${ref}\``],
+    rows,
+    footer: "-# O bot só será mostrado como online após confirmação da conexão ao Discord",
+  })).catch(() => {});
 }
 
 async function safeDeferUpdate(btn) {
@@ -1744,11 +1796,21 @@ async function createHostedAppUnlocked({
   durationDays = 30,
   durationMinutes = null,
   planLabel = "Mensal",
+  requireApprovedCart = false,
 }) {
   let progress = [];
   let outZipPath = null;
+  let remoteWriteAttempted = false;
 
   try {
+    // Reconfirma dentro do lock: dois cliques no mesmo pedido nunca podem
+    // criar duas aplicações nem transformar uma falha da hospedagem em cobrança.
+    if (requireApprovedCart && !paidCartForSetup(interaction, productId)) {
+      const payload = makeSimpleReply(["Este pedido não está liberado para outro envio. Confira o pagamento e a Central de Comando; se uma hospedagem falhou após o envio de arquivos, informe o código ao suporte para revisão."], true);
+      if (interaction.deferred || interaction.replied) await interaction.editReply(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+      return { ok: false, reason: "order_not_ready" };
+    }
     const validatedName = validateHostedAppName(nome);
     if (!validatedName.ok) {
       if (!interaction.replied && !interaction.deferred) {
@@ -2083,9 +2145,27 @@ if (detectedLanguage === "python") {
       let appId = "";
       let hostingProvider = "shardcloud";
       let providerSlot = 1;
+      let preflightError = null;
       const providerErrors = [];
       let shardAppAlreadyCreated = false;
       let shardCapacityReached = false;
+
+      function beginRemoteWrite() {
+        if (!remoteWriteAttempted && requireApprovedCart) {
+          const channelId = String(interaction.channel?.id || "");
+          const cart = paidCartForSetup(interaction, productId);
+          if (!channelId || !cart) {
+            throw Object.assign(new Error("Este pedido precisa de revisão antes de outro envio."), { code: "HOST_ORDER_REVIEW_REQUIRED" });
+          }
+          // Persist before touching a remote server. If the Manager restarts
+          // mid-upload, the approved order remains locked for reconciliation.
+          carrinhos.set(channelId, hostingOrder.afterHostingStart(cart));
+          if (safeDbGet(carrinhos, `${channelId}.hostingState`, "") !== "deploying") {
+            throw Object.assign(new Error("Não foi possível salvar o estado do pedido."), { code: "HOST_ORDER_STATE_SAVE_FAILED" });
+          }
+        }
+        remoteWriteAttempted = true;
+      }
 
       for (const c of candidates) {
         let candidateRemoteId = "";
@@ -2094,6 +2174,7 @@ if (detectedLanguage === "python") {
           await addProgressLine(interaction, progress, "Enviando aplicação para a hospedagem...", true);
 
           const zipBuffer = fs.readFileSync(outZipPath);
+          beginRemoteWrite();
           const created = await shardcloud.createAppFromZip(zipBuffer, {
             token: c.token,
             filename: sourceZipName || path.basename(outZipPath),
@@ -2197,7 +2278,9 @@ if (detectedLanguage === "python") {
             });
             candidateRemoteId = "";
           }
-          if (candidateRemoteId) { shardAppAlreadyCreated = true; break; } // Não duplicar uma aplicação já criada.
+          // Mesmo sem ID retornado, o create remoto pode ter sido aceito antes
+          // de a conexão cair. Outro slot criaria uma segunda aplicação.
+          if (remoteWriteAttempted) { shardAppAlreadyCreated = true; break; }
         }
       }
 
@@ -2210,7 +2293,9 @@ if (detectedLanguage === "python") {
         );
         const slots = enzonicSlots;
         console.log(`[HOST SELECT] ${hostProvider}: ${slots.length} slot(s) compatível(is) para ${wantedLanguage}${shardCapacityReached ? " após limite ShardCloud" : ""}`);
-        const checks = await pterodactyl.preflightSlots(slots, wantedLanguage);
+        const checks = await hostingPreflight.checkSlotsWithRetry(slots, wantedLanguage, pterodactyl.preflightSlots);
+        preflightError = !checks.some(check => check.ok)
+          ? hostingPreflight.preflightFailure(checks, hostProvider) : null;
         for (const check of checks) {
           if (!check.ok) {
             lastError = check.error;
@@ -2240,6 +2325,7 @@ if (detectedLanguage === "python") {
           }
           const localId = crypto.randomUUID();
           try {
+            beginRemoteWrite();
             await sharedPteroApps.deploy(check.slot, outZipPath, {
               appKey: localId, language: wantedLanguage, entrypoint: pterodactylEntrypoint, ramMb,
               ownerId: interaction.user.id,
@@ -2257,18 +2343,14 @@ if (detectedLanguage === "python") {
             lastError = error;
             providerErrors.push(`${hostProvider}#${check.slot.slot}: ${String(error?.message || error).slice(0, 180)}`);
             console.warn(`[${hostProvider.toUpperCase()}] deploy slot ${check.slot.slot}:`, error?.code || error?.statusCode || "ERROR");
-            if (error?.uploadCompleted) break; // Há arquivos no servidor; evitar duplicar a aplicação.
+            if (remoteWriteAttempted) break; // Upload incerto: não gravar em outro slot.
           }
         }
       }
 
-      if (!chosen || !appId) {
-        const summary = providerErrors.join(" | ").slice(0, 1500);
-        const error = new Error(`Falha no deploy pela hospedagem.${summary ? ` ${summary}` : ""}`);
-        error.code = lastError?.code || "HOST_DEPLOY_FAILED";
-        error.status = lastError?.status || lastError?.statusCode;
-        throw error;
-      }
+      hostingPreflight.requireHostingSelection({
+        chosen, appId, preflightError, lastError, providerErrors, remoteWriteAttempted,
+      });
       await addProgressLine(interaction, progress, discordReady ? "Bot conectado ao Discord e verificado com sucesso" : "Aplicação iniciada pela hospedagem com sucesso", true);
 
       try {
@@ -2305,6 +2387,9 @@ if (detectedLanguage === "python") {
         safeDbSet(infoapps, `${appId}.appHostPath`, sharedPteroApps.appDir(appId));
       }
       safeDbSet(infoapps, `${appId}.ram`, ramMb);
+      if (requireApprovedCart && interaction.channel?.id) {
+        safeDbSet(infoapps, `${appId}.orderChannelId`, interaction.channel.id);
+      }
       safeDbSet(infoapps, `${appId}.language`, detectedLanguage);
       safeDbSet(infoapps, `${appId}.entrypoint`, resolvedEntrypoint);
       safeDbSet(infoapps, `${appId}.hostEntrypoint`, hostingProvider === "enzonic" || pterodactyl.PROVIDERS.includes(hostingProvider) ? pterodactylEntrypoint : resolvedEntrypoint);
@@ -2332,6 +2417,27 @@ if (detectedLanguage === "python") {
       safeDbSet(expiracao, `${appId}.botId`, String(botClientId || "desconhecido"));
       safeDbSet(expiracao, `${appId}.avisado`, isFree ? "sim" : "nao");
 
+      if (requireApprovedCart && interaction.channel?.id) {
+        const savedApp = safeDbGet(infoapps, appId, null);
+        const savedExpiry = safeDbGet(expiracao, `${appId}.expiracao`, null);
+        if (!hostingOrder.hasCompleteHostingRecords({
+          appId,
+          ownerId: interaction.user.id,
+          orderChannelId: interaction.channel.id,
+          appMarker: safeDbGet(apps, appId, null),
+          userApps: safeDbGet(appsuser, interaction.user.id, []),
+          appInfo: savedApp,
+          expiresAt: savedExpiry,
+        })) {
+          throw Object.assign(new Error("Os registros da aplicação precisam de revisão."), { code: "HOST_RECORD_INCOMPLETE" });
+        }
+        const cart = paidCartForOrder(interaction, productId);
+        if (!cart || cart.hostingState !== "deploying") {
+          throw Object.assign(new Error("O pedido mudou durante a hospedagem."), { code: "HOST_ORDER_REVIEW_REQUIRED" });
+        }
+        carrinhos.set(interaction.channel.id, hostingOrder.afterHostingSuccess(cart, appId));
+      }
+
       await addProgressLine(interaction, progress, "Dados salvos com sucesso");
 
       // ── Atribuir cargo de cliente ──────────────────────────────────────────
@@ -2358,7 +2464,9 @@ if (detectedLanguage === "python") {
       await interaction.editReply(
         makePanel({
           title: isFree ? "Bot de teste enviado" : "Bot enviado com sucesso",
-          description: progress.join("\n"),
+          description: discordReady
+            ? "A hospedagem iniciou a aplicação e a conexão com o Discord foi confirmada."
+            : "A hospedagem iniciou a aplicação. A conexão com o Discord ainda está sendo confirmada.",
           sections: [
             [
               `**Nome:** ${validatedName.value || "—"}`,
@@ -2464,16 +2572,9 @@ if (detectedLanguage === "python") {
       return { ok: true, appId };
     } catch (err) {
       const ref = `HST-${Date.now().toString(36).toUpperCase()}`;
-      console.log(`[${ref}] Erro ao upar o bot${isFree ? " (free)" : ""}:`, err);
-      try {
-        const detail = publicHostingError(err);
-        await addProgressLine(
-          interaction,
-          progress,
-          `${getEmoji("wrong") || "❌"} Não foi possível iniciar o bot em nenhum servidor disponível.\nMotivo: ${detail}\nCódigo: \`${ref}\``,
-          true
-        );
-      } catch {}
+      console.warn(`[${ref}] Hospedagem não concluída:`, err?.code || "HOST_DEPLOY_FAILED", Number(err?.status || err?.statusCode || 0));
+      if (!remoteWriteAttempted) err.noRemoteWrite = true;
+      await showHostingFailure(interaction, err, ref, { isFree, productId });
       try {
         if (outZipPath && fs.existsSync(outZipPath)) fs.unlinkSync(outZipPath);
       } catch {}
@@ -2481,16 +2582,9 @@ if (detectedLanguage === "python") {
     }
   } catch (err) {
     const ref = `HST-${Date.now().toString(36).toUpperCase()}`;
-    console.log(`[${ref}] Erro ao upar o bot${isFree ? " (free)" : ""}:`, err);
-    try {
-      const detail = publicHostingError(err);
-      await addProgressLine(
-        interaction,
-        progress,
-        `${getEmoji("wrong") || "❌"} Não foi possível concluir a hospedagem.\nMotivo: ${detail}\nCódigo: \`${ref}\``,
-        true
-      );
-    } catch {}
+    console.warn(`[${ref}] Hospedagem não concluída:`, err?.code || "HOST_DEPLOY_FAILED", Number(err?.status || err?.statusCode || 0));
+    if (!remoteWriteAttempted) err.noRemoteWrite = true;
+    await showHostingFailure(interaction, err, ref, { isFree, productId });
     try {
       if (outZipPath && fs.existsSync(outZipPath)) fs.unlinkSync(outZipPath);
     } catch {}
@@ -3254,6 +3348,9 @@ module.exports = {
           if (interaction.user.id !== ownerId) return safeDeferUpdate(interaction);
 
           const ide = parts[1];
+          if (!paidCartForSetup(interaction, ide)) {
+            return interaction.reply({ content: "Este pedido não está liberado para outro envio. Confira a Central de Comando ou informe ao suporte o código da tentativa pendente.", flags: MessageFlags.Ephemeral });
+          }
           const modal = new ModalBuilder()
             .setCustomId(`${ide}_modalenvbuteco`)
             .setTitle("Hospedar Aplicação");
@@ -3296,7 +3393,13 @@ module.exports = {
           const botToken = interaction.fields.getTextInputValue("token");
           const id = interaction.customId.split("_")[0];
 
+          const approvedCart = paidCartForSetup(interaction, id);
+          if (!approvedCart) {
+            return interaction.reply({ content: "Este pedido não está liberado para outro envio. Confira a Central de Comando ou informe ao suporte o código da tentativa pendente.", flags: MessageFlags.Ephemeral });
+          }
+
           const selectedPlan = getSelectedPlan(interaction.channel.id, id);
+          const paidDays = Number(approvedCart.planDays);
 
           await createHostedApp({
             interaction,
@@ -3306,9 +3409,10 @@ module.exports = {
             serverId,
             botToken,
             isFree: false,
-            durationDays: selectedPlan.days,
+            durationDays: Number.isFinite(paidDays) && paidDays > 0 ? paidDays : selectedPlan.days,
             durationMinutes: null,
-            planLabel: selectedPlan.label,
+            planLabel: String(approvedCart.planLabel || selectedPlan.label || "Mensal"),
+            requireApprovedCart: true,
           });
 
           return;

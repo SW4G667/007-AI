@@ -68,7 +68,7 @@ const { handleTesteGratisInteractions } = require("../../../src/slashCommands/te
 function safePanelHostError(error) {
   const rawStatus = Number(error?.status ?? error?.response?.status ?? 0);
   const status = Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus <= 599 ? rawStatus : null;
-  const allowedCodes = new Set(["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "HOST_STOP_UNCONFIRMED", "HOST_APP_NOT_FOUND"]);
+  const allowedCodes = new Set(["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "HOST_PROVIDER_TIMEOUT", "HOST_PROVIDER_UNAVAILABLE", "HOST_STOP_UNCONFIRMED", "HOST_APP_NOT_FOUND"]);
   const candidate = String(error?.code || "").toUpperCase();
   const code = allowedCodes.has(candidate) ? candidate : "HOST_QUERY_FAILED";
   return { code, status };
@@ -80,6 +80,93 @@ function panelFailureDescription(reference) {
 
 function panelFailure(error, reference) {
   return { description: panelFailureDescription(reference), log: safePanelHostError(error) };
+}
+
+// The container resource endpoint describes a shared server, not the Discord
+// connection of one application. A fresh heartbeat from that application's
+// Bot ID is direct evidence of a ready Discord client. If either probe is
+// unavailable, keep the result uncertain instead of reporting a bot failure.
+function resolvePanelRuntime({
+  mappingError = false,
+  provider = "",
+  hasPteroSlot = false,
+  statusData = null,
+  statusValue = "unknown",
+  heartbeatOnline = false,
+  persistedRuntime = "",
+  persistedAt = 0,
+  hostProbeFailed = false,
+  now = Date.now(),
+} = {}) {
+  const state = String(statusValue || "unknown").toLowerCase();
+  const savedState = String(persistedRuntime || "").toLowerCase();
+  const hosted = hasPteroSlot || provider === "shardcloud";
+  const explicitlyStopped = ["offline", "stopped", "stopping"].includes(state);
+  const explicitlyFailed = ["error", "failed", "crashed", "exited"].includes(state);
+  const hostRunning = ["running", "online", "started", "starting"].includes(state);
+  const recentlyStarting = savedState === "starting" && Number(persistedAt) > 0 &&
+    now >= Number(persistedAt) && now - Number(persistedAt) < 90000;
+  const lastOnline = savedState === "online" && Number(persistedAt) > 0
+    ? `; último registro online <t:${Math.floor(Number(persistedAt) / 1000)}:R>` : "";
+
+  let runtimeState = "unavailable";
+  let runtimeDetail = "estado da hospedagem não confirmado agora";
+  if (mappingError) {
+    runtimeState = "error";
+    runtimeDetail = "vínculo da hospedagem inválido; contate o suporte";
+  } else if (hosted) {
+    if (explicitlyStopped) {
+      runtimeState = "offline";
+      runtimeDetail = "";
+    } else if (explicitlyFailed) {
+      runtimeState = "error";
+      runtimeDetail = "processo encerrado na hospedagem";
+    } else if (heartbeatOnline) {
+      // A leitura precisa ser recente e vinculada ao Bot ID; o chamador valida
+      // isso com botHealth.checkHeartbeat antes de chegar aqui.
+      runtimeState = "online";
+      runtimeDetail = "conexão com o Discord confirmada";
+    } else if (state === "starting" || (hostRunning && recentlyStarting)) {
+      runtimeState = "starting";
+      runtimeDetail = "aguardando confirmação da conexão com o Discord";
+    } else if (hostRunning) {
+      runtimeState = "unconfirmed";
+      runtimeDetail = "processo ativo; aguardando heartbeat recente desta aplicação";
+    } else if (recentlyStarting) {
+      runtimeState = "starting";
+      runtimeDetail = "inicialização solicitada; aguardando resposta da hospedagem";
+    } else {
+      runtimeState = "unavailable";
+      runtimeDetail = `${hostProbeFailed ? "hospedagem indisponível para consulta" : "estado da hospedagem não confirmado agora"}${lastOnline}`;
+    }
+  } else if (pterodactyl.PROVIDERS.includes(provider)) {
+    runtimeState = "error";
+    runtimeDetail = "servidor da aplicação não pôde ser resolvido";
+  } else if (explicitlyStopped) {
+    runtimeState = "offline";
+    runtimeDetail = "";
+  } else if (explicitlyFailed) {
+    runtimeState = "error";
+    runtimeDetail = "processo encerrado na hospedagem";
+  } else if (state === "starting") {
+    runtimeState = "starting";
+    runtimeDetail = "aguardando confirmação da conexão com o Discord";
+  } else if (hostRunning) {
+    runtimeState = "unconfirmed";
+    runtimeDetail = "sem confirmação recente do Discord";
+  } else {
+    runtimeDetail = `${hostProbeFailed ? "hospedagem indisponível para consulta" : "estado da hospedagem não confirmado agora"}${lastOnline}`;
+  }
+
+  // Keep Start conservative when a previous online process cannot be queried.
+  // Neither this UI hint nor a persisted state is proof of current Discord
+  // connectivity; only runtimeState === online means confirmed above.
+  const hostUnknown = !statusData || state === "unknown";
+  const processRunning = !mappingError && !explicitlyStopped && !explicitlyFailed && (
+    hostRunning || runtimeState === "online" ||
+    (hostUnknown && ["online", "starting"].includes(savedState))
+  );
+  return { runtimeState, runtimeDetail, processRunning };
 }
 
 module.exports = {
@@ -1739,6 +1826,7 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
       if (value === "online") return "🟢 **Online**";
       if (value === "starting") return "🟡 **Iniciando**";
       if (value === "unconfirmed") return "🟡 **Conexão não confirmada**";
+      if (value === "unavailable") return "🟡 **Consulta indisponível**";
       if (value === "error") return "🔴 **Erro**";
       return "⚪ **Offline**";
     }
@@ -1874,7 +1962,7 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
         // do heartbeat têm timeouts curtos e independentes. Mesmo se a Enzonic
         // estiver lenta/fora do ar, o usuário recebe o painel com estado em cache
         // em vez de ficar preso no card "Carregando aplicação".
-        const hostPromise = pterodactyl.getResources(pteroSlot, 1500)
+        const hostPromise = pterodactyl.getResources(pteroSlot, 2600)
           .then((r) => {
             let state = String(r?.state || "unknown").toLowerCase();
             const hasUptime = r?.resources && (r.resources.uptime_seconds !== undefined || r.resources.uptime !== undefined);
@@ -1942,7 +2030,6 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
       const expText = expTimestamp > 0 ? `<t:${expTimestamp}:f> (<t:${expTimestamp}:R>)` : "Permanente";
 
       const statusValue = String(status?.status || status?.state || "unknown").toLowerCase();
-      const hostProcessRunning = ["running", "starting"].includes(statusValue);
       let tokenRejected = false;
 
       const botId = String(
@@ -1953,55 +2040,23 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
       const heartbeatOnline = !!botId && botHealth.checkHeartbeat(heartbeatRaw, botId);
       const persistedRuntime = String(safeDbGet(infoapps, `${appId}.runtimeState`, "") || "").toLowerCase();
       const persistedAt = Number(safeDbGet(infoapps, `${appId}.runtimeStateAt`, 0) || 0);
-      const recentlyStarting = persistedRuntime === "starting" && Date.now() - persistedAt < 90000;
-      const pteroProvider = pterodactyl.PROVIDERS.includes(getSavedProvider(appId));
-
-      let runtimeState = "offline";
-      let runtimeDetail = "";
-      if (mappingError) {
-        runtimeState = "error";
-        runtimeDetail = "vínculo da hospedagem inválido; contate o suporte";
-      } else if (pteroSlot || getSavedProvider(appId) === "shardcloud") {
-        if (!statusData) {
-          // Sem resposta atual do host não exibimos Online, mesmo que o último
-          // estado persistido tenha sido Online. Isso preserva a regra de fonte
-          // de verdade: Online exige confirmação atual do host + heartbeat.
-          runtimeState = recentlyStarting ? "starting" : "error";
-          runtimeDetail = recentlyStarting
-            ? "inicialização registrada localmente; hospedagem não respondeu à consulta rápida"
-            : `status não confirmado agora${hostProbeError ? "; hospedagem indisponível para consulta" : ""}`;
-        } else if (["offline", "stopped", "stopping"].includes(statusValue)) {
-          runtimeState = "offline";
-        } else if (hostProcessRunning && heartbeatOnline) {
-          runtimeState = "online";
-          // Atualiza somente com prova real de gateway Discord.
-          safeDbSet(infoapps, `${appId}.runtimeState`, "online");
-          safeDbSet(infoapps, `${appId}.runtimeStateAt`, Date.now());
-          safeDbSet(infoapps, `${appId}.lastReadyAt`, Date.now());
-        } else if (statusValue === "starting" || (statusValue === "running" && recentlyStarting)) {
-          runtimeState = "starting";
-          runtimeDetail = "aguardando confirmação da conexão com o Discord";
-        } else if (hostProcessRunning) {
-          runtimeState = "unconfirmed";
-          runtimeDetail = "sem heartbeat recente desta aplicação no Discord";
-        } else {
-          runtimeState = "error";
-          runtimeDetail = `estado do servidor: ${statusValue || "desconhecido"}`;
-        }
-      } else if (pteroProvider) {
-        runtimeState = "error";
-        runtimeDetail = "servidor da aplicação não pôde ser resolvido";
-      } else {
-        runtimeState = statusValue === "starting" ? "starting" : statusValue === "running" ? "error" : "offline";
-        if (statusValue === "running") runtimeDetail = "sem confirmação recente do Discord";
+      const { runtimeState, runtimeDetail, processRunning } = resolvePanelRuntime({
+        mappingError,
+        provider: getSavedProvider(appId),
+        hasPteroSlot: !!pteroSlot,
+        statusData,
+        statusValue,
+        heartbeatOnline,
+        persistedRuntime,
+        persistedAt,
+        hostProbeFailed: !!hostProbeError,
+      });
+      if (runtimeState === "online") {
+        safeDbSet(infoapps, `${appId}.runtimeState`, "online");
+        safeDbSet(infoapps, `${appId}.runtimeStateAt`, Date.now());
+        safeDbSet(infoapps, `${appId}.lastReadyAt`, Date.now());
       }
       const online = runtimeState === "online";
-      // Se a consulta rápida falhar, usa o último estado apenas para evitar
-      // habilitar "Iniciar" sobre um processo que provavelmente já está ativo;
-      // o texto de status continua como Erro/Não confirmado, nunca Online.
-      const processRunning = statusData
-        ? hostProcessRunning
-        : ["online", "starting"].includes(persistedRuntime) || runtimeState === "starting";
 
       const uptimeSeconds = Number(status?.uptime || status?.container_uptime_seconds || 0);
       const uptime = uptimeSeconds > 0 ? getUptimeRelativeText(uptimeSeconds) : "—";
@@ -2069,7 +2124,7 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
           [
             tokenRejected
               ? `**${getEmoji("wrong") || "❌"} Status atual:** ⚪ **Offline** — o token salvo foi **recusado pelo Discord**. Use **Trocar Token do Bot** com um token válido e reinicie.`
-              : `**${getEmoji("loading") || "⏳"} Status atual:** ${statusBadge(runtimeState)}${online ? ` • ativo há ${uptime}` : runtimeDetail ? ` • ${runtimeDetail}` : ""}`,
+              : `**${getEmoji("loading") || "⏳"} Status atual:** ${statusBadge(runtimeState)}${online && uptimeSeconds > 0 ? ` • ativo há ${uptime}` : runtimeDetail ? ` • ${runtimeDetail}` : ""}`,
             `**${getEmoji("cardbox") || "📦"} Plano / Produto:** ${compactPlanName(plano)}`,
             `**${getEmoji("time") || "🕒"} Expira em:** ${expText}`,
           ].join("\n"),
@@ -2854,3 +2909,4 @@ Código interno: \`${ref}\``,
 module.exports.safePanelHostError = safePanelHostError;
 module.exports.panelFailureDescription = panelFailureDescription;
 module.exports.panelFailure = panelFailure;
+module.exports.resolvePanelRuntime = resolvePanelRuntime;

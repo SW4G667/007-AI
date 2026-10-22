@@ -161,8 +161,11 @@ function hasTrialClaim(userId, productId) {
   const key = trialKey(userId, productId);
   if (!key || key === "_") return false;
   try {
-    if (freeplan.has(key)) return true;
     const value = freeplan.get(key);
+    // Falha confirmada antes de qualquer gravação remota não consome o teste.
+    // A reserva continua bloqueando cliques simultâneos enquanto provisiona.
+    if (value && typeof value === "object" && value.status === "failed" && value.retryable === true) return false;
+    if (freeplan.has(key)) return true;
     return value !== undefined && value !== null && value !== false;
   } catch {
     return false;
@@ -211,15 +214,16 @@ function buildTesteGratisPanel() {
   const buttonLabel=!savedButtonLabel || savedButtonLabel.toLowerCase()==="criar bot de teste" ? "Testar o Bot" : savedButtonLabel.slice(0,80);
   if(savedButtonLabel.toLowerCase()==="criar bot de teste") geral.set("trial_button_label","Testar o Bot");
   const actionRow = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId("testegratis_iniciar").setLabel(buttonLabel).setStyle(ButtonStyle.Primary).setDisabled(geral.get("trial_enabled")===false)
+    new ButtonBuilder().setCustomId("testegratis_iniciar").setLabel(buttonLabel).setEmoji("🎁").setStyle(ButtonStyle.Primary).setDisabled(geral.get("trial_enabled")===false),
+    new ButtonBuilder().setCustomId("testegratis_info").setLabel("Como funciona").setEmoji("ℹ️").setStyle(ButtonStyle.Secondary)
   );
   return makePanel({
     title: `${E.robot} ${title}`,
     description,
     image: /^https?:\/\//i.test(banner)?banner:null,
-    sections:[`${E.clock} **Duração:** ${hours}h\n${E.information} Depois de criado, o bot aparece na **Central de Comando** para gerenciamento${geral.get("trial_allow_renew")===false?".":" e renovação."}`],
+    sections:[`**Seu teste em 3 passos**\n① Escolha um bot e informe os dados da aplicação.\n② Acompanhe a preparação no tópico privado.\n③ Gerencie o bot na Central de Comando após a conexão ser confirmada.\n\n${E.clock} **Duração:** ${hours}h${geral.get("trial_allow_renew")===false?"":" • renovação disponível"}`],
     rows:[actionRow],
-    footer:`-# ${E.sparkles} ${String(geral.get("trial_footer")||"Um teste por produto/usuário, salvo no Manager.")}`,
+    footer:`-# ${E.sparkles} ${String(geral.get("trial_footer")||"Um teste por bot e por usuário.")}`,
   });
 }
 
@@ -403,6 +407,18 @@ module.exports = {
       gift:        getEmoji("gift")        || "🎁",
       forbidden:   getEmoji("forbidden")   || "🚫",
     };
+
+    if (cid === "testegratis_info") {
+      return interaction.reply(makePanel({
+        title: `${E.gift} Como testar um bot`,
+        description: "Clique em **Testar o Bot**, escolha o produto e informe nome, servidor e token da aplicação no formulário privado.",
+        sections: [
+          `**Duração:** ${getTrialHours()}h. O teste é liberado uma vez por bot e por usuário.`,
+          "A etapa de hospedagem mostra o progresso. O bot só aparece como online após confirmar sua conexão com o Discord. Se a infraestrutura falhar antes do envio, você poderá tentar novamente.",
+        ],
+        ephemeral: true,
+      }));
+    }
 
     // ── Botão "Iniciar Teste" — cria o tópico ────────────────────────────
     if (cid === "testegratis_iniciar") {
@@ -760,7 +776,8 @@ module.exports = {
       if (!privilegedTester) {
         updateTrialClaim(interaction.user.id, productId, result?.ok
           ? { status: "active", appId: String(result.appId || "") }
-          : { status: "failed", error: String(result?.error?.message || result?.error || "Falha na hospedagem").slice(0, 300) });
+          : { status: "failed", retryable: result?.error?.noRemoteWrite === true,
+              errorCode: String(result?.error?.code || "HOST_DEPLOY_FAILED").replace(/[^A-Z0-9_]/gi, "").slice(0, 48) });
       }
 
       if (result?.ok) {

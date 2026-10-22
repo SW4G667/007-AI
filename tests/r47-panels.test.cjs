@@ -3,7 +3,8 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),vm=requir
 const discord=require('discord.js'),Zip=require('adm-zip');
 const source=new Zip(path.join(__dirname,'../src/sources/SAFE-BOT-ROBUX.zip'));
 function load(file,req){const module={exports:{}};vm.runInNewContext(source.readAsText(file),{module,require:req,console,Date,Buffer,Map,Intl});return module.exports}
-const res=load('res.js',n=>n==='discord.js'?discord:n==='./DataBaseJson'?{isVerifiedEmojiId:()=>false}:(()=>{throw Error(n)})());
+const safeComponents=load('FunctionEmojis/SafeComponents.js',n=>n==='discord.js'?discord:n==='../DataBaseJson'?{isVerifiedEmojiId:()=>false}:(()=>{throw Error(n)})());
+const res=load('res.js',n=>n==='discord.js'?discord:n==='./FunctionEmojis/SafeComponents'?safeComponents:(()=>{throw Error(n)})());
 function flatten(c){return [c,...(c.components||[]).flatMap(flatten)]}
 test('Buxx: /panel e /botconfig têm categorias distintas e botões válidos',async()=>{
  const panel=load('Functions/Painel.js',n=>n==='discord.js'?discord:n==='../DataBaseJson'?{EmojisHelper:{get:()=>''}}:n==='node:fs'?{readFileSync:()=> '{}'}:(()=>{throw Error(n)})());let payload;

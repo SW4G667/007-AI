@@ -20,6 +20,7 @@ const {
 const { SlashCommandBuilder } = require("@discordjs/builders");
 const { produto, perms, geral, infoapps } = require("../functions/databases.js");
 const { getEmoji } = require("../functions/emojis.js");
+const { isProtectedCommandsPanel } = require("../functions/publicPanelIdentity.js");
 
 // ─── Emojis dinâmicos ─────────────────────────────────────────────────────────
 const E = new Proxy({}, {
@@ -66,7 +67,8 @@ async function sendManagedPlanMessage(channel, id) {
   void (async () => {
     const recent = await channel.messages?.fetch?.({ limit: 50 }).catch(() => null);
     for (const old of recent?.values?.() || []) {
-      if (old.id === message.id || String(old.author?.id || "") !== String(channel.client?.user?.id || "")) continue;
+      if (old.id === message.id || String(old.author?.id || "") !== String(channel.client?.user?.id || "") ||
+          isProtectedCommandsPanel(old, channel.id, geral)) continue;
       const ids = [];
       const walk = (item) => {
         if (!item) return;

@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),vm=require('vm');
 function central(){const data=new Map([['canal_comandos_channel_id','chan'],['canal_comandos_msg_id','old']]);const db={get:k=>data.get(k),set:(k,v)=>data.set(k,v),all:()=>[],has:()=>false};const module={exports:{}};
-vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/slashCommands/canal-comandos.js'),'utf8'),{module,require:n=>{if(n==='discord.js')return require(n);if(n==='node-fetch')return ()=>{throw Error('Sem rede neste teste')};if(n.includes('databases'))return Object.fromEntries(['geral','perms','produto','apps','appsuser','infoapps','expiracao'].map(k=>[k,db]));if(n.includes('emojis'))return {getEmoji:()=>null};if(n.includes('adminAuth'))return {isAdminUser:()=>true};if(n.includes('appOwnership'))return {getOwnedAppIds:()=>[]};return {};},console,Buffer,process,setTimeout,clearTimeout});return {api:module.exports,db,data}}
+vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/slashCommands/canal-comandos.js'),'utf8'),{module,require:n=>{if(n==='discord.js')return require(n);if(n==='node-fetch')return ()=>{throw Error('Sem rede neste teste')};if(n.includes('databases'))return Object.fromEntries(['geral','perms','produto','apps','appsuser','infoapps','expiracao'].map(k=>[k,db]));if(n.includes('emojis'))return {getEmoji:()=>null};if(n.includes('adminAuth'))return {isAdminUser:()=>true};if(n.includes('appOwnership'))return {getOwnedAppIds:()=>[]};if(n.includes('publicPanelIdentity'))return {isCommandsPanelMessage:m=>m.notCentral!==true};return {};},console,Buffer,process,setTimeout,clearTimeout});return {api:module.exports,db,data}}
 function fixture(old,send){const channel={id:'chan',type:0,guild:{},messages:{fetch:async()=>old},send};return {channel,client:{user:{id:'manager'},channels:{fetch:async()=>channel}}}}
 test('painel de outro autor é substituído sem editar ou apagar a mensagem alheia',async()=>{const c=central();let edited=0,deleted=0,published=0;const {client}=fixture({id:'old',author:{id:'other'},edit:async()=>edited++,delete:async()=>deleted++},async p=>{published++;p.components.forEach(v=>v.toJSON());return {id:'new'}});assert.equal(await c.api.refreshConfiguredPanel(client),true);assert.equal(published,1);assert.equal(edited,0);assert.equal(deleted,0);assert.equal(c.db.get('canal_comandos_msg_id'),'new')});
 test('falha ao enviar substituição preserva painel e ID anteriores',async()=>{const c=central();let deleted=0;const {client}=fixture({id:'old',author:{id:'manager'},edit:async()=>{throw Object.assign(Error('Formato antigo'),{code:50035})},delete:async()=>deleted++},async()=>{throw Error('Sem permissão SEND_MESSAGES')});assert.equal(await c.api.refreshConfiguredPanel(client),false);assert.equal(deleted,0);assert.equal(c.db.get('canal_comandos_msg_id'),'old')});
@@ -41,6 +41,24 @@ test('limpador preserva ID da central mesmo com autor incompleto',async()=>{
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/events/client/canalComandosClean.event.js'),'utf8'),{module,require:n=>n.includes('databases')?{geral:db}:{isUploadSessionActive:()=>false},console});
  await module.exports.execute({guild:{},channel:{},channelId:'chan',id:'saved',author:{id:'human',bot:false},client:{user:{id:'manager'}},delete:async()=>deleted++});
  assert.equal(deleted,0);
+});
+test('ID antigo apontando para outra mensagem do Manager não é editado nem apagado',async()=>{
+ const c=central();let edited=0,deleted=0,sent=0;
+ const unrelated={id:'old',author:{id:'manager'},notCentral:true,edit:async()=>edited++,delete:async()=>deleted++};
+ const {client}=fixture(unrelated,async()=>{sent++;return {id:'new'}});
+ assert.equal(await c.api.refreshConfiguredPanel(client),true);
+ assert.equal(sent,1);assert.equal(edited,0);assert.equal(deleted,0);
+ assert.equal(c.db.get('canal_comandos_msg_id'),'new');
+});
+test('limpador só apaga mensagem com autor humano confirmado',async()=>{
+ let deleted=0;const db={get:k=>k==='canal_comandos_cleanup'?true:k==='canal_comandos_channel_id'?'chan':'old'};
+ const module={exports:{}};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/events/client/canalComandosClean.event.js'),'utf8'),{module,require:n=>n.includes('databases')?{geral:db}:{isUploadSessionActive:()=>false},console});
+ const base={guild:{},channel:{},channelId:'chan',id:'new',delete:async()=>deleted++,client:{user:{id:'manager'}}};
+ await module.exports.execute({...base,author:{id:'manager'}});
+ await module.exports.execute({...base,author:null});
+ await module.exports.execute({...base,author:{id:'human',bot:false}});
+ assert.equal(deleted,1);
 });
 function readyFixture(sync){
  const calls=[],module={exports:{}},warnings=[];

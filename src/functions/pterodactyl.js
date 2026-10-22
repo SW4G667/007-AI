@@ -241,10 +241,16 @@ function apiTimeout(slot, requested) {
 
 function providerApiError(status, retryAfter = null, raw = "") {
   const transient = [500, 502, 503, 504, 520, 521, 522, 523, 524].includes(Number(status));
+  // Cloudflare may reject the request before Pterodactyl receives the API
+  // key. Its 1010 browser-signature response says nothing about key validity.
+  const wafBlocked = Number(status) === 403 &&
+    /cloudflare_error|browser_signature_banned/i.test(raw) &&
+    /(?:\b1010\b|browser_signature_banned|owner_action_required)/i.test(raw);
   const known = Number(status) < 500 && /already exists|file exists|directory exists/i.test(raw) ? "Diretório já existe (already exists)."
     : Number(status) < 500 && /no space left|disk quota|disk.+full|ENOSPC/i.test(raw) ? "Espaço em disco insuficiente na hospedagem." : "";
   const detail = known || (transient ? "Falha temporária no painel da hospedagem."
     : Number(status) === 401 ? "A chave da hospedagem foi recusada."
+    : Number(status) === 403 && wafBlocked ? "O firewall da hospedagem bloqueou esta conexão antes da API."
     : Number(status) === 403 ? "A hospedagem recusou a permissão desta operação."
     : Number(status) === 404 ? "Recurso não encontrado na hospedagem."
     : Number(status) === 429 ? "Limite de solicitações da hospedagem atingido."
@@ -252,7 +258,7 @@ function providerApiError(status, retryAfter = null, raw = "") {
   // Não repassar SQL, URLs internas, HTML ou credenciais do corpo de erro.
   return Object.assign(new Error(`Pterodactyl ${status}: ${detail}`), {
     statusCode: Number(status), status: Number(status), pterodactyl: true, transient,
-    code: transient ? "HOST_PROVIDER_UNAVAILABLE" : `HOST_HTTP_${status}`,
+    code: wafBlocked ? "HOST_PROVIDER_WAF_BLOCKED" : transient ? "HOST_PROVIDER_UNAVAILABLE" : `HOST_HTTP_${status}`,
     retryAfter,
   });
 }
@@ -454,7 +460,15 @@ async function preflightSlots(slots, language = "any") {
           if (sftpReady) {
             // Credenciais configuradas não provam que a porta aceita conexão.
             // Sem este teste o cliente aguardava upload para descobrir a falha.
-            await sftpTransport.exists(slot, "/");
+            try {
+              await sftpTransport.exists(slot, "/");
+            } catch (sftpError) {
+              const error = new Error("A API de arquivos e a conexão SFTP da hospedagem estão indisponíveis.");
+              error.code = "HOST_FILE_TRANSPORT_UNAVAILABLE";
+              error.provider = slot.provider;
+              error.transportCode = String(sftpError?.code || sftpError?.name || "SFTP_FAILED").slice(0, 48);
+              throw error;
+            }
             return { ok: true, slot, info, fileApi: false, fileWarning: fileError };
           }
           throw fileError;

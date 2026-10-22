@@ -17,6 +17,21 @@ function load(file, dependencies) {
   return module.exports;
 }
 
+function loadRobuxResponse() {
+  const database = { isVerifiedEmojiId: () => false };
+  const safeComponents = load('FunctionEmojis/SafeComponents.js', name => {
+    if (name === 'discord.js') return discord;
+    if (name === '../DataBaseJson') return database;
+    throw Error(name);
+  });
+  return load('res.js', name => {
+    if (name === 'discord.js') return discord;
+    if (name === './DataBaseJson') return database;
+    if (name === './FunctionEmojis/SafeComponents') return safeComponents;
+    throw Error(name);
+  });
+}
+
 test('ShardCloud envia caminho absoluto e recusa traversal', () => {
   assert.equal(shardcloud.apiFilePath('config.json'), '/config.json');
   assert.equal(shardcloud.apiFilePath('/database/settings.json'), '/database/settings.json');
@@ -24,12 +39,7 @@ test('ShardCloud envia caminho absoluto e recusa traversal', () => {
 });
 
 test('Components V2 substitui ID de emoji que pertence a outro bot', () => {
-  const mod = load('res.js', name => {
-    if (name === '@magicyan/discord') return { isAttachment: () => false, withProperties: (base, methods) => ({ ...base, ...methods }) };
-    if (name === 'discord.js') return discord;
-    if (name === './DataBaseJson') return { isVerifiedEmojiId: () => false };
-    throw Error(name);
-  });
+  const mod = loadRobuxResponse();
   const payload = mod.res.main({ type: 1, components: [{ type: 2, style: 2, label: 'Configurar', custom_id: 'config', emoji: { id: '1178163524443316285' } }] }).with();
   const button = payload.components[0].toJSON().components[0].components[0];
   assert.equal(button.emoji, undefined);
@@ -45,7 +55,7 @@ test('mensagem pública do Robux aceita capa e botões personalizados sem flag p
   const mod = load('Functions/PainelRobux.js', name => {
     if (name === 'discord.js') return discord;
     if (name === '../DataBaseJson') return { EmojisHelper: { get: () => '💎' }, isVerifiedEmojiId: () => false };
-    if (name === '../res') return load('res.js', n => n === 'discord.js' ? discord : n === './DataBaseJson' ? { isVerifiedEmojiId: () => false } : n === '@magicyan/discord' ? { isAttachment: () => false, withProperties: (base, methods) => ({ ...base, ...methods }) } : (() => { throw Error(n); })());
+    if (name === '../res') return loadRobuxResponse();
     if (name === 'wio.db') return { JsonDatabase: class { constructor({ databasePath }) { return databases[path.basename(databasePath, '.json')]; } } };
     if (name === 'fs') return {};
     if (name === './RobuxImages') return { mediaAttachment: () => null, storedImage: () => null };
@@ -62,12 +72,7 @@ test('mensagem pública do Robux aceita capa e botões personalizados sem flag p
 });
 
 test('mensagem de compra personalizada serializa como Container V2 válido', () => {
-  const resModule = load('res.js', name => {
-    if (name === '@magicyan/discord') return { isAttachment: () => false, withProperties: (base, methods) => ({ ...base, ...methods }) };
-    if (name === 'discord.js') return discord;
-    if (name === './DataBaseJson') return { isVerifiedEmojiId: () => false };
-    throw Error(name);
-  });
+  const resModule = loadRobuxResponse();
   const databases = { configuracaorobux: { get: () => null }, mensagemrobux: { get: key => key === 'mensagemCustom' ? {
     titulo: 'Loja de Robux', descricao: 'Compre aqui', orientacoes: 'Confira a conta', rodape: 'Obrigado',
     banner: 'https://example.com/banner.png', background: 'https://example.com/bg.png', buyLabel: 'Comprar', calcLabel: 'Calcular',
