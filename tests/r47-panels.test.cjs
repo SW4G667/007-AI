@@ -5,14 +5,26 @@ const source=new Zip(path.join(__dirname,'../src/sources/SAFE-BOT-ROBUX.zip'));
 function load(file,req){const module={exports:{}};vm.runInNewContext(source.readAsText(file),{module,require:req,console,Date,Buffer,Map,Intl});return module.exports}
 const res=load('res.js',n=>n==='discord.js'?discord:n==='./DataBaseJson'?{isVerifiedEmojiId:()=>false}:(()=>{throw Error(n)})());
 function flatten(c){return [c,...(c.components||[]).flatMap(flatten)]}
-test('Buxx: /painel e /botconfig têm categorias distintas e botões válidos',async()=>{
+test('Buxx: /panel e /botconfig têm categorias distintas e botões válidos',async()=>{
  const panel=load('Functions/Painel.js',n=>n==='discord.js'?discord:n==='../DataBaseJson'?{EmojisHelper:{get:()=>''}}:n==='node:fs'?{readFileSync:()=> '{}'}:(()=>{throw Error(n)})());let payload;
  const i={user:{id:'123456789012345678',toString:()=> 'Cliente'},reply:async p=>payload=p};const client={};
  await panel.Painel(i,client);let all=payload.components.map(c=>c.toJSON()).flatMap(flatten);const operation=all.filter(c=>c.custom_id).map(c=>c.custom_id);
  assert.ok(operation.includes('r47:clock:status'));assert.ok(operation.includes('formasdepagamentos'));assert.ok(operation.includes('painelpersonalizar'));assert.equal(operation.includes('painelconfigbv'),false);
+ assert.ok(payload.flags&discord.MessageFlags.IsComponentsV2);assert.equal(payload.components[0].toJSON().accent_color,undefined);assert.ok(all.length<=25);
  await panel.BotConfig(i,client);all=payload.components.map(c=>c.toJSON()).flatMap(flatten);const config=all.filter(c=>c.custom_id).map(c=>c.custom_id);
  assert.ok(config.includes('painelconfigrobux'));assert.ok(config.includes('painelconfigticket'));assert.equal(config.includes('painelpersonalizar'),false);assert.equal(config.includes('r47:clock:status'),false);
  assert.ok(all.length<=40);assert.equal(all.some(c=>c.type===3),false);assert.equal(config.length,new Set(config).size);
+});
+test('Buxx: painel usa emojis próprios existentes antes do fallback Unicode',()=>{
+ const confirmed={_pincel_emoji:'<:pincel:123456789012345678>',pix:'<:pix:223456789012345678>',ecloud:'<:ecloud:323456789012345678>'};
+ const panel=load('Functions/Painel.js',n=>n==='discord.js'?discord:n==='../DataBaseJson'?{EmojisHelper:{get:key=>confirmed[key]||''}}:n==='node:fs'?{readFileSync:()=> '{}'}:(()=>{throw Error(n)})());
+ const interaction={user:{id:'123456789012345678'}};
+ const operation=panel.panelPayload(interaction,{},'operations',{}).components[0].toJSON();
+ const buttons=flatten(operation).filter(item=>item.type===2);
+ assert.equal(buttons.find(item=>item.custom_id==='formasdepagamentos').emoji.id,'223456789012345678');
+ assert.equal(buttons.find(item=>item.custom_id==='painelpersonalizar').emoji.id,'123456789012345678');
+ const extras=panel.panelPayload(interaction,{},'extras',{}).components[0].toJSON();
+ assert.equal(flatten(extras).find(item=>item.custom_id==='sistemaauth').emoji.id,'323456789012345678');
 });
 function operations(){const data={};let allowed=true;
  class DB{get(k){return k.split('.').reduce((v,key)=>v?.[key],data)}set(k,value){const keys=k.split('.');let d=data;for(const key of keys.slice(0,-1))d=d[key]||= {};d[keys.at(-1)]=value}delete(k){const keys=k.split('.');let d=data;for(const key of keys.slice(0,-1))d=d?.[key];if(d)delete d[keys.at(-1)]}fetchAll(){return []}}
@@ -31,7 +43,20 @@ test('Buxx: cancelar não registra jornada concluída; usuário estranho não al
  f.setAllowed(false);await f.mod.handle(f.i('r47:clock:start'),{});assert.equal(f.data.active['123456789012345678']['223456789012345678'],undefined);assert.match(f.payloads.at(-1).content,/permissão/);
 });
 test('Buxx: resumos usam pedidos reais e não anunciam saldo bancário',async()=>{const f=operations();await f.mod.handle(f.i('r47:revenue'),{});const json=f.payloads[0].components[0].toJSON();assert.match(JSON.stringify(json),/não representa saldo disponível/)});
-test('Buxx: comandos novos preservam autorização e comando antigo',()=>{for(const file of ['ComandosSlash/Administracao/painel.js','ComandosSlash/Administracao/botconfig.js','ComandosSlash/Administracao/panel.js'])assert.ok(source.getEntry(file));assert.match(source.readAsText('ComandosSlash/Administracao/botconfig.js'),/isPanelAdmin/)});
+test('Buxx: /panel e /botconfig compartilham autorização e preservam o módulo legado interno',()=>{for(const file of ['ComandosSlash/Administracao/painel.js','ComandosSlash/Administracao/botconfig.js','ComandosSlash/Administracao/panel.js'])assert.ok(source.getEntry(file));assert.match(source.readAsText('ComandosSlash/Administracao/painel.js'),/isPanelAdmin/);assert.match(source.readAsText('ComandosSlash/Administracao/botconfig.js'),/runAdminPanel/)});
+test('Buxx: /panel e /botconfig confirmam a interação antes de consultar autorização',async()=>{
+ const calls=[];let allowed=true;
+ const render={Painel:async()=>calls.push('panel'),BotConfig:async()=>calls.push('config')};
+ const gate=load('ComandosSlash/Administracao/painel.js',n=>n==='discord.js'?discord:n==='../../Functions/Painel'?render:n==='../../Functions/PermissionsCache.js'?{isPanelAdmin:async()=>{calls.push('auth');return allowed}}:(()=>{throw Error(n)})());
+ const panel=load('ComandosSlash/Administracao/panel.js',n=>n==='./painel.js'?gate:(()=>{throw Error(n)})());
+ const config=load('ComandosSlash/Administracao/botconfig.js',n=>n==='discord.js'?discord:n==='../../Functions/Painel'?render:n==='./painel.js'?gate:(()=>{throw Error(n)})());
+ function interaction(){return{user:{id:'123456789012345678'},deferred:false,replied:false,
+   deferReply:async payload=>{calls.push('defer');assert.equal(payload.flags,discord.MessageFlags.Ephemeral)},
+   editReply:async payload=>{calls.push('edit');return payload}}}
+ await panel.run({},interaction());assert.deepEqual(calls,['defer','auth','panel']);
+ calls.length=0;await config.run({},interaction());assert.deepEqual(calls,['defer','auth','config']);
+ calls.length=0;allowed=false;const rejected=await config.run({},interaction());assert.deepEqual(calls,['defer','auth','edit']);assert.match(rejected.content,/permissão/);
+});
 test('Enzonic: chave compartilhada explícita é usada nos dois slots sem mudar IDs',()=>{
  const code=fs.readFileSync(path.join(__dirname,'../src/functions/pterodactyl.js'),'utf8');const module={exports:{}};
  const env={ENZONIC_1_PANEL_URL:'https://panel.invalid',ENZONIC_2_PANEL_URL:'https://panel.invalid',ENZONIC_1_API_KEY:'old-one',ENZONIC_2_API_KEY:'old-two',ENZONIC_SHARED_API_KEY:'shared-test',ENZONIC_1_SERVER_ID:'aaaa1111',ENZONIC_2_SERVER_ID:'bbbb2222'};

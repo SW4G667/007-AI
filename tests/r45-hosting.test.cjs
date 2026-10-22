@@ -25,6 +25,22 @@ function fakeSftp({failWrite=false,corrupt=false}={}){
 }
 const sftpSlot={provider:'enzonic',slot:1,sftpHost:'example.invalid',sftpUsername:'dummy',sftpPassword:'dummy'};
 const payload=[{path:'/valtrex-apps/client/bot.py',data:Buffer.from('bot novo')},{path:'/valtrex-apps/client/modules/x.py',data:Buffer.from('modulo novo')}];
+test('SFTP limita a conexão pendente e fecha uma sessão que conclui tarde', {timeout:8000}, async()=>{
+ let active=false, closes=0;
+ class SlowClient {
+  constructor(){this.client={end(){active=false;closes++},destroy(){active=false;closes++}}}
+  connect(){return new Promise(resolve=>setTimeout(()=>{active=true;resolve()},5200))}
+  async end(){active=false;closes++}
+  async exists(){return 'd'}
+ }
+ const sftp=load('src/functions/sftpTransport.js',{'ssh2-sftp-client':SlowClient},{process:{env:{...process.env,ENZONIC_SFTP_CONNECT_TIMEOUT_MS:'2500'}}});
+ const started=Date.now();
+ await assert.rejects(sftp.exists(sftpSlot,'/'),error=>error.code==='SFTP_CONNECT_TIMEOUT');
+ assert.ok(Date.now()-started<5800,'a negociação não deve esperar indefinidamente');
+ await new Promise(resolve=>setTimeout(resolve,350));
+ assert.equal(active,false,'conexão concluída após timeout precisa ser encerrada');
+ assert.ok(closes>=2);
+});
 for(const mode of ['failWrite','corrupt'])test(`SFTP ${mode}: erro antes da troca preserva código e marcador anteriores`,async()=>{
  const {files,sftp}=fakeSftp({[mode]:true});await assert.rejects(sftp.syncFiles(sftpSlot,payload,'/valtrex-apps/client/.revision','new'));
  assert.equal(files.get('/valtrex-apps/client/bot.py').toString(),'bot antigo');assert.equal(files.get('/valtrex-apps/client/modules/x.py').toString(),'modulo antigo');assert.equal(files.get('/valtrex-apps/client/.revision').toString(),'old');assert.equal([...files.keys()].some(k=>k.includes('.valtrex-stage-')),false);

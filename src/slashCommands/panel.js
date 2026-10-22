@@ -356,9 +356,58 @@ function validOfficialInvite(value) {
 }
 
 function defaultPlanInfo(profile) {
-  return profile === "robux"
-    ? "Gerencie pedidos, planos, produtos e histórico de vendas pelo bot. As modalidades de entrega dependem das integrações configuradas e das regras do Roblox. O comprador vê o valor antes de confirmar."
-    : "Crie produtos e variações, personalize a vitrine, acompanhe estoque, pedidos e pagamentos. A entrega automática funciona quando o vendedor configura itens válidos; pedidos manuais continuam sujeitos à aprovação.";
+  const icon = (name, fallback) => getEmoji(name) || fallback;
+  if (profile === "robux") return [
+    "**Bot Discord para vender Robux e Gamepasses com uma loja organizada dentro do seu servidor.**",
+    "",
+    `### ${icon("cart", "🛒")} Vendas de Robux`,
+    "• Carrinho com valor e modalidade de entrega visíveis antes da confirmação.",
+    "• Fluxos para Game Pass e, quando configurados, entrega por grupo ou Roblox Plus assistido.",
+    "• Pedidos e histórico para acompanhar cada compra.",
+    "",
+    `### ${icon("wallet", "💳")} Pagamentos`,
+    "• Pix manual e integrações disponíveis no bot, conforme a configuração da sua loja.",
+    "• Aprovação e entrega respeitam a confirmação do pagamento e a modalidade escolhida.",
+    "",
+    `### ${icon("ticket", "🎟️")} Cupons e atendimento`,
+    "• Cupons configuráveis e painel de tickets para conversar com compradores.",
+    "• O comprador acompanha o pedido pelo fluxo do carrinho.",
+    "",
+    `### ${icon("settings", "⚙️")} Controle da loja`,
+    "• Personalize a apresentação, os preços e as formas de pagamento.",
+    "• Gerencie a operação pelo `/panel` e consulte os registros do bot.",
+    "",
+    "A entrega pela Roblox depende das permissões da conta da loja, das regras da plataforma e da disponibilidade das APIs. O funcionamento contínuo depende da hospedagem escolhida.",
+  ].join("\n");
+  return [
+    "**Bot Discord para transformar seu servidor em uma loja de produtos digitais.**",
+    "",
+    `### ${icon("store", "🏪")} Produtos e vitrine`,
+    "• Crie produtos, opções e variações com preço, imagem e descrição próprios.",
+    "• Publique vitrines com menu de seleção e carrinho para o comprador.",
+    "• Acompanhe estoque, pedidos e histórico de vendas.",
+    "",
+    `### ${icon("wallet", "💳")} Pagamentos e entrega`,
+    "• Configure os métodos de pagamento disponíveis para a sua loja.",
+    "• Entregue itens digitais após a confirmação do pagamento; pedidos manuais aguardam aprovação.",
+    "• Envie o produto no privado e acompanhe o recibo do pedido.",
+    "",
+    `### ${icon("ticket", "🎟️")} Clientes e promoções`,
+    "• Organize atendimento por tickets e configure cupons quando fizer sentido para o produto.",
+    "• Ajuste mensagens e opções de compra à identidade do servidor.",
+    "",
+    `### ${icon("settings", "⚙️")} Painéis de controle`,
+    "• Use `/panel` para operar a loja e `/botconfig` para configurar produtos e recursos.",
+    "• Consulte pedidos, estoque e configurações em áreas separadas.",
+    "",
+    "A disponibilidade do bot depende da hospedagem; recursos de pagamento e entrega exigem configuração válida da loja.",
+  ].join("\n");
+}
+
+function planInfoText(profile, configured = "") {
+  const base = defaultPlanInfo(profile);
+  const custom = String(configured || "").trim().slice(0, 1800);
+  return custom ? `${base}\n\n### ${getEmoji("announcement") || "📢"} Mensagem da loja\n${custom}` : base;
 }
 
 function infoBanner(profileKey) {
@@ -377,7 +426,7 @@ function buildInfoAnnouncement(profileKey, guildId) {
   const id = profileKey === "robux" ? "valtrex-buxx" : "valtrex-sallers";
   const data = produto.get(id) || {};
   const title = profileKey === "robux" ? "Valtrexbuxx" : "Valtrexsallers";
-  const info = String(data.planPublicInfo || defaultPlanInfo(profileKey)).trim().slice(0, 1800);
+  const info = planInfoText(profileKey, data.planPublicInfo);
   const plans = getPlanEntriesForProduct(id).slice(0, 8);
   const panel = new ContainerBuilder()
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${E.bot} ${title}\n${info}`))
@@ -688,6 +737,7 @@ module.exports.buildPublicPlanPayload = buildPublicPlanPayload;
 module.exports.buildInfoAnnouncement = buildInfoAnnouncement;
 module.exports.infoBanner = infoBanner;
 module.exports.defaultPlanInfo = defaultPlanInfo;
+module.exports.planInfoText = planInfoText;
 module.exports.buildMainPanel = buildMainPanel;
 module.exports.buildCategoryPanel = buildCategoryPanel;
 

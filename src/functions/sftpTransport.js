@@ -61,6 +61,29 @@ function dependencyAvailable() {
   return !!getClientCtor();
 }
 
+function forceClose(client) {
+  // ssh2-sftp-client encapsula um cliente ssh2. Caso a promessa de close
+  // trave após uma conexão interrompida, encerre também o socket subjacente.
+  try { client.client?.end?.(); } catch (_) {}
+  try { client.client?.destroy?.(); } catch (_) {}
+}
+
+async function closeClient(client) {
+  let timer;
+  let timedOut = false;
+  try {
+    await Promise.race([
+      Promise.resolve().then(() => client.end()).catch(() => {}),
+      new Promise(resolve => {
+        timer = setTimeout(() => { timedOut = true; resolve(); }, 2000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    if (timedOut) forceClose(client);
+  }
+}
+
 async function withClient(slot, runner, operationTimeoutMs = 600000) {
   const SftpClient = getClientCtor();
   if (!SftpClient) {
@@ -77,9 +100,12 @@ async function withClient(slot, runner, operationTimeoutMs = 600000) {
 
   const client = new SftpClient(`valtrex-${slot?.provider || "host"}-${slot?.slot || 0}`);
   const prefix = String(slot?.provider || "enzonic").toUpperCase();
-  const readyTimeout = Math.max(2500, Number(process.env[`${prefix}_SFTP_CONNECT_TIMEOUT_MS`] || process.env.ENZONIC_SFTP_CONNECT_TIMEOUT_MS || 4500));
+  const configuredReady = Number(process.env[`${prefix}_SFTP_CONNECT_TIMEOUT_MS`] || process.env.ENZONIC_SFTP_CONNECT_TIMEOUT_MS || 4500);
+  const readyTimeout = Number.isFinite(configuredReady) ? Math.max(2500, configuredReady) : 4500;
+  let connectTimer;
+  let connectTimedOut = false;
   try {
-    await client.connect({
+    const connectPromise = Promise.resolve().then(() => client.connect({
       host: a.host,
       port: a.port,
       username: a.username,
@@ -88,7 +114,20 @@ async function withClient(slot, runner, operationTimeoutMs = 600000) {
       readyTimeout,
       keepaliveInterval: 2500,
       keepaliveCountMax: 2,
-    });
+    }));
+    // readyTimeout do ssh2 cobre a negociação SSH, mas nem sempre uma
+    // resolução DNS/TCP pendente. A tentativa inteira tem prazo próprio.
+    connectPromise.then(() => {
+      if (connectTimedOut) void closeClient(client);
+    }, () => {});
+    await Promise.race([connectPromise, new Promise((_, reject) => {
+      connectTimer = setTimeout(() => {
+        connectTimedOut = true;
+        forceClose(client);
+        reject(Object.assign(new Error("Timeout ao conectar por SFTP."), { code: "SFTP_CONNECT_TIMEOUT" }));
+      }, readyTimeout + 2500);
+    })]);
+    clearTimeout(connectTimer);
     let timer;
     try {
       return await Promise.race([Promise.resolve().then(() => runner(client)), new Promise((_, reject) => {
@@ -97,7 +136,8 @@ async function withClient(slot, runner, operationTimeoutMs = 600000) {
       })]);
     } finally { clearTimeout(timer); }
   } finally {
-    try { await client.end(); } catch (_) {}
+    clearTimeout(connectTimer);
+    await closeClient(client);
   }
 }
 

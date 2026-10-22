@@ -2779,18 +2779,31 @@ module.exports = {
         }
 
         if (customId.startsWith("planinfo:")) {
-          const productId = customId.slice("planinfo:".length);
-          const data = safeDbGet(produto, productId, {}) || {};
-          const isRobux = String(data.profileKey || "").toLowerCase() === "robux" || ["valtrex-buxx", "safe-robux"].includes(productId);
-          const { defaultPlanInfo } = require("../../slashCommands/panel.js");
-          const plans = Object.values(getProductPlans(productId)).filter((plan) => Number(plan?.price || 0) > 0);
-          const lines = plans.slice(0, 25).map((plan) => `• **${plan.label}** — ${plan.days} dia(s) — ${brl(plan.price)}`);
-          await interaction.reply(makePanel({
-            title: String(data.titulo || (isRobux ? "Valtrexbuxx" : "Valtrexsallers")).slice(0, 100),
-            description: String(data.planPublicInfo || defaultPlanInfo(isRobux ? "robux" : "sales")).slice(0, 1800),
-            sections: [`**Planos**\n${lines.join("\n") || "Nenhum plano disponível."}`],
-            ephemeral: true,
-          })).catch(() => {});
+          // Confirma o clique antes de consultar o catálogo; respostas tardias
+          // fazem o Discord mostrar "O aplicativo não respondeu".
+          await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+          try {
+            const productId = customId.slice("planinfo:".length);
+            const data = safeDbGet(produto, productId, {}) || {};
+            const isRobux = String(data.profileKey || "").toLowerCase() === "robux" || ["valtrex-buxx", "safe-robux"].includes(productId);
+            const { planInfoText } = require("../../slashCommands/panel.js");
+            const plans = Object.values(getProductPlans(productId)).filter((plan) => Number(plan?.price || 0) > 0);
+            const formatPrice = (value) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value) || 0);
+            const lines = plans.slice(0, 8).map((plan) => `• **${String(plan.label || "Plano").slice(0, 48)}** · ${plan.days} dia(s) · ${formatPrice(plan.price)}`);
+            if (plans.length > 8) lines.push(`• Mais ${plans.length - 8} plano(s) no menu de compra.`);
+            await interaction.editReply({
+              ...makePanel({
+                title: `${getEmoji("robot") || "🤖"} ${isRobux ? "Valtrexbuxx" : "Valtrexsallers"}`,
+                description: planInfoText(isRobux ? "robux" : "sales", data.planPublicInfo),
+                sections: [`### ${getEmoji("cart") || "🛒"} Planos disponíveis\n${lines.join("\n") || "Nenhum plano disponível."}`],
+                footer: "Escolha um plano na publicação de compra. A disponibilidade e as integrações dependem da configuração da loja.",
+              }),
+              allowedMentions: { parse: [] },
+            });
+          } catch (error) {
+            console.warn("[PLAN INFO] Não foi possível abrir os detalhes:", error?.code || error?.name || "ERROR");
+            await interaction.editReply({ content: "Não consegui abrir os detalhes agora. Tente novamente em instantes.", components: [] }).catch(() => {});
+          }
           return;
         }
 

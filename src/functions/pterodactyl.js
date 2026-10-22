@@ -1009,7 +1009,23 @@ async function readControlFile(slot, filePath, timeoutMs = 2600) {
   try { return await readFileViaApi(slot, remote, timeoutMs); }
   catch (error) {
     if (!isTransientProviderError(error)) throw error;
-    return readFile(slot, remote, timeoutMs);
+    // A Client API acabou de falhar. Passar pelo readFile genérico repetiria
+    // essa mesma chamada após uma falha no SFTP, alongando cada sondagem.
+    if (!sftpTransport.isConfigured(slot) || !sftpTransport.dependencyAvailable()) throw error;
+    const retryKey = `${slot.provider}:${slot.serverUuid || slot.serverId || slot.slot}`;
+    if (Date.now() < (sftpRetryAt.get(retryKey) || 0)) throw error;
+    try {
+      const value = await sftpTransport.readText(slot, remote);
+      sftpRetryAt.delete(retryKey);
+      return value;
+    }
+    catch (sftpError) {
+      if (Number(sftpError?.code) === 2 || /ENOENT|no such file/i.test(String(sftpError?.message || ""))) {
+        throw Object.assign(new Error(`Pterodactyl 404: arquivo ${remote} não encontrado via SFTP.`), { statusCode: 404 });
+      }
+      sftpRetryAt.set(retryKey, Date.now() + 60000);
+      throw sftpError;
+    }
   }
 }
 
@@ -1019,7 +1035,25 @@ async function listControlFiles(slot, directory = "/") {
   try { return await listFilesViaApi(slot, remote, 5500); }
   catch (error) {
     if (!isTransientProviderError(error)) throw error;
-    return listFiles(slot, remote);
+    if (!sftpTransport.isConfigured(slot) || !sftpTransport.dependencyAvailable()) throw error;
+    const retryKey = `${slot.provider}:${slot.serverUuid || slot.serverId || slot.slot}`;
+    if (Date.now() < (sftpRetryAt.get(retryKey) || 0)) throw error;
+    let entries;
+    try {
+      entries = await sftpTransport.list(slot, remote);
+      sftpRetryAt.delete(retryKey);
+    } catch (sftpError) {
+      sftpRetryAt.set(retryKey, Date.now() + 60000);
+      throw sftpError;
+    }
+    return entries.map(item => ({
+      name: item.name,
+      path: `${remote.replace(/\/$/, "")}/${item.name}`.replace(/\/+/g, "/"),
+      type: item.type === "d" ? "directory" : "file",
+      is_file: item.type !== "d",
+      isFile: item.type !== "d",
+      size: item.size,
+    }));
   }
 }
 

@@ -63,6 +63,25 @@ const { handleInfoUserInteractions } = require("../../../src/slashCommands/infou
 const { handleTesteGratisInteractions } = require("../../../src/slashCommands/testegratis.js");
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Erros da API do host podem conter Authorization, corpo HTTP e caminhos do
+// servidor. O painel e o log recebem somente dados estruturados permitidos.
+function safePanelHostError(error) {
+  const rawStatus = Number(error?.status ?? error?.response?.status ?? 0);
+  const status = Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus <= 599 ? rawStatus : null;
+  const allowedCodes = new Set(["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "HOST_STOP_UNCONFIRMED", "HOST_APP_NOT_FOUND"]);
+  const candidate = String(error?.code || "").toUpperCase();
+  const code = allowedCodes.has(candidate) ? candidate : "HOST_QUERY_FAILED";
+  return { code, status };
+}
+
+function panelFailureDescription(reference) {
+  return `Não foi possível consultar esta aplicação agora. Tente novamente em alguns instantes.\nCódigo de suporte: \`${reference}\``;
+}
+
+function panelFailure(error, reference) {
+  return { description: panelFailureDescription(reference), log: safePanelHostError(error) };
+}
+
 module.exports = {
   name: "interactionCreate",
   async execute(interaction, client) {
@@ -1847,7 +1866,7 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
         pteroSlot = getPteroSlotForApp(appId);
       } catch (error) {
         mappingError = error;
-        console.error(`[PANEL HOST MAP] ${appId}:`, error?.stack || error);
+        console.error(`[PANEL HOST MAP] ${appId}:`, safePanelHostError(error));
       }
 
       if (pteroSlot) {
@@ -1874,7 +1893,7 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
           })
           .catch((error) => {
             hostProbeError = error;
-            console.warn(`[STATUS HOST FAST] ${appId}:`, error?.message || error);
+            console.warn(`[STATUS HOST FAST] ${appId}:`, safePanelHostError(error));
             return null;
           });
 
@@ -1941,7 +1960,7 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
       let runtimeDetail = "";
       if (mappingError) {
         runtimeState = "error";
-        runtimeDetail = `vínculo da hospedagem inválido: ${String(mappingError?.message || mappingError).slice(0, 220)}`;
+        runtimeDetail = "vínculo da hospedagem inválido; contate o suporte";
       } else if (pteroSlot || getSavedProvider(appId) === "shardcloud") {
         if (!statusData) {
           // Sem resposta atual do host não exibimos Online, mesmo que o último
@@ -1950,7 +1969,7 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
           runtimeState = recentlyStarting ? "starting" : "error";
           runtimeDetail = recentlyStarting
             ? "inicialização registrada localmente; hospedagem não respondeu à consulta rápida"
-            : `status não confirmado agora${persistedRuntime ? `; último estado: ${persistedRuntime}` : ""}${hostProbeError?.message ? `; ${String(hostProbeError.message).slice(0, 120)}` : ""}`;
+            : `status não confirmado agora${hostProbeError ? "; hospedagem indisponível para consulta" : ""}`;
         } else if (["offline", "stopped", "stopping"].includes(statusValue)) {
           runtimeState = "offline";
         } else if (hostProcessRunning && heartbeatOnline) {
@@ -2281,14 +2300,11 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
         await renderPanel(appId, interaction);
       } catch (error) {
         const ref = `PANEL-${Date.now().toString(36).toUpperCase()}`;
-        console.error(`[PANEL OPEN ${ref}] app=${appId}:`, error?.stack || error);
-        const raw = String(error?.message || error || "Falha inesperada ao abrir o gerenciamento.");
+        const failure = panelFailure(error, ref);
+        console.error(`[PANEL OPEN ${ref}] app=${appId}:`, failure.log);
         const payload = makePanel({
           title: `${getEmoji("wrong") || "❌"} Não foi possível carregar o status agora`,
-          description: `${raw.slice(0, 500)}
-
-O painel não ficará mais preso em carregamento. Tente abrir novamente.
-Código interno: \`${ref}\``,
+          description: failure.description,
           ephemeral: true,
         });
         try {
@@ -2834,3 +2850,7 @@ Código interno: \`${ref}\``,
     }
   },
 };
+
+module.exports.safePanelHostError = safePanelHostError;
+module.exports.panelFailureDescription = panelFailureDescription;
+module.exports.panelFailure = panelFailure;

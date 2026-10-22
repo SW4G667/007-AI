@@ -72,6 +72,33 @@ test("falha transitória da Client API recorre ao SFTP existente", async () => {
   assert.equal(sftpCalls, 2);
 });
 
+test("falha de SFTP após erro da Client API não repete a mesma consulta lenta", async () => {
+  let apiCalls = 0;
+  let sftpCalls = 0;
+  const ptero = loadPtero(async () => {
+    apiCalls++;
+    return { ok: false, status: 503, headers: { get: () => null }, text: async () => "" };
+  }, {
+    readText: async () => { sftpCalls++; throw Object.assign(new Error("SFTP indisponível"), { code: "ECONNRESET" }); },
+  });
+  await assert.rejects(ptero.readControlFile(slot, "/.valtrex-supervisor-heartbeat.json", 1800), /SFTP indisponível/);
+  assert.equal(apiCalls, 2); // repetição de GET dentro do orçamento inicial
+  assert.equal(sftpCalls, 1);
+  await assert.rejects(ptero.readControlFile(slot, "/.valtrex-supervisor-heartbeat.json", 1800), error => error.statusCode === 503);
+  assert.equal(apiCalls, 4);
+  assert.equal(sftpCalls, 1); // falha SFTP em cooldown, sem novo handshake
+});
+
+test("falha da Client API sem SFTP configurado preserva o erro original", async () => {
+  let apiCalls = 0;
+  const ptero = loadPtero(async () => {
+    apiCalls++;
+    return { ok: false, status: 502, headers: { get: () => null }, text: async () => "" };
+  }, { isConfigured: () => false });
+  await assert.rejects(ptero.readControlFile(slot, "/.valtrex-supervisor.json", 1800), error => error.statusCode === 502);
+  assert.equal(apiCalls, 2);
+});
+
 test("erro permanente não é ocultado por SFTP", async () => {
   let sftpCalls = 0;
   const ptero = loadPtero(async () => ({

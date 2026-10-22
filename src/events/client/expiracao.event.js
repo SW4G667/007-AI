@@ -21,6 +21,7 @@ const { getEmoji, loadEmojiCache } = require("../../../src/functions/emojis.js")
 const path = require("path");
 const shardcloud = require("../../../src/functions/shardcloud.js");
 const { withKeyLock } = require("../../../src/functions/asyncLocks.js");
+const expirationRetry = require("../../../src/functions/expirationRetry.js");
 
 const {
   geral,
@@ -173,6 +174,30 @@ function safeDelete(db, key) {
   } catch {
     return false;
   }
+}
+
+async function stopShardCloudConfirmed(appId, token, api = shardcloud) {
+  let current = null;
+  try {
+    current = await api.getStatus(appId, { token });
+  } catch (error) {
+    // Uma falha de leitura não prova que o bot parou. Tentamos a ação e
+    // exigimos uma confirmação posterior da API.
+    if (Number(error?.status || 0) === 404) throw error;
+  }
+  if (String(current?.status || current?.state || "").toLowerCase() === "stopped") {
+    return { ok: true, stopped: true, confirmedBy: "status" };
+  }
+  await api.setStatus(appId, "stop", { token });
+  const observed = await api.waitForStatus(appId, {
+    token, wanted: ["stopped"], timeoutMs: 30_000, intervalMs: 1_000,
+  });
+  if (observed?.ok !== true || String(observed?.status || "").toLowerCase() !== "stopped") {
+    const error = new Error("A ShardCloud não confirmou que a aplicação parou.");
+    error.code = "HOST_STOP_UNCONFIRMED";
+    throw error;
+  }
+  return { ok: true, stopped: true, confirmedBy: "status" };
 }
 
 function getSavedProvider(appId) {
@@ -1178,12 +1203,7 @@ module.exports = {
       if (resolved.provider === "shardcloud" || getSavedProvider(appId) === "shardcloud") {
         try {
           const auth = getShardCloudAuthForApp(appId);
-          const status = await shardcloud.getStatus(getShardCloudRemoteId(appId), { token: auth.token }).catch(() => null);
-          if (String(status?.status || "").toLowerCase() !== "stopped") {
-            await shardcloud.setStatus(getShardCloudRemoteId(appId), "stop", { token: auth.token });
-            await shardcloud.waitForStatus(getShardCloudRemoteId(appId), { token: auth.token, wanted: ["stopped"], timeoutMs: 30000, intervalMs: 1000 }).catch(() => null);
-          }
-          return { provider: "shardcloud", ok: true, stopped: true };
+          return { provider: "shardcloud", ...await stopShardCloudConfirmed(getShardCloudRemoteId(appId), auth.token) };
         } catch (error) {
           const notFound = Number(error?.status || 0) === 404 || /not[_ -]?found/i.test(String(error?.message || ""));
           if (notFound) return { provider: "shardcloud", ok: true, stopped: false, reason: "not_found" };
@@ -1550,6 +1570,12 @@ module.exports = {
       safeSet(expiracao, `${appId}.deletedProvider`, stopResult?.provider || "unknown");
       safeSet(expiracao, `${appId}.deletedSuccessfully`, false);
       safeSet(expiracao, `${appId}.appStopped`, !!stopResult?.ok);
+      if (stopResult?.ok) {
+        expirationRetry.succeeded(expiracao, appId, "stop");
+        safeSet(expiracao, `${appId}.stopConfirmedAt`, Date.now());
+      } else {
+        expirationRetry.failed(expiracao, appId, "stop");
+      }
       safeSet(expiracao, `${appId}.recoverable`, true);
       safeSet(expiracao, `${appId}.recoveryUntil`, recoveryUntil);
 
@@ -1572,8 +1598,7 @@ module.exports = {
 
       if (!stopResult?.ok) {
         console.warn(
-          `[EXPIRACAO] Falha ao desligar aplicação ${appId} no provedor após carência:`,
-          JSON.stringify(stopResult)
+          `[EXPIRACAO] Parada não confirmada para ${appId} em ${stopResult?.provider || "host"}; próxima tentativa agendada.`
         );
       }
 
@@ -1726,7 +1751,13 @@ module.exports = {
           saveLifecycleStatus(appId, lifecycle);
 
           try {
-            if (lifecycle === "active") continue;
+            if (lifecycle === "active") {
+              // Renovação cancela qualquer espera deixada por uma tentativa
+              // anterior. Um vencimento futuro começará com prazo novo.
+              if (safeGet(expiracao, `${appId}.stopNextRetryAt`, 0)) expirationRetry.succeeded(expiracao, appId, "stop");
+              if (safeGet(expiracao, `${appId}.finalDeleteNextRetryAt`, 0)) expirationRetry.succeeded(expiracao, appId, "finalDelete");
+              continue;
+            }
 
             if (lifecycle === "grace") {
               safeSet(expiracao, `${appId}.recoverable`, false);
@@ -1743,15 +1774,15 @@ module.exports = {
                   // A primeira tentativa pode falhar quando a API está fora.
                   // Sem nova tentativa, o plano vence e o bot continua ligado
                   // durante todos os sete dias de recuperação.
-                  const last = Number(safeGet(expiracao, `${appId}.lastStopRetryAt`, 0) || 0);
-                  if (Date.now() - last >= 60_000) {
-                    safeSet(expiracao, `${appId}.lastStopRetryAt`, Date.now());
+                  if (expirationRetry.isDue(expiracao, appId, "stop")) {
                     const retry = await stopAppFromProviders(appId);
                     if (retry?.ok) {
                       safeSet(expiracao, `${appId}.appStopped`, true);
                       safeSet(expiracao, `${appId}.stopConfirmedAt`, Date.now());
+                      expirationRetry.succeeded(expiracao, appId, "stop");
                     } else {
-                      console.warn(`[EXPIRACAO] Stop pendente para ${appId}: ${retry?.provider || "host"}`);
+                      const schedule = expirationRetry.failed(expiracao, appId, "stop");
+                      console.warn(`[EXPIRACAO] Stop pendente para ${appId} em ${retry?.provider || "host"}; nova tentativa em ${schedule.delayMs} ms.`);
                     }
                   }
                 }
@@ -1764,6 +1795,7 @@ module.exports = {
               await withKeyLock(`app:${appId}`, async () => {
               const currentExpiry = getExpirationEpochFromAppId(appId);
               if (!currentExpiry || getAppLifecycleStatus(appId, currentExpiry) !== "deleted_final") return;
+              if (!hasTruthy(appId, "providerRemovedAt") && !expirationRetry.isDue(expiracao, appId, "finalDelete")) return;
 
               // =========================
               // EXCLUSÃO DEFINITIVA — equivalente ao /deleteapp.
@@ -1785,15 +1817,16 @@ module.exports = {
               safeSet(expiracao, `${appId}.deletedSuccessfully`, !!finalDeleteResult?.deleted);
 
               if (!finalDeleteResult?.ok) {
+                const schedule = expirationRetry.failed(expiracao, appId, "finalDelete");
                 console.warn(
-                  `[EXPIRACAO] Falha ao excluir aplicação ${appId} no provedor (exclusão final):`,
-                  JSON.stringify(finalDeleteResult)
+                  `[EXPIRACAO] Exclusão pendente para ${appId} em ${finalDeleteResult?.provider || "host"}; nova tentativa em ${schedule.delayMs} ms.`
                 );
                 // Um erro do host nunca deve apagar o cadastro nem o prazo de
                 // recuperação local. A próxima varredura tentará novamente.
                 return;
               }
               safeSet(expiracao, `${appId}.providerRemovedAt`, Date.now());
+              expirationRetry.succeeded(expiracao, appId, "finalDelete");
 
               const botToken = getAppToken(appId);
               if (botToken) {
@@ -1885,3 +1918,4 @@ module.exports = {
   },
 };
 module.exports.calculateRecoveryUntil = calculateRecoveryUntil;
+module.exports.stopShardCloudConfirmed = stopShardCloudConfirmed;

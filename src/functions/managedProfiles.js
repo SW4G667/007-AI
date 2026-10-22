@@ -329,7 +329,7 @@ async function syncManagedSourceHotfix(id, info, profileKey) {
     ? [".valtrex-canonical.json", "Functions/Painel.js", "Functions/PainelRobux.js", "Functions/PainelSorteios.js", "Functions/Gerenciar.js",
       "Functions/RobuxPaymentSettings.js", "Functions/RobuxAutoDelivery.js", "Functions/PagamentoRobux.js", "Functions/VerificarPagamentoRobux.js", "Functions/CarrinhoRobux.js", "Functions/efiConfigs.js",
       "Eventos/Sistema De Configuracao/painel.js", "Eventos/Sistema De Handlers/FunctionCreateSlash.js",
-      "ComandosSlash/Administracao/painel.js", "ComandosSlash/Administracao/emoji.js", "ComandosSlash/Administracao/entrega_robux.js", "Handler/events.js",
+      "ComandosSlash/Administracao/painel.js", "ComandosSlash/Administracao/panel.js", "ComandosSlash/Administracao/botconfig.js", "ComandosSlash/Administracao/emoji.js", "ComandosSlash/Administracao/entrega_robux.js", "Handler/events.js",
       "FunctionEmojis/EmojisFunction.js", "FunctionEmojis/SafeComponents.js", "DataBaseJson/index.js",
       "Functions/infoauth.js", "Functions/eCloudConfig.js", "Functions/eCloudConfigs.js", "Functions/RobuxImages.js", "Functions/RobuxCalculator.js", "Functions/Restart.js", "ComandosSlash/Administracao/imagem_robux.js",
       "Functions/ValtrexCloud.js",
