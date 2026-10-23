@@ -27,8 +27,20 @@ function normalizePort(value) {
 }
 
 function authFor(slot) {
-  const host = String(slot?.sftpHost || "").trim();
-  const port = normalizePort(slot?.sftpPort);
+  let host = String(slot?.sftpHost || "").trim();
+  let port = normalizePort(slot?.sftpPort);
+  // Hosting panels often show a complete sftp:// URL. ssh2 expects a plain
+  // hostname, so accepting the copied URL verbatim caused DNS failures.
+  if (/^sftp:\/\//i.test(host)) {
+    let parsed;
+    try { parsed = new URL(host); } catch { /* reported below */ }
+    if (!parsed || parsed.protocol !== "sftp:" || !parsed.hostname || parsed.username || parsed.password ||
+        (parsed.pathname && parsed.pathname !== "/") || parsed.search || parsed.hash) {
+      throw Object.assign(new Error("Endereço SFTP inválido."), { code: "SFTP_HOST_INVALID" });
+    }
+    if (!slot?.sftpPort && parsed.port) port = normalizePort(parsed.port);
+    host = parsed.hostname;
+  }
   const username = String(slot?.sftpUsername || "").trim();
   const password = String(slot?.sftpPassword || "");
   const privateKeyPath = String(slot?.sftpPrivateKeyPath || "").trim();

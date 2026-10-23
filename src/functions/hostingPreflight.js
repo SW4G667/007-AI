@@ -55,6 +55,12 @@ function requireHostingSelection({ chosen, appId, preflightError, lastError, pro
   const cause = preflightError || lastError;
   error.code = cause?.code || "HOST_DEPLOY_FAILED";
   error.status = cause?.status || cause?.statusCode;
+  // These fixed-size codes let support distinguish a blocked file API from
+  // an unreachable SFTP port without carrying provider responses or secrets.
+  error.fileApiCode = cause?.fileApiCode;
+  error.fileApiStatus = cause?.fileApiStatus;
+  error.transportCode = cause?.transportCode;
+  error.provider = cause?.provider;
   error.noRemoteWrite = cause?.noRemoteWrite === true && !remoteWriteAttempted;
   throw error;
 }

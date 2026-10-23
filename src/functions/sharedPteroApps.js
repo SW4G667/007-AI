@@ -908,6 +908,11 @@ async function deploy(slot, zipPath, { appKey, language, entrypoint, ramMb = 0, 
     const transport = String(slot?.deployTransport || process.env.ENZONIC_DEPLOY_TRANSPORT || "auto").trim().toLowerCase();
 
     const sftpReady = sftp.isConfigured(slot) && sftp.dependencyAvailable();
+    if (transport === "sftp" && !sftpReady) {
+      throw Object.assign(new Error("Transporte SFTP configurado, mas não está disponível neste slot."), {
+        code: "HOST_FILE_TRANSPORT_UNAVAILABLE", transportCode: "SFTP_NOT_CONFIGURED",
+      });
+    }
     async function trySftp() {
       try {
         await sftp.uploadDirectory(slot, tmp, dir);
@@ -921,6 +926,15 @@ async function deploy(slot, zipPath, { appKey, language, entrypoint, ramMb = 0, 
     // O painel XSystems desta instalação expõe recursos, mas não as rotas de
     // arquivos da Client API. Quando há autenticação SFTP, use-a diretamente.
     if (sftpReady && (transport === "sftp" || (slot.provider === "xsystem" && transport !== "api"))) await trySftp();
+
+    // O modo explícito não autoriza usar a API como transporte alternativo.
+    // Essa falha ocorre antes de atualizar o manifesto ou iniciar o processo.
+    if (transport === "sftp" && !uploadMode) {
+      throw Object.assign(new Error("O servidor SFTP não confirmou o envio dos arquivos."), {
+        code: "HOST_FILE_TRANSPORT_UNAVAILABLE",
+        transportCode: String(sftpError?.code || sftpError?.name || "SFTP_UPLOAD_FAILED"),
+      });
+    }
 
     if (!uploadMode) {
       try {

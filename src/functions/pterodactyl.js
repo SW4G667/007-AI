@@ -444,32 +444,75 @@ async function testSlot(slot, language = "any") {
 }
 
 async function preflightSlots(slots, language = "any") {
+  async function checkFileApi(slot) {
+    await listFilesViaApi(slot, "/", 4500);
+  }
+
+  async function checkSftp(slot) {
+    if (!sftpTransport.isConfigured(slot)) {
+      throw Object.assign(new Error("A conexão SFTP deste servidor não está configurada."), { code: "SFTP_AUTH_MISSING" });
+    }
+    if (!sftpTransport.dependencyAvailable()) {
+      throw Object.assign(new Error("O módulo de conexão SFTP não está instalado."), { code: "SFTP_MODULE_MISSING" });
+    }
+    if (!(await sftpTransport.exists(slot, "/"))) {
+      throw Object.assign(new Error("A raiz SFTP deste servidor não está acessível."), { code: "SFTP_ROOT_UNAVAILABLE" });
+    }
+  }
+
+  function diagnosticCode(error, fallback) {
+    return String(error?.code || fallback).toUpperCase().replace(/[^A-Z0-9_]/g, "_").slice(0, 48) || fallback;
+  }
+
+  function transientSftp(error) {
+    const code = diagnosticCode(error, "SFTP_FAILED");
+    return ["SFTP_CONNECT_TIMEOUT", "SFTP_OPERATION_TIMEOUT", "ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "EAI_AGAIN", "ENOTFOUND"].includes(code) ||
+      /(?:connect\s+)?(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|timed?\s*out)/i.test(String(error?.message || ""));
+  }
+
   const checks = await Promise.all(
     (slots || []).map(async (slot) => {
       try {
         const info = await testSlot(slot, language);
-        // A API de arquivos é útil para o transporte direto, porém a Enzonic
-        // também pode estar perfeitamente utilizável via SFTP. Não reprove o slot
-        // inteiro só porque /files/list está bloqueado pelo painel quando existe
-        // uma rota SFTP configurada e a dependência local está disponível.
+        const mode = String(slot.deployTransport || "auto").toLowerCase();
+        // Honour an explicit transport choice. Passing the other transport's
+        // check would otherwise move the failure past preflight, after deploy
+        // has already marked a remote write as possibly attempted.
+        if (mode === "sftp") {
+          try {
+            await checkSftp(slot);
+          } catch (cause) {
+            throw Object.assign(new Error("O SFTP selecionado não está acessível para este servidor."), {
+              code: "HOST_FILE_TRANSPORT_UNAVAILABLE", provider: slot.provider,
+              transportCode: diagnosticCode(cause, "SFTP_FAILED"),
+              transient: transientSftp(cause),
+            });
+          }
+          return { ok: true, slot, info, fileApi: false, sftp: true };
+        }
+        if (mode === "api") {
+          await checkFileApi(slot);
+          return { ok: true, slot, info, fileApi: true };
+        }
         try {
-          await req(slot, "GET", `/files/list?directory=${encodeURIComponent("/")}`, undefined, {}, 4500);
+          await checkFileApi(slot);
           return { ok: true, slot, info, fileApi: true };
         } catch (fileError) {
           const sftpReady = sftpTransport.isConfigured(slot) && sftpTransport.dependencyAvailable();
           if (sftpReady) {
-            // Credenciais configuradas não provam que a porta aceita conexão.
-            // Sem este teste o cliente aguardava upload para descobrir a falha.
             try {
-              await sftpTransport.exists(slot, "/");
+              await checkSftp(slot);
             } catch (sftpError) {
               const error = new Error("A API de arquivos e a conexão SFTP da hospedagem estão indisponíveis.");
               error.code = "HOST_FILE_TRANSPORT_UNAVAILABLE";
               error.provider = slot.provider;
-              error.transportCode = String(sftpError?.code || sftpError?.name || "SFTP_FAILED").slice(0, 48);
+              error.fileApiCode = diagnosticCode(fileError, "HOST_FILE_API_FAILED");
+              error.fileApiStatus = Number(fileError?.statusCode || fileError?.status || 0);
+              error.transportCode = diagnosticCode(sftpError, "SFTP_FAILED");
+              error.transient = isTransientProviderError(fileError) || transientSftp(sftpError);
               throw error;
             }
-            return { ok: true, slot, info, fileApi: false, fileWarning: fileError };
+            return { ok: true, slot, info, fileApi: false, sftp: true, fileWarning: fileError };
           }
           throw fileError;
         }
@@ -970,7 +1013,14 @@ async function deployZip(slot, zipPath, { language = "any", entrypoint = "", sta
 
 async function listFilesViaApi(slot, directory = "/", timeoutMs = 9000) {
   const d = await req(slot, "GET", `/files/list?directory=${encodeURIComponent(directory || "/")}`, undefined, {}, timeoutMs);
-  const list = Array.isArray(d) ? d : (d?.data || []);
+  const list = Array.isArray(d) ? d : d?.data;
+  // A successful HTTP status with an unexpected body is not an empty folder.
+  // Control code uses this listing to decide whether a supervisor exists.
+  if (!Array.isArray(list)) {
+    throw Object.assign(new Error("A API de arquivos retornou uma lista inválida."), {
+      code: "HOST_FILE_API_INVALID_RESPONSE", transient: true,
+    });
+  }
   return list.map((item) => {
     const a = item?.attributes || item || {};
     return {

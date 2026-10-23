@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),vm=require('vm');
-function central(){const data=new Map([['canal_comandos_channel_id','chan'],['canal_comandos_msg_id','old']]);const db={get:k=>data.get(k),set:(k,v)=>data.set(k,v),all:()=>[],has:()=>false};const module={exports:{}};
-vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/slashCommands/canal-comandos.js'),'utf8'),{module,require:n=>{if(n==='discord.js')return require(n);if(n==='node-fetch')return ()=>{throw Error('Sem rede neste teste')};if(n.includes('databases'))return Object.fromEntries(['geral','perms','produto','apps','appsuser','infoapps','expiracao'].map(k=>[k,db]));if(n.includes('emojis'))return {getEmoji:()=>null};if(n.includes('adminAuth'))return {isAdminUser:()=>true};if(n.includes('appOwnership'))return {getOwnedAppIds:()=>[]};if(n.includes('publicPanelIdentity'))return {isCommandsPanelMessage:m=>m.notCentral!==true};return {};},console,Buffer,process,setTimeout,clearTimeout});return {api:module.exports,db,data}}
+function central(getEmoji=()=>null){const data=new Map([['canal_comandos_channel_id','chan'],['canal_comandos_msg_id','old']]);const db={get:k=>data.get(k),set:(k,v)=>data.set(k,v),all:()=>[],has:()=>false};const module={exports:{}};
+vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/slashCommands/canal-comandos.js'),'utf8'),{module,require:n=>{if(n==='discord.js')return require(n);if(n==='node-fetch')return ()=>{throw Error('Sem rede neste teste')};if(n.includes('databases'))return Object.fromEntries(['geral','perms','produto','apps','appsuser','infoapps','expiracao'].map(k=>[k,db]));if(n.includes('emojis'))return {getEmoji};if(n.includes('adminAuth'))return {isAdminUser:()=>true};if(n.includes('appOwnership'))return {getOwnedAppIds:()=>[]};if(n.includes('publicPanelIdentity'))return {isCommandsPanelMessage:m=>m.notCentral!==true};return {};},console,Buffer,process,setTimeout,clearTimeout,URL});return {api:module.exports,db,data}}
 function fixture(old,send){const channel={id:'chan',type:0,guild:{},messages:{fetch:async()=>old},send};return {channel,client:{user:{id:'manager'},channels:{fetch:async()=>channel}}}}
 test('painel de outro autor é substituído sem editar ou apagar a mensagem alheia',async()=>{const c=central();let edited=0,deleted=0,published=0;const {client}=fixture({id:'old',author:{id:'other'},edit:async()=>edited++,delete:async()=>deleted++},async p=>{published++;p.components.forEach(v=>v.toJSON());return {id:'new'}});assert.equal(await c.api.refreshConfiguredPanel(client),true);assert.equal(published,1);assert.equal(edited,0);assert.equal(deleted,0);assert.equal(c.db.get('canal_comandos_msg_id'),'new')});
 test('falha ao enviar substituição preserva painel e ID anteriores',async()=>{const c=central();let deleted=0;const {client}=fixture({id:'old',author:{id:'manager'},edit:async()=>{throw Object.assign(Error('Formato antigo'),{code:50035})},delete:async()=>deleted++},async()=>{throw Error('Sem permissão SEND_MESSAGES')});assert.equal(await c.api.refreshConfiguredPanel(client),false);assert.equal(deleted,0);assert.equal(c.db.get('canal_comandos_msg_id'),'old')});
@@ -34,6 +34,40 @@ test('falha transitória de edição não publica outra central nem perde o ID',
  const {client}=fixture(old,async()=>{sent++;return {id:'new'}});
  assert.equal(await c.api.refreshConfiguredPanel(client),false);
  assert.equal(c.db.get('canal_comandos_msg_id'),'old');assert.equal(sent,0);assert.equal(deleted,0);
+});
+test('emoji rejeitado ao editar usa Unicode e preserva a mensagem existente',async()=>{
+ const c=central(()=>'<:stale:123456789012345678>');let edits=0,sends=0,deleted=0;
+ const old={id:'old',author:{id:'manager'},edit:async payload=>{
+  edits++;const json=payload.components[0].toJSON();
+  if(edits===1){assert.match(JSON.stringify(json),/123456789012345678/);throw Object.assign(Error('Invalid emoji'),{code:50035});}
+  assert.doesNotMatch(JSON.stringify(json),/123456789012345678/);
+ },delete:async()=>deleted++};
+ const {client}=fixture(old,async()=>{sends++;return {id:'new'}});
+ assert.equal(await c.api.refreshConfiguredPanel(client),true);
+ assert.equal(edits,2);assert.equal(sends,0);assert.equal(deleted,0);
+ assert.equal(c.db.get('canal_comandos_msg_id'),'old');
+});
+test('emoji rejeitado ao enviar tem uma tentativa segura antes de salvar o novo ID',async()=>{
+ const c=central(()=>'<:stale:123456789012345678>');let sends=0,deleted=0;
+ const old={id:'old',author:{id:'another-user'},delete:async()=>deleted++};
+ const {client}=fixture(old,async payload=>{
+  sends++;const json=payload.components[0].toJSON();
+  if(sends===1){assert.match(JSON.stringify(json),/123456789012345678/);throw Object.assign(Error('Invalid emoji'),{code:50035});}
+  assert.doesNotMatch(JSON.stringify(json),/123456789012345678/);
+  return {id:'new'};
+ });
+ assert.equal(await c.api.refreshConfiguredPanel(client),true);
+ assert.equal(sends,2);assert.equal(deleted,0);
+ assert.equal(c.db.get('canal_comandos_msg_id'),'new');
+});
+test('desativar limpeza persiste mesmo quando o painel não pode ser enviado',async()=>{
+ const c=central();c.db.set('canal_comandos_cleanup',true);
+ const {client,channel}=fixture({id:'old',author:{id:'other'}},async()=>{throw Object.assign(Error('Missing permissions'),{code:50013})});
+ const replies=[];const interaction={user:{id:'admin'},client,channel,options:{getChannel:()=>null,getBoolean:()=>false},deferReply:async()=>{},editReply:async payload=>replies.push(payload)};
+ await c.api.execute(interaction);
+ assert.equal(c.db.get('canal_comandos_cleanup'),false);
+ assert.equal(c.db.get('canal_comandos_msg_id'),'old');
+ assert.match(replies[0].content,/permissões/);
 });
 test('limpador preserva ID da central mesmo com autor incompleto',async()=>{
  let deleted=0;const db={get:k=>k==='canal_comandos_cleanup'?true:k==='canal_comandos_channel_id'?'chan':'saved'};

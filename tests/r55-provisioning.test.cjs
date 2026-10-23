@@ -132,6 +132,112 @@ test("API de arquivos 404 com SFTP recusado falha no preflight antes de enviar Z
   assert.doesNotMatch(check.error.message, /fixture|example\.invalid/);
 });
 
+test("API de arquivos transitória e SFTP recusado são diagnosticados e repetidos uma vez antes do upload", async () => {
+  const file = path.resolve(__dirname, "../src/functions/pterodactyl.js");
+  const actual = createRequire(file);
+  const module = { exports: {} };
+  const response = (status, body) => ({ ok: status < 400, status, headers: new Map(), text: async () => body });
+  let sftpAttempts = 0;
+  let fileApiAttempts = 0;
+  const fakeFetch = async url => String(url).includes("/files/list")
+    ? (fileApiAttempts++, response(503, "private response"))
+    : String(url).endsWith("/resources")
+      ? response(200, JSON.stringify({ attributes: { current_state: "running", resources: {} } }))
+      : String(url).endsWith("/startup")
+        ? response(200, JSON.stringify({ attributes: {} }))
+        : response(200, JSON.stringify({ attributes: { identifier: "server", uuid: "uuid", limits: {} } }));
+  vm.runInNewContext(fs.readFileSync(file, "utf8"), {
+    module, require: name => name === "./providerFetch.js" ? fakeFetch
+      : name === "./sftpTransport.js" ? {
+          isConfigured: () => true, dependencyAvailable: () => true,
+          exists: async () => { sftpAttempts++; throw Object.assign(Error("connect ECONNREFUSED private.host"), { code: "ECONNREFUSED" }); },
+        }
+      : actual(name),
+    process, Buffer, console, AbortController, URL, URLSearchParams, ArrayBuffer, setTimeout, clearTimeout,
+  }, { filename: file });
+  const slot = { provider: "enzonic", slot: 1, serverId: "server", serverUuid: "uuid", base: "https://example.invalid", token: "fixture", runtime: "python", deployTransport: "auto" };
+  const checks = await checkSlotsWithRetry([slot], "python", module.exports.preflightSlots, { pause: async () => {} });
+  const [check] = checks;
+  assert.equal(check.ok, false);
+  assert.equal(check.error.code, "HOST_FILE_TRANSPORT_UNAVAILABLE");
+  assert.equal(check.error.fileApiCode, "HOST_PROVIDER_UNAVAILABLE");
+  assert.equal(check.error.fileApiStatus, 503);
+  assert.equal(check.error.transportCode, "ECONNREFUSED");
+  assert.equal(check.error.transient, true);
+  assert.equal(sftpAttempts, 2);
+  assert.equal(fileApiAttempts, 4); // one bounded GET retry per preflight
+  const failure = preflightFailure(checks, "enzonic");
+  assert.equal(failure.noRemoteWrite, true);
+  assert.throws(() => requireHostingSelection({ chosen: null, appId: "", preflightError: failure }), error =>
+    error.code === "HOST_FILE_TRANSPORT_UNAVAILABLE" && error.fileApiStatus === 503 &&
+    error.transportCode === "ECONNREFUSED" && error.noRemoteWrite === true &&
+    !/private response|private\.host|fixture|example\.invalid/.test(error.message));
+});
+
+test("preflight respeita o transporte explícito e não aprova pelo transporte oposto", async () => {
+  const file = path.resolve(__dirname, "../src/functions/pterodactyl.js");
+  const actual = createRequire(file);
+  const module = { exports: {} };
+  const response = (status, body) => ({ ok: status < 400, status, headers: new Map(), text: async () => body });
+  let fileApiAttempts = 0;
+  let sftpAttempts = 0;
+  let fileApiStatus = 200;
+  let sftpRoot = false;
+  const fakeFetch = async url => String(url).includes("/files/list")
+    ? (fileApiAttempts++, response(fileApiStatus, JSON.stringify({ data: [] })))
+    : String(url).endsWith("/resources")
+      ? response(200, JSON.stringify({ attributes: { current_state: "running", resources: {} } }))
+      : String(url).endsWith("/startup")
+        ? response(200, JSON.stringify({ attributes: {} }))
+        : response(200, JSON.stringify({ attributes: { identifier: "server", uuid: "uuid", limits: {} } }));
+  vm.runInNewContext(fs.readFileSync(file, "utf8"), {
+    module, require: name => name === "./providerFetch.js" ? fakeFetch
+      : name === "./sftpTransport.js" ? {
+          isConfigured: () => true, dependencyAvailable: () => true,
+          exists: async () => { sftpAttempts++; return sftpRoot; },
+        }
+      : actual(name),
+    process, Buffer, console, AbortController, URL, URLSearchParams, ArrayBuffer, setTimeout, clearTimeout,
+  }, { filename: file });
+  const base = { provider: "enzonic", slot: 1, serverId: "server", serverUuid: "uuid", base: "https://example.invalid", token: "fixture", runtime: "python" };
+  const [sftpOnly] = await module.exports.preflightSlots([{ ...base, deployTransport: "sftp" }], "python");
+  assert.equal(sftpOnly.ok, false);
+  assert.equal(sftpOnly.error.code, "HOST_FILE_TRANSPORT_UNAVAILABLE");
+  assert.equal(sftpOnly.error.transportCode, "SFTP_ROOT_UNAVAILABLE");
+  assert.equal(fileApiAttempts, 0);
+  const [apiOnly] = await module.exports.preflightSlots([{ ...base, deployTransport: "api" }], "python");
+  assert.equal(apiOnly.ok, true);
+  assert.equal(fileApiAttempts, 1);
+  assert.equal(sftpAttempts, 1);
+  fileApiStatus = 404;
+  sftpRoot = true;
+  const [apiUnavailable] = await module.exports.preflightSlots([{ ...base, deployTransport: "api" }], "python");
+  assert.equal(apiUnavailable.ok, false);
+  assert.equal(apiUnavailable.error.statusCode, 404);
+  assert.equal(sftpAttempts, 1); // explicit API mode cannot be approved by SFTP
+});
+
+test("endereço SFTP copiado com sftp:// é convertido em host simples para o SSH", async () => {
+  const file = path.resolve(__dirname, "../src/functions/sftpTransport.js");
+  const actual = createRequire(file);
+  const module = { exports: {} };
+  let connection;
+  class FakeSftpClient {
+    async connect(options) { connection = options; }
+    async exists() { return "d"; }
+    async end() {}
+  }
+  vm.runInNewContext(fs.readFileSync(file, "utf8"), {
+    module, require: name => name === "ssh2-sftp-client" ? FakeSftpClient : actual(name),
+    process, Buffer, console, URL, setTimeout, clearTimeout,
+  }, { filename: file });
+  const configured = { provider: "enzonic", slot: 1, sftpHost: "sftp://th-bkk01.altare.global:2022", sftpUsername: "fixture", sftpPassword: "fixture" };
+  assert.equal(await module.exports.exists(configured, "/"), true);
+  assert.equal(connection.host, "th-bkk01.altare.global");
+  assert.equal(connection.port, 2022);
+  assert.equal(connection.username, "fixture");
+});
+
 test("Cloudflare 1010 é bloqueio do firewall anterior à autenticação, sem expor resposta", async () => {
   const file = path.resolve(__dirname, "../src/functions/pterodactyl.js");
   const actual = createRequire(file);

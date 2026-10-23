@@ -41,7 +41,7 @@ test('sincronização prioriza ícones da compra sem repetir uploads',async()=>{
  const {syncEmojis}=require('../src/functions/emojis.js');
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'valtrex-plan-emojis-'));
  const assets=path.join(root,'assets'),posts=[];fs.mkdirSync(assets);
- for(const name of ['loading','cart','search','image']){
+ for(const name of ['loading','cart','search','image','rocket']){
   const ext=name==='loading'?'gif':'png';
   fs.copyFileSync(path.join(__dirname,`../database/emojis/assets/${name}.${ext}`),path.join(assets,`${name}.${ext}`));
  }
@@ -54,8 +54,8 @@ test('sincronização prioriza ícones da compra sem repetir uploads',async()=>{
  try{
   const options={assetsPath:assets,dbPath:path.join(root,'emojis.json'),statePath:path.join(root,'state.json'),request};
   const report=await syncEmojis('offline-test-token','123456789012345678',options);
-  assert.equal(report.priorityReady,4);
-  assert.deepEqual(posts,['cart','search','image','loading']);
+  assert.equal(report.priorityReady,5);
+  assert.deepEqual(posts,['cart','search','image','loading','rocket']);
   assert.equal(new Set(posts).size,posts.length);
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });

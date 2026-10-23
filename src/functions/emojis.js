@@ -24,6 +24,10 @@ const MANAGER_PRIORITY = Object.freeze([
   "correct", "wrong", "reload", "dollar", "wallet", "store", "gift", "information", "sparkles",
   "dir", "clock", "warn", "role", "pix", "edit", "delete",
   "announcement", "bank", "bot",
+  // Ícones usados por outras telas. Sem eles, o cache validado devolvia
+  // Unicode mesmo quando o arquivo personalizado existia no projeto.
+  "alert", "back", "ban", "card", "chevron_arrow", "coin",
+  "fire", "forbidden", "gift2", "rocket", "route", "web",
 ]);
 
 let emojiCache = {};

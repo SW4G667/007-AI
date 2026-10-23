@@ -45,21 +45,22 @@ const PANEL_COLOR = null; // sem barra lateral
 const LOJA_NOME = "Valtrex";
 
 // ─── Emojis dinâmicos ────────────────────────────────────────────────────────
-function buildE() {
+function buildE(safeEmojis = false) {
+    const emoji = (name, fallback) => safeEmojis ? fallback : getEmoji(name) || fallback;
     return {
-    bot: getEmoji("robot") || "🤖",
-    gift: getEmoji("gift") || "🎁",
-    image: getEmoji("image") || "🖼️",
-    check: getEmoji("correct") || "✅",
-    wrong: getEmoji("wrong") || "❌",
+    bot: emoji("robot", "🤖"),
+    gift: emoji("gift", "🎁"),
+    image: emoji("image", "🖼️"),
+    check: emoji("correct", "✅"),
+    wrong: emoji("wrong", "❌"),
 
-    star: getEmoji("sparkles") || "✨",
-    info: getEmoji("information") || "ℹ️",
-    fire: getEmoji("thunder") || "🔥",
-    warn: getEmoji("warn") || "⚠️",
-    reload: getEmoji("reload") || "🔄",
-    folder: getEmoji("dir") || "📁",
-    shield: getEmoji("shield") || "🛡️",
+    star: emoji("sparkles", "✨"),
+    info: emoji("information", "ℹ️"),
+    fire: emoji("thunder", "🔥"),
+    warn: emoji("warn", "⚠️"),
+    reload: emoji("reload", "🔄"),
+    folder: emoji("dir", "📁"),
+    shield: emoji("shield", "🛡️"),
   };
 }
 
@@ -153,8 +154,8 @@ function makeContainer({ title, description, sections = [], banner = null, rows 
 }
 
 // ─── Monta o painel de comandos ──────────────────────────────────────────────
-async function buildCommandsPanel(guild) {
-  const E = buildE();
+async function buildCommandsPanel(guild, { safeEmojis = false, safeContent = false } = {}) {
+  const E = buildE(safeEmojis);
   const manageRow = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId("apps_open_user_apps")
@@ -171,9 +172,18 @@ async function buildCommandsPanel(guild) {
     new ButtonBuilder().setCustomId("public_resgatar_key").setLabel("Resgatar Key").setEmoji(E.gift).setStyle(ButtonStyle.Secondary)
   );
   const configuredBanner = String(geral.get("client_central_banner") || "").trim();
+  let banner = null;
+  if (!safeContent && configuredBanner) {
+    try {
+      const url = new URL(configuredBanner);
+      if (["http:", "https:"].includes(url.protocol) && url.hostname) banner = url.href;
+    } catch { /* configuração antiga inválida: publique sem o banner */ }
+  }
+  const configuredText = (key, fallback, maximum) => safeContent
+    ? fallback : String(geral.get(key) || fallback).slice(0, maximum);
   return makeContainer({
-    title: `${E.bot} ${String(geral.get("client_central_title") || "Central de Comando")}`,
-    description: String(geral.get("client_central_description") || "Gerencie seus bots, renovações e recursos em um só lugar.")
+    title: `${E.bot} ${configuredText("client_central_title", "Central de Comando", 120)}`,
+    description: configuredText("client_central_description", "Gerencie seus bots, renovações e recursos em um só lugar.", 1200)
       .replace(/\/apps\b/gi,"Gerenciar Bot")
       .replace(/\/renovar\b/gi,"Renovar Bot"),
     sections: [[
@@ -181,9 +191,9 @@ async function buildCommandsPanel(guild) {
       `${E.info} Use os botões abaixo para abrir o gerenciamento, ligar, desligar, reiniciar ou renovar seus bots.`,
       `${E.info} Bots de teste também aparecem normalmente no gerenciamento.`
     ].join("\n")],
-    banner: /^https?:\/\//i.test(configuredBanner) ? configuredBanner : null,
+    banner,
     rows: [manageRow, actionRow],
-    footer: `-# ${E.shield} ${String(geral.get("client_central_footer") || "Valtrex • Central de gerenciamento")}`,
+    footer: `-# ${E.shield} ${configuredText("client_central_footer", "Valtrex • Central de gerenciamento", 160)}`,
     color: null,
   });
 }
@@ -209,21 +219,51 @@ async function publishCommandsPanel(client, targetChannel) {
   const oldChannelId = String(geral.get("canal_comandos_channel_id") || "").trim();
   const oldMsgId = String(geral.get("canal_comandos_msg_id") || "").trim();
   const panel = await buildCommandsPanel(targetChannel.guild);
+  const payload = (component, edit = false) => ({
+    ...(edit ? { content: null, embeds: [] } : {}),
+    components: [component], flags: MessageFlags.IsComponentsV2,
+    allowedMentions: { parse: [] },
+  });
+  const invalidForm = (error) => Number(error?.code) === 50035;
+  let safePanel;
+  const safe = async () => safePanel ||= await buildCommandsPanel(targetChannel.guild, { safeEmojis: true });
   let previous = null;
   if (oldChannelId === targetChannel.id && oldMsgId) {
     previous = await targetChannel.messages?.fetch?.(oldMsgId).catch(() => null);
     if (previous?.author?.id === client.user.id && !previous.webhookId && isCommandsPanelMessage(previous)) {
       try {
-        await previous.edit({ content: null, embeds: [], components: [panel], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+        await previous.edit(payload(panel, true));
         return previous;
       } catch (error) {
-        // Mensagens de formato antigo não aceitam edição para Components V2.
-        if (![50005, 50035, 10008].includes(Number(error?.code))) throw error;
+        // Um emoji ou banner antigo pode ser rejeitado com 50035. Tente uma
+        // edição segura antes de criar outra mensagem pública.
+        if (invalidForm(error)) {
+          try {
+            await previous.edit(payload(await safe(), true));
+            return previous;
+          } catch (retryError) {
+            if (![50005, 50035, 10008].includes(Number(retryError?.code))) throw retryError;
+          }
+        } else if (![50005, 10008].includes(Number(error?.code))) throw error;
       }
     }
   }
 
-  const sent = await targetChannel.send({ components: [panel], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+  let sent;
+  try {
+    sent = await targetChannel.send(payload(panel));
+  } catch (error) {
+    if (!invalidForm(error)) throw error;
+    // 50035 significa que o Discord recusou o corpo sem criar mensagem.
+    try {
+      sent = await targetChannel.send(payload(await safe()));
+    } catch (retryError) {
+      if (!invalidForm(retryError)) throw retryError;
+      sent = await targetChannel.send(payload(await buildCommandsPanel(targetChannel.guild, {
+        safeEmojis: true, safeContent: true,
+      })));
+    }
+  }
   // O novo ID precisa estar salvo antes de qualquer exclusão do painel antigo.
   geral.set("canal_comandos_channel_id", targetChannel.id);
   geral.set("canal_comandos_msg_id", sent.id);
@@ -421,6 +461,8 @@ module.exports = {
     try {
       const cleanup = interaction.options.getBoolean?.("limpar-mensagens") === true;
       await publishInOrder(async () => {
+        // Desativar a limpeza deve surtir efeito mesmo se publicar falhar.
+        if (!cleanup) geral.set("canal_comandos_cleanup", false);
         await publishCommandsPanel(interaction.client, targetChannel);
         geral.set("canal_comandos_cleanup", cleanup);
       });
@@ -429,9 +471,14 @@ module.exports = {
         content: `${getEmoji("correct") || "✅"} Painel publicado em ${targetChannel}. Limpeza de mensagens: ${cleanup ? "ativada para usuários; mensagens de bots preservadas" : "desativada"}.`,
       });
     } catch (err) {
-      console.error("Erro /canal-comandos:", err);
+      console.error("Erro /canal-comandos:", err?.code || err?.status || err?.name || "ERROR");
+      const reason = Number(err?.code) === 50013 || Number(err?.status) === 403
+        ? "Faltam permissões de Ver canal e Enviar mensagens para o Manager nesse canal."
+        : Number(err?.code) === 50035
+          ? "O Discord recusou os componentes do painel (50035). Verifique os dados de personalização."
+          : "Não foi possível publicar o painel agora. Tente novamente ou consulte o código do erro no console.";
       await interaction.editReply({
-        content: `${getEmoji("wrong") || "❌"} Ocorreu um erro ao configurar o canal de comandos: ${err.message}`,
+        content: `${getEmoji("wrong") || "❌"} ${reason}`,
       }).catch(() => {});
     }
     },

@@ -110,6 +110,17 @@ test("erro permanente não é ocultado por SFTP", async () => {
   assert.equal(sftpCalls, 0);
 });
 
+test("resposta HTTP 200 sem lista de arquivos não é tratada como diretório vazio", async () => {
+  const ptero = loadPtero(async () => ({
+    ok: true, status: 200, headers: { get: () => "application/json" },
+    text: async () => JSON.stringify({ message: "not a file listing" }),
+  }), { isConfigured: () => false });
+  await assert.rejects(
+    ptero.listFiles({ ...slot, deployTransport: "api" }, "/"),
+    error => error.code === "HOST_FILE_API_INVALID_RESPONSE" && error.transient === true
+  );
+});
+
 test("manifesto Enzonic usa escrita pela Client API e confirma resposta ambígua", async () => {
   let writes = 0;
   let sftpWrites = 0;

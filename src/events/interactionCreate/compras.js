@@ -70,6 +70,7 @@ const { sourceZipPath } = require("../../../src/functions/canonicalSources.js");
 const productHostPolicy = require("../../../src/functions/productHostPolicy.js");
 const hostingPreflight = require("../../functions/hostingPreflight.js");
 const hostingOrder = require("../../functions/hostingOrder.js");
+const { validateDiscordBotToken } = require("../../functions/managedTokenUpdate.js");
 
 // ================== CONFIG ==================
 const _config = require("../../../databases/config.json");
@@ -237,6 +238,19 @@ function technicalHostingError(error) {
     message = `${String(error.code)}: ${message}`;
   }
   return message.slice(0, 420);
+}
+
+function hostingErrorDiagnostic(error) {
+  const code = value => String(value || "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 48);
+  const status = value => Number.isInteger(Number(value)) && Number(value) >= 100 && Number(value) <= 599 ? Number(value) : 0;
+  return {
+    code: code(error?.code) || "HOST_DEPLOY_FAILED",
+    status: status(error?.status || error?.statusCode),
+    fileApiCode: code(error?.fileApiCode),
+    fileApiStatus: status(error?.fileApiStatus),
+    transportCode: code(error?.transportCode),
+    provider: code(error?.provider),
+  };
 }
 
 // Mensagens ao cliente são controladas; detalhes da API ficam nos logs internos.
@@ -926,23 +940,9 @@ function isLikelyDiscordBotToken(token) {
 }
 
 async function verifyDiscordBotIdentity(token) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 7000);
-  try {
-    const response = await fetch("https://discord.com/api/v10/users/@me", {
-      headers: { Authorization: `Bot ${String(token || "").trim()}` },
-      signal: controller.signal,
-    });
-    if (response.status === 401 || response.status === 403) throw new Error("O token informado foi recusado pelo Discord. Gere um token novo e tente novamente.");
-    if (!response.ok) return null;
-    const data = await response.json().catch(() => null);
-    return data?.id ? data : null;
-  } catch (error) {
-    if (error?.name === "AbortError") return null;
-    throw error;
-  } finally {
-    clearTimeout(timer);
-  }
+  // Usa a mesma validação de troca de token. Um timeout/429/502 precisa
+  // impedir o upload: aceitar token não confirmado gerava bot com login 401.
+  return validateDiscordBotToken(String(token || "").trim());
 }
 
 async function applyInitialDiscordName(token, currentName, desiredName) {
@@ -2572,7 +2572,7 @@ if (detectedLanguage === "python") {
       return { ok: true, appId };
     } catch (err) {
       const ref = `HST-${Date.now().toString(36).toUpperCase()}`;
-      console.warn(`[${ref}] Hospedagem não concluída:`, err?.code || "HOST_DEPLOY_FAILED", Number(err?.status || err?.statusCode || 0));
+      console.warn(`[${ref}] Hospedagem não concluída:`, hostingErrorDiagnostic(err));
       if (!remoteWriteAttempted) err.noRemoteWrite = true;
       await showHostingFailure(interaction, err, ref, { isFree, productId });
       try {
@@ -2582,7 +2582,7 @@ if (detectedLanguage === "python") {
     }
   } catch (err) {
     const ref = `HST-${Date.now().toString(36).toUpperCase()}`;
-    console.warn(`[${ref}] Hospedagem não concluída:`, err?.code || "HOST_DEPLOY_FAILED", Number(err?.status || err?.statusCode || 0));
+    console.warn(`[${ref}] Hospedagem não concluída:`, hostingErrorDiagnostic(err));
     if (!remoteWriteAttempted) err.noRemoteWrite = true;
     await showHostingFailure(interaction, err, ref, { isFree, productId });
     try {
