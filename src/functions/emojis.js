@@ -21,7 +21,7 @@ const MANAGER_PRIORITY = Object.freeze([
   "chart", "robot", "member", "members", "website", "cloud",
   "science", "paint", "ticket", "link",
   "shield", "embed", "settings", "config", "on", "off", "arrow",
-  "correct", "wrong", "reload", "dollar", "wallet", "store", "gift",
+  "correct", "wrong", "reload", "dollar", "wallet", "store", "gift", "information", "sparkles",
   "dir", "clock", "warn", "role", "pix", "edit", "delete",
   "announcement", "bank", "bot",
 ]);
@@ -54,6 +54,16 @@ function loadEmojiCache() {
 function getEmoji(name) {
   const key=String(name || ""); const aliases={negative:"wrong",time:"clock",folder:"dir",banco:"bank",carteira:"wallet"};
   return emojiCache[key] || emojiCache[aliases[key]] || "";
+}
+
+// Discord components require an emoji object. Only the verified application
+// emoji cache can supply a custom ID; stale or malformed values use Unicode.
+function getComponentEmoji(name, fallback, lookup = getEmoji) {
+  const value = String(lookup(name) || "");
+  const match = /^<(a?):([A-Za-z0-9_]{2,32}):([0-9]{15,22})>$/.exec(value);
+  return match
+    ? { id: match[3], name: match[2], animated: match[1] === "a" }
+    : { name: String(fallback || "▫️") };
 }
 
 async function discordRequest(method, endpoint, token, body = null) {
@@ -219,5 +229,5 @@ async function syncEmojisUnlocked(botToken, appId, options) {
   return report;
 }
 
-module.exports = { syncEmojis, loadEmojiCache, getEmoji, MANAGER_PRIORITY,
+module.exports = { syncEmojis, loadEmojiCache, getEmoji, getComponentEmoji, MANAGER_PRIORITY,
   get E() { return emojiCache; } };

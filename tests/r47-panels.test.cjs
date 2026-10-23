@@ -13,7 +13,7 @@ test('Buxx: /panel e /botconfig têm categorias distintas e botões válidos',as
  assert.ok(operation.includes('r47:clock:status'));assert.ok(operation.includes('formasdepagamentos'));assert.ok(operation.includes('painelpersonalizar'));assert.equal(operation.includes('painelconfigbv'),false);
  assert.ok(payload.flags&discord.MessageFlags.IsComponentsV2);assert.equal(payload.components[0].toJSON().accent_color,undefined);assert.ok(all.length<=25);
  await panel.BotConfig(i,client);all=payload.components.map(c=>c.toJSON()).flatMap(flatten);const config=all.filter(c=>c.custom_id).map(c=>c.custom_id);
- assert.ok(config.includes('painelconfigrobux'));assert.ok(config.includes('painelconfigticket'));assert.equal(config.includes('painelpersonalizar'),false);assert.equal(config.includes('r47:clock:status'),false);
+ assert.ok(config.includes('painelconfigrobux'));assert.ok(config.includes('painelconfigticket'));assert.equal(config.includes('painelpersonalizar'),true);assert.equal(config.includes('r47:clock:status'),false);
  assert.ok(all.length<=40);assert.equal(all.some(c=>c.type===3),false);assert.equal(config.length,new Set(config).size);
 });
 test('Buxx: painel usa emojis próprios existentes antes do fallback Unicode',()=>{

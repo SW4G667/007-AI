@@ -664,6 +664,12 @@ async function syncManagedProfiles(profileKeys = ["sales", "robux"], options = {
     .map((row) => ({ id: rowId(row), info: rowData(row) }))
     .filter(({ id, info }) => id && wanted.has(profileKeyFor(info)))
     .map((target) => ({ ...target, profileKey: profileKeyFor(target.info) }));
+  // Trocar o ZIP-fonte ao instalar um patch não autoriza atualizar/reiniciar
+  // clientes em produção. O administrador usa o fluxo explícito por app.
+  if (options.auto && process.env.VALTREX_AUTO_SOURCE_UPDATE !== "true") {
+    return { total: 0, updated: 0, failed: 0, warnings: 0, hotfixed: 0,
+      needsRestart: 0, failures: [], skipped: true, pendingApproval: targets.length };
+  }
   if (options.auto) targets = targets.filter(({ id, info, profileKey }) => {
     if (isSuspended(info) || Date.now() - Number(info.managedProfileAutoAttemptAt || 0) < 3600000) return false;
     if (String(info.provedor || info.provider) === "shardcloud") {

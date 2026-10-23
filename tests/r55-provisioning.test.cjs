@@ -167,7 +167,7 @@ test("painel de teste é V2, explica o fluxo e libera nova tentativa quando não
   vm.runInNewContext(source, {
     module, require: name => name.includes("/databases.js")
       ? { geral: db, produto: db, carrinhos: db, freeplan: db, perms: db, infoapps: db, expiracao: db }
-      : name.includes("/emojis.js") ? { getEmoji: () => null }
+      : name.includes("/emojis.js") ? { getEmoji: () => null, getComponentEmoji: (_name, fallback) => ({ name: fallback }) }
         : name.includes("/adminAuth.js") ? { isAdminUser: () => false }
           : actual(name),
     process, Buffer, console, setTimeout, clearTimeout,

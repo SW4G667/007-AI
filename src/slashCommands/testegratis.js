@@ -43,7 +43,7 @@ const {
   expiracao,
 } = require("../../src/functions/databases.js");
 
-const { getEmoji } = require("../../src/functions/emojis.js");
+const { getEmoji, getComponentEmoji } = require("../../src/functions/emojis.js");
 const { isAdminUser } = require("../../src/functions/adminAuth.js");
 
 // ─── Duração do teste (em minutos) ───────────────────────────────────────────
@@ -195,35 +195,45 @@ function updateTrialClaim(userId, productId, patch = {}) {
   } catch {}
 }
 
+function safeTrialBanner(value) {
+  const raw = String(value || "").trim();
+  if (!raw || raw.length > 2048) return null;
+  try {
+    const parsed = new URL(raw);
+    return ["http:", "https:"].includes(parsed.protocol) && parsed.hostname ? parsed.href : null;
+  } catch { return null; }
+}
+
 // ─── Monta o painel público de teste grátis ──────────────────────────────────
 function buildTesteGratisPanel() {
   const E = {
-    gift: getEmoji("gift") || "🎁", fire: getEmoji("fire") || "🔥",
-    sparkles: getEmoji("sparkles") || "✨", clock: getEmoji("clock") || "⏰",
+    gift: getEmoji("gift") || "🎁", sparkles: getEmoji("sparkles") || "✨",
+    clock: getEmoji("clock") || "⏰", edit: getEmoji("edit") || "📝",
     information: getEmoji("information") || "ℹ️", robot: getEmoji("robot") || "🤖",
-    correct: getEmoji("correct") || "✅",
   };
   const hours=getTrialHours();
-  const title=String(geral.get("trial_title")||"Teste Valtrex").trim();
+  const title=String(geral.get("trial_title")||"Teste Valtrex").trim().slice(0,80) || "Teste Valtrex";
   const description=String(geral.get("trial_description")||"Teste um dos bots antes de contratar um plano. Depois, gerencie tudo pela Central de Comando.")
     .replace(/\/apps\b/gi,"Central de Comando")
     .replace(/\/renovar\b/gi,"Renovar Bot")
-    .trim();
-  const banner=String(geral.get("trial_banner")||"").trim();
+    .trim().slice(0,1200);
+  const banner=safeTrialBanner(geral.get("trial_banner"));
   const savedButtonLabel=String(geral.get("trial_button_label")||"").trim();
   const buttonLabel=!savedButtonLabel || savedButtonLabel.toLowerCase()==="criar bot de teste" ? "Testar o Bot" : savedButtonLabel.slice(0,80);
-  if(savedButtonLabel.toLowerCase()==="criar bot de teste") geral.set("trial_button_label","Testar o Bot");
   const actionRow = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId("testegratis_iniciar").setLabel(buttonLabel).setEmoji("🎁").setStyle(ButtonStyle.Primary).setDisabled(geral.get("trial_enabled")===false),
-    new ButtonBuilder().setCustomId("testegratis_info").setLabel("Como funciona").setEmoji("ℹ️").setStyle(ButtonStyle.Secondary)
+    new ButtonBuilder().setCustomId("testegratis_iniciar").setLabel(buttonLabel).setEmoji(getComponentEmoji("gift", "🎁")).setStyle(ButtonStyle.Primary).setDisabled(geral.get("trial_enabled")===false),
+    new ButtonBuilder().setCustomId("testegratis_info").setLabel("Como funciona").setEmoji(getComponentEmoji("information", "ℹ️")).setStyle(ButtonStyle.Secondary)
   );
   return makePanel({
     title: `${E.robot} ${title}`,
     description,
-    image: /^https?:\/\//i.test(banner)?banner:null,
-    sections:[`**Seu teste em 3 passos**\n① Escolha um bot e informe os dados da aplicação.\n② Acompanhe a preparação no tópico privado.\n③ Gerencie o bot na Central de Comando após a conexão ser confirmada.\n\n${E.clock} **Duração:** ${hours}h${geral.get("trial_allow_renew")===false?"":" • renovação disponível"}`],
+    image: banner,
+    sections:[
+      `**Como funciona**\n${E.gift} Escolha o bot que deseja testar.\n${E.edit} Informe nome, servidor e token da aplicação.\n${E.information} Acompanhe a conexão no tópico privado.`,
+      `${E.clock} **${hours} horas de teste**${geral.get("trial_allow_renew")===false?"":" • renovação disponível"}`,
+    ],
     rows:[actionRow],
-    footer:`-# ${E.sparkles} ${String(geral.get("trial_footer")||"Um teste por bot e por usuário.")}`,
+    footer:`${E.sparkles} ${String(geral.get("trial_footer")||"Um teste por bot e por usuário.").trim().slice(0,180)}`,
   });
 }
 
@@ -233,8 +243,6 @@ function buildTesteCarrinhoPanel(user, threadId, extraMemberIds = []) {
   const userId = user.id;
   const E = {
     robot:    getEmoji("robot")    || "🤖",
-    arrow:    getEmoji("arrow")    || "➡️",
-    wrong:    getEmoji("wrong")    || "❌",
     sparkles: getEmoji("sparkles") || "✨",
     clock:    getEmoji("clock")    || "⏰",
   };
@@ -260,25 +268,24 @@ function buildTesteCarrinhoPanel(user, threadId, extraMemberIds = []) {
       label: String(titulo).slice(0, 100),
       description: desc,
       value: String(entry.ID),
+      emoji: String(entry.ID).includes("buxx")
+        ? getComponentEmoji("carteira", "💰")
+        : getComponentEmoji("store", "🛒"),
     };
   });
 
-  const selectRow = new ActionRowBuilder().addComponents(
+  const selectRow = options.length ? new ActionRowBuilder().addComponents(
     new StringSelectMenuBuilder()
       .setCustomId(`testegratis_${threadId}_select`)
       .setPlaceholder("Selecione o bot que deseja testar")
       .addOptions(options)
-  );
+  ) : null;
 
   const cancelRow = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`testegratis_${threadId}_cancelar`)
       .setLabel("Cancelar")
-      .setEmoji(
-        E.wrong.match(/<a?:(\w+):(\d+)>/)
-          ? { id: E.wrong.match(/<a?:(\w+):(\d+)>/)[2], name: E.wrong.match(/<a?:(\w+):(\d+)>/)[1] }
-          : { name: "❌" }
-      )
+      .setEmoji(getComponentEmoji("wrong", "❌"))
       .setStyle(ButtonStyle.Secondary)
   );
 
@@ -293,19 +300,11 @@ function buildTesteCarrinhoPanel(user, threadId, extraMemberIds = []) {
     description: [
       `Olá, <@${user.id}> ${E.sparkles}${mentionLine}`,
       "",
-      `Escolha abaixo qual bot você deseja testar pelo período configurado pelo administrador.`,
-      `Após selecionar, você preencherá os dados da sua aplicação.`,
+      selectRow ? "Escolha o bot e preencha os dados da aplicação." : "Nenhum bot de teste está disponível agora. Avise a equipe para configurar os produtos.",
     ].join("\n"),
-    rows: [selectRow, cancelRow],
+    rows: selectRow ? [selectRow, cancelRow] : [cancelRow],
     footer: `-# ${E.clock} Teste gratuito configurável • Apenas uma vez por conta`,
   });
-}
-
-// ─── Helper para montar emoji como objeto Discord.js ─────────────────────────
-function emojiObj(tag, fallback) {
-  const match = tag && tag.match(/<a?:(\w+):(\d+)>/);
-  if (match) return { id: match[2], name: match[1], animated: tag.startsWith("<a:") };
-  return { name: fallback };
 }
 
 async function refreshConfiguredTrialPanel(client) {
@@ -561,7 +560,7 @@ module.exports = {
             new ActionRowBuilder().addComponents(
               new ButtonBuilder()
                 .setLabel("Ir para o tópico")
-                .setEmoji(emojiObj(E.arrow, "➡️"))
+                .setEmoji(getComponentEmoji("arrow", "➡️"))
                 .setURL(thread.url)
                 .setStyle(ButtonStyle.Link)
             ),
@@ -633,12 +632,12 @@ module.exports = {
               new ButtonBuilder()
                 .setCustomId(`testegratis_${threadId}_${productId}_dados`)
                 .setLabel("Preencher Dados")
-                .setEmoji(emojiObj(E.edit, "📝"))
+                .setEmoji(getComponentEmoji("edit", "📝"))
                 .setStyle(ButtonStyle.Secondary),
               new ButtonBuilder()
                 .setCustomId(`testegratis_${threadId}_cancelar`)
                 .setLabel("Cancelar")
-                .setEmoji(emojiObj(E.wrong, "❌"))
+                .setEmoji(getComponentEmoji("wrong", "❌"))
                 .setStyle(ButtonStyle.Secondary)
             ),
           ],

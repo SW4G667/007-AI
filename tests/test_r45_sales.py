@@ -16,6 +16,8 @@ class FakeDb:
     def save_document(*args): pass
 
 DB=types.ModuleType('functions.database'); DB.database=FakeDb
+COMPONENT_EMOJI=types.ModuleType('functions.component_emoji')
+with ZipFile(SOURCE) as archive: exec(archive.read('functions/component_emoji.py').decode(), COMPONENT_EMOJI.__dict__)
 
 class Response:
     def __init__(self,status,data): self.status,self.data=status,data;self.headers={}
@@ -77,14 +79,14 @@ class SalesTests(unittest.IsolatedAsyncioTestCase):
 
     def test_main_panel_has_buttons_and_all_additional_areas_remain_reachable(self):
         import disnake
-        mods={'functions.database':DB,'functions.emoji':types.SimpleNamespace(emoji=types.SimpleNamespace()),'functions.display_mode':types.SimpleNamespace(get_panel_layout=lambda:'both',normalize_panel_layout=lambda v:v),'functions.plan':types.SimpleNamespace(should_enable_panel_button=lambda *a:True)}
+        mods={'functions.database':DB,'functions.component_emoji':COMPONENT_EMOJI,'functions.emoji':types.SimpleNamespace(emoji=types.SimpleNamespace()),'functions.display_mode':types.SimpleNamespace(get_panel_layout=lambda:'both',normalize_panel_layout=lambda v:v),'functions.plan':types.SimpleNamespace(should_enable_panel_button=lambda *a:True)}
         ns={}
         with patch.dict(sys.modules,mods):exec(self.panel_source,ns)
         rows=ns['_config_panel_button_rows'](ns['get_panel_button_states']())
-        self.assertEqual(len(rows),2);self.assertEqual(sum(len(row.children) for row in rows),8)
+        self.assertEqual(len(rows),2);self.assertEqual(sum(len(row.children) for row in rows),7)
         self.assertFalse(any(isinstance(c,disnake.ui.StringSelect) for row in rows for c in row.children))
         ids={c.custom_id for row in rows for c in row.children}
-        self.assertIn('Painel_Loja',ids);self.assertIn('PainelGrupo_Mais',ids)
+        self.assertIn('Painel_Loja',ids);self.assertIn('PainelGrupo_Mais',{c.custom_id for row in ns['_config_panel_button_rows'](ns['get_panel_button_states'](),1) for c in row.children})
         self.assertIn('Painel_Rendimentos',{v[1] for v in ns['PANEL_GROUPS']['PainelGrupo_Vendas']['items']})
         for group in ns['PANEL_GROUP_IDS']:
             group_rows=ns['_group_button_rows'](group,ns['get_panel_button_states']())
@@ -97,7 +99,7 @@ class SalesTests(unittest.IsolatedAsyncioTestCase):
         mode=types.ModuleType('functions.display_mode');mode.get_panel_layout=lambda:'both';mode.normalize_panel_layout=lambda value:value or 'both'
         plan=types.ModuleType('functions.plan');plan.should_enable_panel_button=lambda *args:True
         ns={}
-        with patch.dict(sys.modules,{'functions.database':DB,'functions.emoji':emoji,'functions.display_mode':mode,'functions.plan':plan}):exec(self.panel_source,ns)
+        with patch.dict(sys.modules,{'functions.database':DB,'functions.component_emoji':COMPONENT_EMOJI,'functions.emoji':emoji,'functions.display_mode':mode,'functions.plan':plan}):exec(self.panel_source,ns)
         inter=types.SimpleNamespace(user=types.SimpleNamespace(display_name='Cliente',name='Cliente'),bot=types.SimpleNamespace(latency=.025,start_time=None,user=None))
         def walk(c):
             out=[c]

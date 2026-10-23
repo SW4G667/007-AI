@@ -2116,10 +2116,10 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
       );
 
       const payload = makePanel({
-        title: "Gerenciamento • Aplicação",
+        title: `${getEmoji("bot") || "🤖"} ${nomeApp}`,
         description:
           `${greetingByHour()}, **${interaction.user.username}**.\n` +
-          `Gerencie sua aplicação **${nomeApp}** com mais controle e praticidade.`,
+          `Gerencie sua aplicação com os controles abaixo.`,
         sections: [
           [
             tokenRejected
@@ -2129,10 +2129,9 @@ async function camposcloudRequest(method, endpoint, data = undefined, extraConfi
             `**${getEmoji("time") || "🕒"} Expira em:** ${expText}`,
           ].join("\n"),
           [
-            "**Recursos e identificação**",
-            `**CPU:** ${fmtMaybe(cpuInfo)}`,
-            `**Memória:** ${fmtMaybe(ramInfo)}`,
-            `**Storage:** ${fmtMaybe(storageInfo)}`,
+            ...[["CPU", cpuInfo], ["Memória", ramInfo], ["Storage", storageInfo]]
+              .filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== "")
+              .map(([label, value]) => `**${label}:** ${fmtMaybe(value)}`),
             `**Bot ID:** ${botId ? `\`${botId}\`` : "`Não definido`"}`,
           ].join("\n"),
         ],

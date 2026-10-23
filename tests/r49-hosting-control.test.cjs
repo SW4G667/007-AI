@@ -36,7 +36,7 @@ test("START recupera crash loop, START saudável preserva PID e RESTART exige no
   ptero.readFile = ptero.readControlFile = async (_slot, file) => {
     if (file === "/.valtrex-supervisor.json") return JSON.stringify(manifest);
     if (file === "/.valtrex-supervisor-heartbeat.json") {
-      return JSON.stringify({ version: 12, runtime: "python", at: Date.now(), apps: [key] });
+      return JSON.stringify({ version: 13, runtime: "python", at: Date.now(), apps: [key] });
     }
     if (file.endsWith("/.valtrex-supervisor-state.json")) return JSON.stringify(processState);
     if (file.endsWith("/valtrex-health.json")) return JSON.stringify(health);
