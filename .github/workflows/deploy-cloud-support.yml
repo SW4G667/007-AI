@@ -1,0 +1,36 @@
+name: Deploy Cloud Support AI
+on:
+  push:
+    branches: [main]
+    paths: ['cloud-ai-space/**', '.github/workflows/deploy-cloud-support.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cloud-support-ai-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install huggingface_hub==2.4.0
+      - name: Publish isolated free CPU Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          api=HfApi(token=os.environ['HF_TOKEN'])
+          repo='china12n/cloud-support-runtime'
+          api.create_repo(repo_id=repo,repo_type='space',space_sdk='docker',private=False,exist_ok=True)
+          api.add_space_variable(repo_id=repo,key='CLOUD_AUTH_ORIGIN',value='https://valtrexapplications.vercel.app')
+          api.upload_folder(repo_id=repo,repo_type='space',folder_path='cloud-ai-space',ignore_patterns=['__pycache__/**','*.pyc'],commit_message='Cloud Support R78: authorized stateless inference')
+          runtime=api.get_space_runtime(repo)
+          print('SPACE',repo,'STAGE',runtime.stage)
+          PY
