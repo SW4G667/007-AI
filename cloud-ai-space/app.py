@@ -26,6 +26,12 @@ _model_error = False
 _lock = asyncio.Lock()
 _pending = 0
 _seen = OrderedDict()
+_external_generate = None
+_external_ready = None
+
+def configure_shared_generator(callback, ready, model):
+    global _external_generate, _external_ready, MODEL
+    _external_generate=callback; _external_ready=ready; MODEL=model
 
 def b64(value):
     return base64.urlsafe_b64decode(value + '=' * (-len(value) % 4))
@@ -114,7 +120,8 @@ app = FastAPI(title='Cloud Support AI', docs_url=None, redoc_url=None, lifespan=
 
 @app.get('/health')
 async def health():
-    return {'service':'cloud-support-ai', 'version':'R78', 'state':'ready' if _model is not None else 'error' if _model_error else 'loading', 'model':MODEL, 'pending':_pending, 'storesConversations':False}
+    ready=_external_ready() if _external_ready else _model is not None
+    return {'service':'cloud-support-ai', 'version':'R78', 'state':'ready' if ready else 'error' if _model_error else 'loading', 'model':MODEL, 'pending':_pending, 'storesConversations':False}
 
 @app.post('/api/cloud-ai/generate')
 async def infer(request: Request):
@@ -142,7 +149,7 @@ async def infer(request: Request):
     if prior:
         if prior.get('result'): return prior['result']
         raise HTTPException(409, 'Request already running')
-    if _model is None: raise HTTPException(503, 'Model is not ready')
+    if _model is None and _external_generate is None: raise HTTPException(503, 'Model is not ready')
     if _pending >= 4 or len(_seen) >= 512: raise HTTPException(429, 'Inference queue full')
     _seen[nonce] = {'until':now + 180}
     _pending += 1
@@ -152,7 +159,7 @@ async def infer(request: Request):
         except asyncio.TimeoutError: raise HTTPException(429, 'Model busy')
         acquired = True
         # Cancellation must keep the lock until the CPU thread actually stops.
-        job = asyncio.create_task(asyncio.to_thread(generate, data))
+        job = asyncio.create_task(_external_generate(data) if _external_generate else asyncio.to_thread(generate, data))
         try: text = await asyncio.shield(job)
         except asyncio.CancelledError:
             await job
