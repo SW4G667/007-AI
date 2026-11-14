@@ -1,0 +1,30 @@
+name: Deploy SYNX Cloud AI
+on:
+  push:
+    branches: [main]
+    paths: ['synx-cloud-ai-space/**', '.github/workflows/deploy-synx-cloud-ai.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: synx-cloud-ai-deploy
+  cancel-in-progress: false
+jobs:
+  verify-and-deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install verification and Hub clients
+        run: |
+          python3 -m venv .synx-ci-venv
+          .synx-ci-venv/bin/pip install huggingface-hub==0.36.2 fastapi==0.115.12 httpx==0.28.1 cryptography==46.0.1 Pillow==12.3.0
+      - name: Verify inference, Portuguese and output recovery
+        working-directory: synx-cloud-ai-space
+        run: ../.synx-ci-venv/bin/python -m unittest discover -s tests -v
+      - name: Update the existing SYNX Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: .synx-ci-venv/bin/python synx-cloud-ai-space/deploy_synx_ai129.py
