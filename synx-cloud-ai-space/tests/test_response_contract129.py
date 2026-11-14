@@ -57,5 +57,10 @@ class ResponseContractTests(unittest.TestCase):
     def test_mixed_english_sentence_is_repaired_without_another_http_request(self):
         self.assertTrue(english_reply('Posso ajudar você. I am happy to help you.'))
 
+    def test_response_size_is_bounded_after_generation_without_cutting_json(self):
+        result=normalize_reply(json.dumps({'text':'á'*7000,'action':None},ensure_ascii=False),structured=True)
+        self.assertEqual(len(json.loads(result)['text']),6000)
+        self.assertIsNone(json.loads(result)['action'])
+
 
 if __name__=='__main__': unittest.main()

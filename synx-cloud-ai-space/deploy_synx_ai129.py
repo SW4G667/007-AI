@@ -8,7 +8,7 @@ from huggingface_hub import HfApi, CommitOperationAdd
 
 ROOT=Path(__file__).resolve().parent
 REPO='china12n/synx-cloud-ai-27b'
-EXPECTED_PARENT='405434b7f810e56fca52a7e4d4727377f86d5f62'
+EXPECTED_PARENT='404a500076a1678a789efc14179abefb5f9e103e'
 token=os.environ.get('HF_TOKEN')
 if not token:raise SystemExit('The existing HF_TOKEN repository secret is unavailable.')
 api=HfApi(token=token)

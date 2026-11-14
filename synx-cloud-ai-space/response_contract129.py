@@ -15,7 +15,9 @@ ALLOWED_ACTIONS = {'product', 'theme', 'restock', 'image_edit'}
 REPLY_SCHEMA = {
     'type':'object',
     'properties': {
-        'text': {'type':'string', 'minLength':1, 'maxLength':1500},
+        # llama.cpp expands finite maxLength into deeply repeated grammar rules.
+        # Token generation and normalize_reply enforce the response size instead.
+        'text': {'type':'string', 'minLength':1},
         'action': {'anyOf': [
             {'type':'null'},
             {'type':'object', 'properties': {
