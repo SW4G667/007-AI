@@ -1,0 +1,20 @@
+name: Diagnose SYNX Cloud AI
+on:
+  push:
+    branches: [main]
+    paths: ['synx-cloud-ai-diagnostics/diagnose_space129.py', '.github/workflows/diagnose-synx-cloud-ai.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Read runtime status and redacted log tail
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python3 synx-cloud-ai-diagnostics/diagnose_space129.py
