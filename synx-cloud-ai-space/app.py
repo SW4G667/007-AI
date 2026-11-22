@@ -10,6 +10,7 @@ from pathlib import Path
 
 import gradio as gr
 import spaces
+from spaces.zero import ZeroGPUMiddleware
 from fastapi import FastAPI, HTTPException, Request
 from huggingface_hub import hf_hub_download
 
@@ -110,27 +111,14 @@ async def generate(data):
 
 @asynccontextmanager
 async def lifespan(_):
-    from spaces.zero import startup as zero_startup
-    zero_startup()
+    # The native ASGI middleware initializes ZeroGPU during lifespan startup.
     threading.Thread(target=prepare_weights, daemon=True).start()
     yield
 
 
 cloud_support.configure_shared_generator(generate, lambda: state['ready'], SPEC['repository'])
 app = FastAPI(title='Synx CLOUD AI', docs_url=None, redoc_url=None, lifespan=lifespan)
-
-
-@app.middleware('http')
-async def gpu_request_context(request: Request, call_next):
-    # Preserve the real HF proxy request for quota accounting. Never create or
-    # alter an identity token or bypass the provider's GPU quotas.
-    from spaces.utils import gradio_request_var
-    context = gradio_request_var()
-    reset = context.set(gr.Request(request=request))
-    try:
-        return await call_next(request)
-    finally:
-        context.reset(reset)
+app.add_middleware(ZeroGPUMiddleware)
 
 
 @app.get('/health')

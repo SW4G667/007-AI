@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 REPO = 'china12n/synx-cloud-ai-27b'
 BASE = 'https://china12n-synx-cloud-ai-27b.hf.space'
-EXPECTED_PARENT = '971bc207a9bc07a669d243d797adedf172ba19e4'
+EXPECTED_PARENT = 'd04af8e7d84c41c017b1503306953e995846f238'
 
 
 def read_json(url):
