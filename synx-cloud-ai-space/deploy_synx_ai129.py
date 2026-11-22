@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 REPO = 'china12n/synx-cloud-ai-27b'
 BASE = 'https://china12n-synx-cloud-ai-27b.hf.space'
-EXPECTED_PARENT = '7d1358a952fd18f2b8d74f7895a4463cb98c311c'
+EXPECTED_PARENT = '971bc207a9bc07a669d243d797adedf172ba19e4'
 
 
 def read_json(url):
@@ -59,7 +59,7 @@ def main():
     info = api.space_info(REPO)
     if info.sha != EXPECTED_PARENT:
         raise SystemExit('The Space changed after review. Refusing to replace a newer revision.')
-    files = ['app.py', 'cloud_support.py', 'response_contract129.py']
+    files = ['app.py', 'cloud_support.py', 'response_contract129.py', 'requirements.txt']
     operations = []
     for name in files:
         remote = Path(hf_hub_download(REPO, name, repo_type='space', revision=info.sha, token=token))
@@ -69,7 +69,7 @@ def main():
     if operations:
         commit = api.create_commit(repo_id=REPO, repo_type='space', parent_commit=info.sha,
                                    operations=operations,
-                                   commit_message='R129: Portuguese replies, valid output and recoverable inference')
+                                   commit_message='R137: ticket output, Portuguese and current ZeroGPU dependencies')
         revision = commit.oid
     print('HF_COMMIT', revision, 'CHANGED_FILES', len(operations), flush=True)
     wait_for_runtime(api, revision)

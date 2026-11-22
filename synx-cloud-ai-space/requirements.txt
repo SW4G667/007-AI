@@ -1,0 +1,9 @@
+spaces==0.52.1
+huggingface-hub==0.36.2
+fastapi==0.115.12
+uvicorn==0.34.2
+httpx==0.28.1
+cryptography==46.0.1
+Pillow==12.3.0
+llama-cpp-python @ https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.36-cu130/llama_cpp_python-0.3.36-py3-none-manylinux_2_35_x86_64.whl#sha256=4e81d9f379ad4f9882df710b0854e3c417ca41a13b8e2b17eecd74c4744cd15e
+
