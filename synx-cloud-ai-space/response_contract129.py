@@ -11,7 +11,7 @@ STRUCTURED = ('Retorne um único objeto JSON completo, sem cercas de código ou 
               'Use até três frases claras. Quando faltarem informações, faça uma pergunta curta. '
               'Só inclua uma action quando todos os dados necessários estiverem disponíveis; '
               'o site pedirá confirmação antes de executar. Nunca diga que uma alteração foi executada.')
-ALLOWED_ACTIONS = {'product', 'theme', 'restock', 'image_edit'}
+ALLOWED_ACTIONS = {'product', 'theme', 'restock', 'image_edit', 'ticket_setup'}
 REPLY_SCHEMA = {
     'type':'object',
     'properties': {
@@ -31,6 +31,13 @@ REPLY_SCHEMA = {
 
 def is_structured_request(data):
     return bool(re.search(r'(?:apenas|somente|only)\s+json|json\s+compacto', str(data.get('system','')), re.I))
+
+
+def generation_budget(data):
+    if data.get('_warmup'):
+        return 16
+    # Only the signed SYSTEM marker can select the larger configuration budget.
+    return 3072 if is_structured_request(data) and '[TICKET_SETUP137]' in str(data.get('system','')) else 384
 
 
 def foreign_language_requested(message):
@@ -109,7 +116,7 @@ def normalize_reply(raw,structured=False,finish_reason=None):
     if isinstance(value,dict) and isinstance(value.get('text'),str):
         text=value['text'].strip()
         candidate=value.get('action')
-        if complete and finish_reason!='length' and isinstance(candidate,dict) and candidate.get('kind') in ALLOWED_ACTIONS and isinstance(candidate.get('data'),dict) and len(json.dumps(candidate,ensure_ascii=False).encode())<=6000:
+        if complete and finish_reason!='length' and isinstance(candidate,dict) and candidate.get('kind') in ALLOWED_ACTIONS and isinstance(candidate.get('data'),dict) and len(json.dumps(candidate,ensure_ascii=False).encode())<=(14000 if candidate.get('kind')=='ticket_setup' else 6000):
             action={'kind':candidate['kind'],'data':candidate['data']}
     elif isinstance(value,str):
         if value.lstrip().startswith('{') or re.match(r'^\\?"?text\\?"?\s*:',value.lstrip()):

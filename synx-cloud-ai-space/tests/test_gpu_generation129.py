@@ -25,7 +25,7 @@ class GPUGenerationTests(unittest.TestCase):
         torch=types.SimpleNamespace(cuda=types.SimpleNamespace(is_available=lambda:True,get_device_name=lambda n:'fixture-gpu'))
         tree=ast.parse(Path('app.py').read_text())
         function=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='gpu_generate');function.decorator_list=[]
-        namespace={'weights_path':'fixture.gguf','time':time,'json':json,'state':{'inferenceVerified':True},'conversation_prompt':contract.conversation_prompt, 'is_structured_request':contract.is_structured_request,'normalize_reply':contract.normalize_reply,'english_reply':contract.english_reply,'foreign_language_requested':contract.foreign_language_requested,'REPLY_SCHEMA':contract.REPLY_SCHEMA}
+        namespace={'weights_path':'fixture.gguf','time':time,'json':json,'state':{'inferenceVerified':True},'conversation_prompt':contract.conversation_prompt, 'is_structured_request':contract.is_structured_request,'normalize_reply':contract.normalize_reply,'english_reply':contract.english_reply,'foreign_language_requested':contract.foreign_language_requested,'REPLY_SCHEMA':contract.REPLY_SCHEMA,'generation_budget':contract.generation_budget}
         exec(compile(ast.Module(body=[function],type_ignores=[]),'app.py','exec'),namespace)
         data={'system':'Responda APENAS JSON compacto: {"text":"resposta","action":null}', 'message':message,'history':[{'role':'assistant','content':'I am your assistant.'}], '_warmup':warmup}
         with patch.dict(sys.modules,{'llama_cpp':llama,'torch':torch}):result=namespace['gpu_generate'](data)

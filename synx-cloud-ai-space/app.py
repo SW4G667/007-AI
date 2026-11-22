@@ -16,7 +16,7 @@ from huggingface_hub import hf_hub_download
 import cloud_support
 from response_contract129 import (conversation_prompt, is_structured_request,
                                   normalize_reply, english_reply,
-                                  foreign_language_requested, REPLY_SCHEMA)
+                                  foreign_language_requested, generation_budget, REPLY_SCHEMA)
 
 SPEC = json.loads(Path(__file__).with_name('model100.json').read_text())
 state = {'phase': 'starting', 'ready': False}
@@ -50,7 +50,7 @@ def prepare_weights():
 
 
 def gpu_duration(data):
-    return 30 if state.get('inferenceVerified') else 90
+    return (45 if generation_budget(data)>384 else 30) if state.get('inferenceVerified') else 90
 
 
 @spaces.GPU(duration=gpu_duration)
@@ -67,7 +67,7 @@ def gpu_generate(data):
         structured = is_structured_request(data)
         options = {'grammar': LlamaGrammar.from_json_schema(json.dumps(REPLY_SCHEMA), verbose=False)} if structured else {}
         result = model.create_completion(prompt=conversation_prompt(data),
-                                         max_tokens=16 if data.get('_warmup') else 384,
+                                         max_tokens=generation_budget(data),
                                          temperature=0.3, top_p=0.9, repeat_penalty=1.08,
                                          stop=['<|im_end|>', '<|endoftext|>'], **options)
         choice = result['choices'][0]
@@ -135,7 +135,7 @@ async def gpu_request_context(request: Request, call_next):
 
 @app.get('/health')
 async def health():
-    return {'service': 'cloud-support-ai', 'version': 'R129', 'model': SPEC['repository'],
+    return {'service': 'cloud-support-ai', 'version': 'R129', 'release':'R137', 'model': SPEC['repository'],
             'backend': 'llama-cpp-python-zeroGPU', **state}
 
 

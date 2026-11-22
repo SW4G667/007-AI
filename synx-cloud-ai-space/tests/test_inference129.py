@@ -40,7 +40,9 @@ class InferenceTests(unittest.IsolatedAsyncioTestCase):
         async def generator(data):return '{"text":"Qual é o preço do produto?","action":{"kind":"product","data":'
         support._external_generate=generator
         response=await self.send();self.assertEqual(response.status_code,200)
-        self.assertEqual(json.loads(response.json()['text']),{'text':'Qual é o preço do produto?','action':None})
+        try: parsed=json.loads(response.json()['text'])
+        except json.JSONDecodeError: parsed=None
+        self.assertEqual(parsed,{'text':'Qual é o preço do produto?','action':None},'the HTTP reply must be valid JSON with no incomplete action')
 
     async def test_successful_retry_reuses_result_without_a_second_generation(self):
         calls=0
