@@ -1,5 +1,5 @@
 import unittest
-from luxes_terminal import run_python, action_intent, extract_python
+from luxes_terminal import run_python, action_intent, extract_python, wants_tool_plan, parse_tool_plan
 
 class TerminalTests(unittest.TestCase):
     def test_arithmetic_loop(self):
@@ -23,6 +23,15 @@ class AtlasRoutingTests(unittest.TestCase):
         self.assertIsNone(action_intent("Como instalar numpy?"))
         self.assertIsNone(action_intent("Não execute isso"))
         self.assertIsNone(action_intent("Execute um comando shell"))
+    def test_connection_and_planner(self):
+        for phrase in ("Tem acesso ao Codespace do Github, veja se você tem conexão", "Você está conectado ao Codespaces?", "Confirme a comunicação com o meu computador"):
+            self.assertEqual(action_intent(phrase),("diagnostics",""),phrase)
+        self.assertIsNone(action_intent("Como funciona a conexão com o Codespace?"))
+        self.assertTrue(wants_tool_plan("Veja se consegue testar meu programa"))
+        self.assertFalse(wants_tool_plan("Como executar um programa Python?"))
+        self.assertEqual(parse_tool_plan('{"action":"python"}'),("python",""))
+        self.assertIsNone(parse_tool_plan('{"action":"none"}'))
+        with self.assertRaises(ValueError): parse_tool_plan('{"action":"shell"}')
     def test_code(self):
         self.assertEqual(extract_python("print(42)"),"print(42)")
         for bad in ("print(","pass","Aqui está: print(42)","\x60\x60\x60python\nprint(42)"):

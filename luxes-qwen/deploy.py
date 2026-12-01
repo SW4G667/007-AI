@@ -54,7 +54,7 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
     for _ in range(90):
         try:
             r=client.get(BASE+"/api/luxes/model")
-            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="5.5.0": break
+            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="5.5.1": break
         except httpx.HTTPError: pass
         time.sleep(5)
     else: raise SystemExit("New route did not become available; frontend unchanged.")
@@ -111,6 +111,11 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
     assert "planned_tool" in v["graph_nodes"] and v.get("terminal_event",{}).get("provider")=="codespace"
     assert v.get("outcome")=="tool_incomplete" and v["terminal_event"]["status"]=="unavailable"
     print("ATLAS_CODESPACE_OFFLINE_INSTALL_ROUTING_OK",flush=True)
+
+    v=checked_job("Tem acesso ao Codespace do Github, veja se você tem conexão")
+    assert "planned_tool" in v["graph_nodes"] and "answer" not in v["graph_nodes"]
+    assert v.get("terminal_event",{}).get("provider")=="codespace"
+    print("ATLAS_NATURAL_CONNECTION_REQUEST_ROUTING_OK",flush=True)
 
     v=checked_job("Verifique a versão do Node.js.")
     assert v.get("outcome")=="tool_verified" and v.get("terminal_event",{}).get("provider")=="enzonic"

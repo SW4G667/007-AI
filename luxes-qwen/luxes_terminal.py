@@ -152,9 +152,10 @@ def action_intent(message):
         # Only one exact package per approval; no extra arguments or versions.
         m=re.fullmatch(r"(?:instal(?:e|ar|a)|baix(?:e|ar|a)|pip(?:3)?\s+install)\s+(?:(?:o|a|pacote|biblioteca|ferramenta)\s+)*(requests|pytest|numpy|rich)(?:\s+(?:no|na|em)\s+(?:meu\s+)?(?:codespaces?|python|ambiente|vps))?[.!]?",s)
         return ("package",m.group(1)) if m and len(matches)==1 else ("unsupported","install")
-    if re.search(r"\b(?:codespaces?|vps|ambiente linux|computador)\b",s) and re.search(r"\b(?:status|diagnostico|recursos|memoria|ram|cpu|disco|versao do python)\b",s) and not re.search(r"\b(?:alterar|apagar|excluir|desligar|reiniciar|senha|token)\b",s):
-        return ("diagnostics","")
-    if re.match(r"^(?:execute|executar|roda|rode|rodar|calcule|calcular|teste|testa|testar|crie e execute|gere e execute|faca um teste|faca um calculo)\b",s) and not re.search(r"\b(?:site|servidor externo|url|https?://|shell|bash|sudo|ssh|comando linux|token|credenciais)\b",s):
+    if re.search(r"\b(?:codespaces?|vps|ambiente linux|computador)\b",s) and not re.search(r"\b(?:alterar|apagar|excluir|desligar|reiniciar|senha|token|instal\w*|baix\w*)\b",s):
+        if re.search(r"\b(?:status|diagnostico|recursos|memoria|ram|cpu|disco|versao do python|conexao|conectad[oa]|paread[oa]|acesso|online|funcionando|comunicacao|ping|teste de conexao)\b",s):
+            return ("diagnostics","")
+    if re.match(r"^(?:execute|executar|roda|rode|rodar|calcule|calcular|teste|testa|testar|crie e execute|gere e execute|faca um teste|faca um calculo|simule|simular|processe|processar|compare com python|use python|utilize python)\b",s) and not re.search(r"\b(?:site|servidor externo|url|https?://|shell|bash|sudo|ssh|comando linux|token|credenciais)\b",s):
         return ("python","")
     return None
 
@@ -169,3 +170,20 @@ def extract_python(text):
     if not tree.body or not any(isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id=="print" for n in ast.walk(tree)):
         raise ValueError("Código sem saída verificável")
     return source
+
+
+def wants_tool_plan(message):
+    import unicodedata
+    s="".join(c for c in unicodedata.normalize("NFKD",message.lower()) if not unicodedata.combining(c)).strip()
+    if re.match(r"^(?:como|por que|porque|qual|o que|explique|ensine|nao|me ensine|me mostre como)\b",s):
+        return False
+    if re.search(r"\b(?:token|credenciais|senha|sudo|ssh|shell|bash|firewall|servidor externo|site|invasao|invadir)\b|https?://",s):
+        return False
+    return bool(re.search(r"\b(?:execute|executar|rode|rodar|test[ea]|testar|verifique|verificar|confira|conferir|cheque|checar|calcule|calcular|simule|simular|processe|processar|use|utilize|faca|realize|veja)\b",s) and re.search(r"\b(?:python|codespaces?|vps|computador|calculo|simulacao|teste|dados|numeros|programa|script|codigo|resultado)\b",s))
+
+def parse_tool_plan(text):
+    import json
+    value=json.loads(text.strip())
+    if not isinstance(value,dict) or set(value)!={"action"} or value["action"] not in ("python","diagnostics","none"):
+        raise ValueError("Plano inválido")
+    return None if value["action"]=="none" else (value["action"],"")
