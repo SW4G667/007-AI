@@ -36,6 +36,11 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
     if h.status_code==200:
         storage=h.json().get("durable_storage",{})
         print("Durable storage enabled:",bool(storage.get("enabled")),"last save present:",bool(storage.get("last_saved_at")),"error present:",bool(storage.get("error")),flush=True)
+    for _ in range(30):
+        status=client.get(BASE+"/api/luxes/model")
+        if status.status_code==200 and not status.json().get("busy"): break
+        time.sleep(5)
+    else: raise SystemExit("Runtime busy; refusing to interrupt an active task.")
     r=client.post(BASE+"/api/storage/checkpoint",json={})
     print("Checkpoint HTTP:",r.status_code,flush=True)
     if r.status_code!=200 or not r.json().get("enabled") or r.json().get("error") or not r.json().get("last_saved_at"):
@@ -49,7 +54,7 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
     for _ in range(90):
         try:
             r=client.get(BASE+"/api/luxes/model")
-            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="5.1.0": break
+            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="5.2.0": break
         except httpx.HTTPError: pass
         time.sleep(5)
     else: raise SystemExit("New route did not become available; frontend unchanged.")
