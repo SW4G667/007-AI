@@ -17,12 +17,14 @@ IMAGE=BASE_IMAGE
 INSTALLED={}
 WEB_APPROVAL=False
 AUTO_TOOLS=False
-TOOL_PACKAGES={"requests":"requests==2.32.5","pytest":"pytest==8.4.2","numpy":"numpy==2.2.6","rich":"rich==14.1.0","pandas":"pandas==2.2.3","pillow":"pillow==11.3.0","matplotlib":"matplotlib==3.10.3","scipy":"scipy==1.15.3","sympy":"sympy==1.14.0","httpx":"httpx==0.28.1","beautifulsoup4":"beautifulsoup4==4.13.4","openpyxl":"openpyxl==3.1.5","pydantic":"pydantic==2.11.7","flask":"flask==3.1.1","fastapi":"fastapi==0.115.12","python-docx":"python-docx==1.2.0"}
+TOOL_PACKAGES={"requests":"requests==2.32.5","pytest":"pytest==8.4.2","numpy":"numpy==2.2.6","rich":"rich==14.1.0","pandas":"pandas==2.2.3","pillow":"pillow==11.3.0","matplotlib":"matplotlib==3.10.3","scipy":"scipy==1.15.3","sympy":"sympy==1.14.0","httpx":"httpx==0.28.1","beautifulsoup4":"beautifulsoup4==4.13.4","openpyxl":"openpyxl==3.1.5","pydantic":"pydantic==2.11.7","flask":"flask==3.1.1","fastapi":"fastapi==0.115.12","python-docx":"python-docx==1.2.0","opencv-python-headless":"opencv-python-headless==4.11.0.86","lxml":"lxml==5.4.0","jinja2":"jinja2==3.1.6","python-pptx":"python-pptx==1.0.2","pypdf":"pypdf==5.4.0","networkx":"networkx==3.4.2","tqdm":"tqdm==4.67.1","scikit-learn":"scikit-learn==1.6.1"}
+SYSTEM_TOOLS={"git":"git","curl":"curl","wget":"wget","jq":"jq","ffmpeg":"ffmpeg","nodejs":"nodejs","npm":"npm","ripgrep":"ripgrep","tree":"tree","unzip":"unzip","zip":"zip"}
+INSTALLED_SYSTEM=set()
 DIAGNOSTIC_CODE="import sys, os, platform, shutil\nprint('ATLAS_CODESPACE_OK')\nprint('Python:', sys.version.split()[0])\nprint('Sistema:',platform.system(),platform.machine())\nprint('CPU visível:',os.cpu_count())\nprint('Disco temporário:',shutil.disk_usage('/tmp').free)\nprint('Ambiente: contêiner isolado; métricas não representam todos os recursos do host')"
 RUNTIME_CODE="import sys, pip\nprint('Python já instalado:',sys.version.split()[0])\nprint('pip:',pip.__version__)\nprint('Interpretador pronto para executar código e instalar bibliotecas.')"
 
 def auto_tool_allowed(kind, spec):
-    return kind in ("runtime","diagnostics") or (kind=="package" and spec in TOOL_PACKAGES.values())
+    return kind in ("runtime","diagnostics") or (kind=="package" and spec in TOOL_PACKAGES.values()) or (kind=="system" and spec in SYSTEM_TOOLS.values())
 
 def package_spec(value):
     if not isinstance(value,str) or len(value)>100: return None
@@ -35,7 +37,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 client=urllib.request.build_opener(NoRedirect)
 
 def api(token, path, data):
-    req=urllib.request.Request(BASE+"/api/luxes/codespace/"+path,data=json.dumps(data).encode(),headers={"X-Runner-Token":token,"Content-Type":"application/json","X-Runner-Protocol":"4","X-Runner-Approval":"auto-tools" if AUTO_TOOLS else "web" if WEB_APPROVAL else "local"},method="POST")
+    req=urllib.request.Request(BASE+"/api/luxes/codespace/"+path,data=json.dumps(data).encode(),headers={"X-Runner-Token":token,"Content-Type":"application/json","X-Runner-Protocol":"5","X-Runner-Approval":"auto-tools" if AUTO_TOOLS else "web" if WEB_APPROVAL else "local"},method="POST")
     with client.open(req,timeout=15) as r:
         return json.loads(r.read(48000))
 
@@ -74,36 +76,91 @@ def run_code(task):
             try:subprocess.run(["docker","rm","-f",name],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=5)
             except Exception:pass
 
-def install_package(package):
+def build_tools(target,dockerfile,report):
+    from collections import deque
+    output=deque(maxlen=80)
+    p=None
+    try:
+        p=subprocess.Popen(["docker","build","--progress=plain","--pull=false","--tag",target,"-"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+        p.stdin.write(dockerfile.encode());p.stdin.close()
+        buffer=b""
+        deadline=time.monotonic()+220
+        report("download")
+        with selectors.DefaultSelector() as sel:
+            sel.register(p.stdout,selectors.EVENT_READ)
+            while True:
+                remaining=deadline-time.monotonic()
+                if remaining<=0: raise subprocess.TimeoutExpired("docker build",220)
+                for key,_ in sel.select(min(remaining,.5)):
+                    chunk=os.read(key.fd,4096)
+                    if not chunk:
+                        if buffer: output.append(buffer.decode(errors="replace")[-500:])
+                        return p.wait(timeout=max(.1,remaining)),"\n".join(output)
+                    buffer+=chunk
+                    lines=buffer.split(b"\n");buffer=lines.pop()[-8192:]
+                    for raw in lines:
+                        line=raw.decode(errors="replace")
+                        output.append(line[-500:])
+                        # Match emitted marker, not the Dockerfile command in the build header.
+                        if re.search(r"^\s*#\d+\s+[\d.]+\s+LUXES_DOWNLOAD_COMPLETE\s*$",line):
+                            report("downloaded")
+                        if re.search(r"^\s*#\d+\s+[\d.]+\s+LUXES_INSTALL_START\s*$",line):
+                            report("install")
+    finally:
+        if p is not None and p.poll() is None:
+            p.kill()
+            try:p.wait(timeout=3)
+            except subprocess.TimeoutExpired:pass
+
+def install_package(package,report=lambda stage:None,system_tool=False):
     global IMAGE
     spec=package_spec(package)
-    if not spec: return "unavailable","Nome de pacote inválido."
+    if not spec: return "unavailable","Nome de ferramenta inválido."
     name=spec.split("==")[0]
     if name in ("python","python3","python3.12","pip","pip3"):
-        return "unavailable","Python e pip já fazem parte da imagem. Use o diagnóstico do interpretador, não pip install python."
+        return "unavailable","Python e pip já fazem parte da imagem."
+    if system_tool and spec not in SYSTEM_TOOLS.values(): return "unavailable","Ferramenta Linux não cadastrada."
     key=re.sub(r"[-_.]+","-",name)
-    if key in INSTALLED and ("==" not in spec or INSTALLED[key]==spec):
+    if system_tool and spec in INSTALLED_SYSTEM:
+        return "ok","Ferramenta Linux já verificada nesta sessão: "+spec
+    if not system_tool and key in INSTALLED and ("==" not in spec or INSTALLED[key]==spec):
         return "ok","Pacote já verificado nesta sessão: "+INSTALLED[key]
-    if key not in INSTALLED and len(INSTALLED)>=16: return "unavailable","Limite de 16 pacotes diretos nesta sessão."
+    if not system_tool and key not in INSTALLED and len(INSTALLED)>=24:
+        return "unavailable","Limite de 24 bibliotecas diretas nesta sessão."
     target="luxes-python:tools-"+os.urandom(8).hex()
-    requested={**INSTALLED,key:spec}
-    # Rebuild from clean image: no Python process after installing wheels while network is enabled.
-    dockerfile="FROM "+BASE_IMAGE+"\nRUN python -m pip --isolated install --index-url https://pypi.org/simple --disable-pip-version-check --no-cache-dir --only-binary=:all: --quiet "+" ".join(requested.values())+"\n"
+    requested=dict(INSTALLED)
+    linux=set(INSTALLED_SYSTEM)
+    if system_tool: linux.add(spec)
+    else: requested[key]=spec
+    dockerfile="FROM "+BASE_IMAGE+"\n"
+    if linux:
+        names=" ".join(sorted(linux))
+        # Trusted repository packages only; no arbitrary user flags or host mounts.
+        dockerfile="FROM "+BASE_IMAGE+"\nRUN echo LUXES_INSTALL_START && apt-get update -qq && apt-get install -y --no-install-recommends "+names+" && rm -rf /var/lib/apt/lists/*\n"
+    if requested:
+        names=" ".join(requested.values())
+        dockerfile+="RUN python -m pip --isolated download --index-url https://pypi.org/simple --disable-pip-version-check --no-cache-dir --only-binary=:all: --dest /tmp/luxes-wheels "+names+" && echo LUXES_DOWNLOAD_COMPLETE\n"
+        dockerfile+="RUN --network=none echo LUXES_INSTALL_START && python -m pip --isolated install --no-index --find-links=/tmp/luxes-wheels --disable-pip-version-check --no-cache-dir --only-binary=:all: "+names+" && rm -rf /tmp/luxes-wheels\n"
     try:
-        p=subprocess.run(["docker","build","--pull=false","--tag",target,"-"],input=dockerfile,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=180)
-        if p.returncode:
-            # One bounded retry for transient transport failures, not invalid names/versions.
-            if re.search(r"temporary failure|connection reset|read timed out|connection aborted",p.stdout,re.I) and "No matching distribution found" not in p.stdout:
-                time.sleep(2)
-                p=subprocess.run(["docker","build","--pull=false","--tag",target,"-"],input=dockerfile,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=45)
-            if p.returncode: return "error",p.stdout[-3500:]
-        # Verify distribution metadata without importing package modules or using network.
-        check=subprocess.run(["docker","run","--rm","--pull=never","--network","none","--cap-drop=ALL","--security-opt=no-new-privileges","--read-only","--user","65534:65534","--memory=512m","--cpus=1","--pids-limit=32",target,"python","-I","-S","-B","-c","import importlib.metadata as m,sysconfig; ds=m.distributions(path=[sysconfig.get_path('purelib'),sysconfig.get_path('platlib')]); import re; canon=lambda n:re.sub(r'[-_.]+','-',n.lower()); print(next(d.version for d in ds if canon(d.metadata['Name'])=="+repr(key)+"))"],capture_output=True,text=True,timeout=15)
-        version=check.stdout.strip()
-        if check.returncode or not package_spec(name+"=="+version) or ("==" in spec and version!=spec.split("==")[1]): return "error","Instalação não verificada."
-        INSTALLED[key]=name+"=="+version
+        report("prepare")
+        rc,output=build_tools(target,dockerfile,report)
+        if rc: return "error",output[-3500:]
+        report("verify")
+        isolation=["docker","run","--rm","--pull=never","--network","none","--cap-drop=ALL","--security-opt=no-new-privileges","--read-only","--user","65534:65534","--memory=512m","--cpus=1","--pids-limit=32",target]
+        if system_tool:
+            check=subprocess.run(isolation+["dpkg-query","-W","-f=${Status} ${Version}",spec],capture_output=True,text=True,timeout=15)
+            if check.returncode or not check.stdout.startswith("install ok installed "): return "error","Instalação Linux não verificada."
+            version=check.stdout.strip().removeprefix("install ok installed ")
+            INSTALLED_SYSTEM.add(spec)
+            label=spec+" · "+version
+        else:
+            check=subprocess.run(isolation+["python","-I","-S","-B","-c","import importlib.metadata as m,sysconfig; ds=m.distributions(path=[sysconfig.get_path('purelib'),sysconfig.get_path('platlib')]); import re; canon=lambda n:re.sub(r'[-_.]+','-',n.lower()); print(next(d.version for d in ds if canon(d.metadata['Name'])=="+repr(key)+"))"],capture_output=True,text=True,timeout=15)
+            version=check.stdout.strip()
+            if check.returncode or not package_spec(name+"=="+version) or ("==" in spec and version!=spec.split("==")[1]): return "error","Instalação não verificada."
+            INSTALLED[key]=name+"=="+version
+            label=INSTALLED[key]
         IMAGE=target
-        return "ok","Pacote instalado na imagem isolada: "+INSTALLED[key]+"\nDisponível para as próximas execuções desta sessão."
+        return "ok","Ferramenta instalada e verificada no Docker: "+label+"\nDisponível para as próximas execuções desta sessão."
     except subprocess.TimeoutExpired:
         return "timeout","Tempo limite de instalação; nenhuma instalação confirmada."
     except OSError as exc:
@@ -240,7 +297,11 @@ def main():
         elif kind in ("runtime","diagnostics"):
             status,output=run_code({**task,"code":RUNTIME_CODE if kind=="runtime" else DIAGNOSTIC_CODE})
         elif kind=="python": status,output=run_code(task)
-        elif kind=="package": status,output=install_package(package)
+        elif kind in ("package","system"):
+            def report(stage):
+                try: api(token,"progress",{"id":task["id"],"stage":stage})
+                except Exception: pass
+            status,output=install_package(package,report,system_tool=kind=="system")
         else: status,output="unavailable","Tipo de tarefa desconhecido."
         try:
             api(token,"result",{"id":task["id"],"status":status,"output":output})

@@ -54,7 +54,7 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
     for _ in range(90):
         try:
             r=client.get(BASE+"/api/luxes/model")
-            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="5.6.1": break
+            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="5.7.0": break
         except httpx.HTTPError: pass
         time.sleep(5)
     else: raise SystemExit("New route did not become available; frontend unchanged.")
@@ -121,6 +121,11 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
     assert "planned_tool" in v["graph_nodes"] and v.get("terminal_event",{}).get("provider")=="codespace"
     print("ATLAS_EXPANDED_INSTALL_ROUTING_OK",flush=True)
 
+    for phrase in ("Atlas, abaixa o pandas aí por favor","Instala o Node.js no Codespace","Baixa FFmpeg para mim"):
+        v=checked_job(phrase)
+        assert "planned_tool" in v["graph_nodes"] and v.get("terminal_event",{}).get("provider")=="codespace"
+    print("ATLAS_NATURAL_AND_LINUX_INSTALL_ROUTING_OK",flush=True)
+
     v=checked_job("Tem acesso ao Codespace do Github, veja se você tem conexão")
     assert "planned_tool" in v["graph_nodes"] and "answer" not in v["graph_nodes"]
     assert v.get("terminal_event",{}).get("provider")=="codespace"
@@ -132,7 +137,7 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
     print("DIRECT_REMOTE_TOOL_RECEIPT_OK",flush=True)
 
     v=checked_job("Instale uma ferramenta não cadastrada no ambiente.")
-    assert v.get("outcome")=="tool_incomplete" and "capabilities" in v["graph_nodes"] and "answer" not in v["graph_nodes"] and not v.get("terminal_event")
+    assert v.get("outcome")=="tool_incomplete" and ("capabilities" in v["graph_nodes"] or "install_clarification" in v["graph_nodes"]) and "answer" not in v["graph_nodes"] and not v.get("terminal_event")
     print("UNAVAILABLE_INSTALL_NO_FAKE_COMMAND_OK",flush=True)
     v=checked_job("Execute este código Python:\n```python\nprint(sum(range(5)))\n```")
     assert v.get("outcome")=="tool_verified" and v.get("terminal_event",{}).get("output")=="10"

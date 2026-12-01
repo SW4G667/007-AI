@@ -1,5 +1,5 @@
 import unittest
-from luxes_terminal import run_python, action_intent, extract_python, wants_tool_plan, parse_tool_plan, package_spec, auto_tool_allowed
+from luxes_terminal import run_python, action_intent, extract_python, wants_tool_plan, parse_tool_plan, package_spec, auto_tool_allowed, installation_request, parse_install_plan
 
 class TerminalTests(unittest.TestCase):
     def test_arithmetic_loop(self):
@@ -49,6 +49,19 @@ class AtlasRoutingTests(unittest.TestCase):
         self.assertFalse(auto_tool_allowed("package","pandas"))
         self.assertFalse(auto_tool_allowed("package","unknown==1.0"))
         self.assertFalse(auto_tool_allowed("python",""))
+    def test_natural_install_requests(self):
+        for phrase in ("Atlas, abaixa o pandas aí por favor", "Quero que você baixe e instale pandas no seu computador", "Você consegue baixar o pandas pra mim?", "Faz download do pandas"):
+            self.assertEqual(action_intent(phrase),("package","pandas"),phrase)
+        self.assertEqual(action_intent("Instala o Node.js no Codespace"),("system","nodejs"))
+        self.assertEqual(action_intent("Baixa FFmpeg para mim"),("system","ffmpeg"))
+        self.assertEqual(action_intent("Instale OpenCV"),("package","opencv-python-headless"))
+        self.assertEqual(action_intent("Instale numpy e pandas"),("unsupported","multiple"))
+        self.assertFalse(installation_request("Como instalar pandas?"))
+        self.assertFalse(installation_request("Não instale pandas"))
+        self.assertTrue(auto_tool_allowed("system","git"))
+        self.assertFalse(auto_tool_allowed("system","unknown"))
+        self.assertEqual(parse_install_plan('{"name":"pendulum","ecosystem":"pypi"}',"Instale pendulum"),("package","pendulum"))
+        self.assertIsNone(parse_install_plan('{"name":"numpy","ecosystem":"pypi"}',"Instale uma ferramenta"))
     def test_code(self):
         self.assertEqual(extract_python("print(42)"),"print(42)")
         for bad in ("print(","pass","Aqui está: print(42)","\x60\x60\x60python\nprint(42)"):

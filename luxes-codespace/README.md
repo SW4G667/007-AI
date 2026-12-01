@@ -1,4 +1,4 @@
-# Luxes Codespaces executor v4
+# Luxes Codespaces executor v5
 
 No seu Codespace, atualize o código e a imagem base:
 
@@ -17,3 +17,7 @@ O Codespace pode parar por inatividade, limite de vida ou cota. Não há keepali
 ## Conexão confirmada
 
 O executor agora valida o código antes de se separar do terminal, mostra `LUXES_CODESPACE_CONNECTED` somente após resposta do servidor e bloqueia instâncias duplicadas. Consulte o estado atual com `python3 luxes-codespace/runner.py --status`. Na migração de versões antigas, encerre os executores anteriores antes de iniciar o novo. Não cole o código de pareamento no prompt normal do shell.
+
+## Instalação e progresso
+
+A versão 5.7 interpreta pedidos naturais e separa Python/PyPI de ferramentas Debian cadastradas. O modo --auto-tools autoriza bibliotecas fixadas e ferramentas Linux cadastradas; outros pacotes exigem aprovação. A barra da Luxes mostra marcos do executor (preparo, download, instalação, verificação), não porcentagem de bytes. Não há shell arbitrário ou instalação no host.
