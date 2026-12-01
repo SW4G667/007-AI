@@ -54,7 +54,7 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
     for _ in range(90):
         try:
             r=client.get(BASE+"/api/luxes/model")
-            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="5.4.0": break
+            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="5.4.1": break
         except httpx.HTTPError: pass
         time.sleep(5)
     else: raise SystemExit("New route did not become available; frontend unchanged.")
@@ -111,3 +111,14 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
     assert v.get("outcome")=="tool_verified" and v.get("terminal_event",{}).get("provider")=="enzonic"
     assert "tool_receipt" in v["graph_nodes"] and "answer" not in v["graph_nodes"]
     print("DIRECT_REMOTE_TOOL_RECEIPT_OK",flush=True)
+
+    v=checked_job("Instale uma ferramenta não cadastrada no ambiente.")
+    assert v.get("outcome")=="tool_incomplete" and "capabilities" in v["graph_nodes"] and "answer" not in v["graph_nodes"] and not v.get("terminal_event")
+    print("UNAVAILABLE_INSTALL_NO_FAKE_COMMAND_OK",flush=True)
+    v=checked_job("Execute este código Python:\n```python\nprint(sum(range(5)))\n```")
+    assert v.get("outcome")=="tool_verified" and v.get("terminal_event",{}).get("output")=="10"
+    assert v["terminal_event"]["provider"]=="007" and "answer" not in v["graph_nodes"]
+    print("DIRECT_RESTRICTED_PYTHON_EXECUTION_OK",flush=True)
+    v=checked_job("Verifique a sintaxe:\n```javascript\nconst total = 10;\n```")
+    assert v.get("outcome")=="tool_verified" and v.get("terminal_event",{}).get("provider")=="enzonic"
+    print("DIRECT_JS_CHECK_OK",flush=True)
