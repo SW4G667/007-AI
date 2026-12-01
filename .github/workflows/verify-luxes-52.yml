@@ -1,0 +1,27 @@
+name: Verify Luxes 5.2 Enzonic agent and mobile interface
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verify-luxes-52.yml','luxes-web-tests/smoke52.py']
+permissions:
+  contents: read
+concurrency:
+  group: luxes-52-validation
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install httpx playwright
+      - run: |
+          if ! command -v google-chrome >/dev/null; then python -m playwright install --with-deps chromium; fi
+      - name: Verify live executor, UI, and agent routing
+        env:
+          AGENT_CONTROL_TOKEN: ${{ secrets.AGENT_CONTROL_TOKEN }}
+        run: python luxes-web-tests/smoke52.py
