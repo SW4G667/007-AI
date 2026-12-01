@@ -36,6 +36,8 @@ jobs:
           umask 077
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
-          printf '%s\n' "$SSH_KEY" > "$tmp/key"
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > "$tmp/key"
+          if ! ssh-keygen -y -P '' -f "$tmp/key" >/dev/null 2>&1; then echo SSH_KEY_INVALID_OR_ENCRYPTED; exit 1; fi
+          echo SSH_KEY_FORMAT_OK
           printf '%s\n' "$SSH_KNOWN_HOSTS" > "$tmp/known_hosts"
           ssh -i "$tmp/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$tmp/known_hosts" -o ConnectTimeout=12 -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" 'echo AUTHENTICATED_SSH_OK; python3 --version; printf "CPU quota: "; cat /sys/fs/cgroup/cpu.max; printf "Memory quota: "; cat /sys/fs/cgroup/memory.max; if git -C /app rev-parse --is-inside-work-tree >/dev/null 2>&1; then echo APP_GIT_PRESENT; else echo APP_GIT_NOT_CONFIRMED; fi'
