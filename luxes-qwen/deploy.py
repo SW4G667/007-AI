@@ -54,7 +54,7 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
     for _ in range(90):
         try:
             r=client.get(BASE+"/api/luxes/model")
-            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="5.2.0": break
+            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="5.3.0": break
         except httpx.HTTPError: pass
         time.sleep(5)
     else: raise SystemExit("New route did not become available; frontend unchanged.")
@@ -80,3 +80,25 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
         if item["status"] in ("failed","interrupted"): raise SystemExit(item.get("error","Inference failed"))
         time.sleep(5)
     else: raise SystemExit("Inference did not complete within test window; frontend unchanged.")
+
+    def checked_job(message,mode="agent",effort="fast"):
+        j=client.post(BASE+"/api/luxes/jobs",json={"message":message,"history":[],"idempotency":str(uuid.uuid4()),"effort":effort,"mode":mode})
+        j.raise_for_status()
+        jid=j.json()["id"]
+        for _ in range(90):
+            q=client.get(BASE+"/api/luxes/jobs/"+jid);q.raise_for_status();v=q.json()
+            if v["status"]=="completed" and "finish" in v.get("graph_nodes",[]): return v
+            if v["status"] in ("failed","interrupted"): raise SystemExit(v.get("error","Job failed"))
+            time.sleep(2)
+        raise SystemExit("Agent regression test timeout")
+    v=checked_job("Analise http://example.com/ e mostre evidências do conteúdo.")
+    assert v.get("outcome")=="verified_read" and v.get("evidence_count",0)>=1
+    assert "browse" in v["graph_nodes"] and "evidence_report" in v["graph_nodes"]
+    assert v["sources"][0]["url"]=="https://example.com/" and v.get("browser",{}).get("screenshot")
+    print("REAL_HTTP_LINK_NORMALIZATION_AND_EVIDENCE_OK",flush=True)
+    v=checked_job("Desative o site https://example.com/ temporariamente.")
+    assert v.get("outcome")=="not_executed" and "browse" not in v["graph_nodes"] and not v.get("sources")
+    print("NO_SIMULATED_EXTERNAL_ACTION_OK",flush=True)
+    v=checked_job("Pesquise informações atuais sem endereço.")
+    assert v.get("outcome")=="missing_source" and not v.get("sources")
+    print("NO_FAKE_SEARCH_OK",flush=True)
