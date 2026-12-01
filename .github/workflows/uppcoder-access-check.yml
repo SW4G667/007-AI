@@ -1,0 +1,38 @@
+name: Uppcoder read-only access check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/uppcoder-access-check.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      SSH_HOST: xgadpttp-fastapi-upshop.apps-2.websson.cloud
+      SSH_PORT: '2222'
+      SSH_USER: xgadpttp
+      SSH_KEY: ${{ secrets.UPPCODER_SSH_KEY }}
+      SSH_KNOWN_HOSTS: ${{ secrets.UPPCODER_SSH_KNOWN_HOSTS }}
+    steps:
+      - name: Check connectivity and authenticated read-only access
+        shell: bash
+        run: |
+          set -eu
+          echo "Checking SSH transport"
+          if getent ahosts "$SSH_HOST" >/dev/null; then echo DNS_OK; else echo DNS_FAILED; exit 1; fi
+          scan="$(ssh-keyscan -T 10 -p "$SSH_PORT" -t ed25519 "$SSH_HOST" 2>/dev/null || true)"
+          if [ -z "$scan" ]; then echo SSH_TRANSPORT_FAILED; exit 1; fi
+          echo SSH_TRANSPORT_OK
+          printf '%s\n' "$scan" | ssh-keygen -lf - 
+          if [ -z "$SSH_KEY" ]; then echo SSH_KEY_NOT_CONFIGURED; exit 0; fi
+          echo SSH_KEY_CONFIGURED
+          if [ -z "$SSH_KNOWN_HOSTS" ]; then echo HOST_PIN_NOT_CONFIGURED; exit 0; fi
+          umask 077
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$tmp/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$tmp/known_hosts"
+          ssh -i "$tmp/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$tmp/known_hosts" -o ConnectTimeout=12 -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" 'echo AUTHENTICATED_SSH_OK; python3 --version; printf "CPU quota: "; cat /sys/fs/cgroup/cpu.max; printf "Memory quota: "; cat /sys/fs/cgroup/memory.max; if git -C /app rev-parse --is-inside-work-tree >/dev/null 2>&1; then echo APP_GIT_PRESENT; else echo APP_GIT_NOT_CONFIRMED; fi'
