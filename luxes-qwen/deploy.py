@@ -10,8 +10,11 @@ token=os.environ["HF_TOKEN"]
 control=hashlib.sha256((token+"|007-ai-control-v1").encode()).hexdigest()
 api=HfApi(token=token)
 runtime=api.get_space_runtime(REPO)
-hardware=str(runtime.hardware or "").lower()
-if hardware not in ("cpu-basic", "cpu-basic-free"):
+hardware=str(getattr(runtime.hardware,"value",runtime.hardware) or "").lower()
+requested=str(getattr(runtime.requested_hardware,"value",runtime.requested_hardware) or "").lower()
+print("Existing hardware:",hardware,"requested:",requested,"stage:",runtime.stage,flush=True)
+# CPU-only inference on existing free CPU or ZeroGPU, never change hardware.
+if hardware not in ("cpu-basic", "cpu-basic-free", "zero-a10g", "zero-gpu") and not (not hardware and requested in ("cpu-basic", "cpu-basic-free", "zero-a10g", "zero-gpu")):
     raise SystemExit("Existing free CPU Basic hardware not confirmed; no hardware changes or deployment.")
 info=api.space_info(REPO)
 old_sha=info.sha
