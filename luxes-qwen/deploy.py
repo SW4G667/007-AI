@@ -40,16 +40,24 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
         raise SystemExit("Authenticated checkpoint failed; no deployment.")
     commit=api.create_commit(repo_id=REPO,repo_type="space",parent_commit=old_sha,
         operations=[CommitOperationAdd(path_in_repo="space_entry.py",path_or_fileobj=entry.encode()),
-                    CommitOperationAdd(path_in_repo="luxes_inference.py",path_or_fileobj="luxes-qwen/luxes_inference.py")],
+                    CommitOperationAdd(path_in_repo="luxes_inference.py",path_or_fileobj="luxes-qwen/luxes_inference.py"),
+                    CommitOperationAdd(path_in_repo="luxes_terminal.py",path_or_fileobj="luxes-qwen/luxes_terminal.py")],
         commit_message="Install dedicated Luxes Qwen3 4B inference (no hardware or secret changes)")
     print("Space commit:",commit.oid,flush=True)
     for _ in range(90):
         try:
             r=client.get(BASE+"/api/luxes/model")
-            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="4.5.0": break
+            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="4.6.0": break
         except httpx.HTTPError: pass
         time.sleep(5)
     else: raise SystemExit("New route did not become available; frontend unchanged.")
+    check=client.post(BASE+"/api/luxes/terminal",json={"code":"print(sum(range(5)))"})
+    check.raise_for_status()
+    assert check.json().get("status")=="ok" and check.json().get("output")=="10"
+    blocked=client.post(BASE+"/api/luxes/terminal",json={"code":"import os"})
+    blocked.raise_for_status()
+    assert blocked.json().get("status")=="unsupported"
+    print("REAL_RESTRICTED_TERMINAL_OK",flush=True)
     r=client.post(BASE+"/api/luxes/jobs",json={"message":"Responda em uma frase: quanto é 2 + 2?","history":[],"idempotency":str(uuid.uuid4()),"effort":"fast","mode":"chat"})
     r.raise_for_status()
     jid=r.json()["id"]
