@@ -1,7 +1,7 @@
 import os, json, shutil, subprocess, tempfile, time, struct
 from pathlib import Path
 import httpx
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 BASE="https://luxes-ai-hub.solutionapp.workers.dev"
 with httpx.Client(timeout=30,follow_redirects=False) as c:
     h=c.get(BASE+"/health"); h.raise_for_status()
@@ -29,18 +29,16 @@ with sync_playwright() as p:
     page.locator("#token").fill(os.environ["AGENT_CONTROL_TOKEN"])
     page.locator("#cpu").check()
     page.locator("#connect").click()
-    page.wait_for_function("document.querySelector('#connection').textContent==='Conectado'",timeout=60000)
-    page.wait_for_function("!document.querySelector('#settings').open",timeout=10000)
+    expect(page.locator("#connection")).to_have_text("Conectado",timeout=60000)
+    expect(page.locator("#settings")).not_to_be_visible(timeout=10000)
     page.reload(wait_until="domcontentloaded")
-    page.wait_for_function("document.querySelector('#connection').textContent==='Conectado'",timeout=60000)
+    expect(page.locator("#connection")).to_have_text("Conectado",timeout=60000)
     print("MOBILE_AUTH_AND_SESSION_RESTORE_OK",flush=True)
     page.locator("#mode").select_option("code")
     page.locator("#effort").select_option("balanced")
     page.locator("#prompt").fill("Responda somente com um bloco de código Python Markdown completo, contendo print(42). Use três crases na abertura e no final.")
     page.locator("#send").click()
-    page.wait_for_function("document.querySelector('.activity') !== null || document.querySelector('.assistant .actions') !== null",timeout=30000)
-    page.wait_for_function("document.querySelector('.assistant .actions') !== null || (!document.querySelector('.activity') && document.querySelector('.assistant .body') !== null)",timeout=240000)
-    assert page.locator(".assistant .actions").count()>0,"Inference did not complete"
+    page.locator(".assistant .actions").wait_for(state="visible",timeout=240000)
     print("AUTHENTICATED_CODE_GENERATION_OK",flush=True)
     if page.locator(".file button").count():
         with page.expect_download(timeout=15000) as d:
