@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright, expect
 BASE="https://luxes-ai-hub.solutionapp.workers.dev"
 with httpx.Client(timeout=30,follow_redirects=False) as c:
     h=c.get(BASE+"/health"); h.raise_for_status()
-    assert h.json()["version"]=="4.9.0"
+    assert h.json()["version"]=="5.0.0"
     m=c.get(BASE+"/manifest.webmanifest"); m.raise_for_status()
     assert m.json()["display"]=="standalone"
     for size in (192,512):
@@ -58,6 +58,10 @@ with sync_playwright() as p:
     expect(page.locator("#connection")).to_have_text("Conectado",timeout=60000)
     expect(page.locator("#modeLabel")).to_contain_text("Atlas")
     page.locator("#atlasChecks").click()
+    expect(page.locator("#remoteOutput")).not_to_contain_text("Conectando ao console",timeout=45000)
+    remote=page.locator("#remoteOutput").inner_text()
+    assert remote and not any(x in remote for x in ("indisponível","Falha de comunicação","não autorizado")),"Remote console not available"
+    print("ENZONIC_REMOTE_CONSOLE_UI_OK",flush=True)
     page.locator("#terminalCode").fill("total = 0\nfor i in range(5):\n    total = total + i\nprint(total)")
     page.locator("#terminalRun").click()
     expect(page.locator("#terminalOutput")).to_contain_text("Concluído",timeout=30000)
@@ -73,8 +77,9 @@ with sync_playwright() as p:
     page.locator("#prompt").fill("Analise https://example.com/ e resuma em uma frase.")
     page.locator("#send").click()
     expect(page.locator("#atlasDock")).to_be_visible(timeout=10000)
-    expect(page.locator("#dockBrowserTab")).to_be_visible()
-    expect(page.locator("#dockTerminalTab")).to_be_visible()
+    expect(page.locator("#miniComputer")).to_be_visible()
+    expect(page.locator("#dockBrowserTab")).not_to_be_visible()
+    expect(page.locator("#dockTerminalTab")).not_to_be_visible()
     print("AUTOMATIC_BROWSER_DOCK_OK",flush=True)
     page.locator(".assistant .actions").wait_for(state="visible",timeout=240000)
     expect(page.locator(".activityList").filter(has_text="Rolagem e leitura realizadas")).to_be_visible()
@@ -85,13 +90,10 @@ with sync_playwright() as p:
     page.get_by_role("button",name="Reproduzir ações").click()
     expect(page.locator(".frameControls")).to_contain_text("Captura 1 de 3",timeout=5000)
     expect(page.locator(".frameControls")).to_contain_text("Captura 3 de 3",timeout=5000)
-    page.locator("#dockBrowserTab").click()
     expect(page.locator("#dockImg")).to_be_visible()
-    page.locator("#dockTerminalTab").click()
-    expect(page.locator("#dockTerminal")).to_be_visible()
-    page.locator("#dockEditorTab").click()
-    expect(page.locator("#dockCode")).to_be_visible()
-    print("UNIFIED_COMPUTER_TOOL_TABS_OK",flush=True)
+    expect(page.locator(".planCard")).to_be_visible()
+    expect(page.locator("#dockModeLabel")).to_contain_text("Navegador")
+    print("AUTOMATIC_SINGLE_COMPUTER_AND_PLAN_OK",flush=True)
     print("ATLAS_REAL_FRAME_REPLAY_OK",flush=True)
     print("ATLAS_PUBLIC_BROWSER_AND_CAPTURE_OK",flush=True)
     page.locator("#atlasNew").click()
