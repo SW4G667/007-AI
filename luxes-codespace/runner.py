@@ -136,7 +136,8 @@ def install_package(package,report=lambda stage:None,system_tool=False):
     if linux:
         names=" ".join(sorted(linux))
         # Trusted repository packages only; no arbitrary user flags or host mounts.
-        dockerfile="FROM "+BASE_IMAGE+"\nRUN echo LUXES_INSTALL_START && apt-get update -qq && apt-get install -y --no-install-recommends "+names+" && rm -rf /var/lib/apt/lists/*\n"
+        dockerfile+="RUN rm -f /etc/apt/apt.conf.d/docker-clean && apt-get update -qq && apt-get install --download-only -y --no-install-recommends "+names+" && echo LUXES_DOWNLOAD_COMPLETE\n"
+        dockerfile+="RUN --network=none echo LUXES_INSTALL_START && apt-get install --no-download -y --no-install-recommends "+names+" && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb\n"
     if requested:
         names=" ".join(requested.values())
         dockerfile+="RUN python -m pip --isolated download --index-url https://pypi.org/simple --disable-pip-version-check --no-cache-dir --only-binary=:all: --dest /tmp/luxes-wheels "+names+" && echo LUXES_DOWNLOAD_COMPLETE\n"
@@ -159,7 +160,11 @@ def install_package(package,report=lambda stage:None,system_tool=False):
             if check.returncode or not package_spec(name+"=="+version) or ("==" in spec and version!=spec.split("==")[1]): return "error","Instalação não verificada."
             INSTALLED[key]=name+"=="+version
             label=INSTALLED[key]
+        previous=IMAGE
         IMAGE=target
+        if previous.startswith("luxes-python:tools-"):
+            try: subprocess.run(["docker","image","rm",previous],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10)
+            except (OSError,subprocess.TimeoutExpired): pass
         return "ok","Ferramenta instalada e verificada no Docker: "+label+"\nDisponível para as próximas execuções desta sessão."
     except subprocess.TimeoutExpired:
         return "timeout","Tempo limite de instalação; nenhuma instalação confirmada."

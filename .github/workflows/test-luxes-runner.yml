@@ -17,3 +17,5 @@ jobs:
           python-version: '3.11'
       - run: python -m py_compile luxes-codespace/runner.py
       - run: python luxes-codespace/test_runner.py
+      - name: Verify actual Docker downloads and installations
+        run: python luxes-codespace/test_install_integration.py
