@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright, expect
 BASE="https://luxes-ai-hub.solutionapp.workers.dev"
 with httpx.Client(timeout=30,follow_redirects=False) as c:
     h=c.get(BASE+"/health"); h.raise_for_status()
-    assert h.json()["version"]=="4.5.0"
+    assert h.json()["version"]=="4.6.0"
     m=c.get(BASE+"/manifest.webmanifest"); m.raise_for_status()
     assert m.json()["display"]=="standalone"
     for size in (192,512):
@@ -49,12 +49,22 @@ with sync_playwright() as p:
         print("REAL_PYTHON_FILE_DOWNLOAD_OK",flush=True)
     else:
         print("MODEL_DID_NOT_RETURN_COMPLETE_CODE_FENCE",flush=True)
-    if page.locator(".activityList").filter(has_text="Console").count():
+    if page.locator(".activityList").filter(has_text="Terminal").count():
         print("PYTHON_SYNTAX_CHECK_VISIBLE",flush=True)
     page.goto(BASE+"/agent",wait_until="domcontentloaded")
     expect(page.locator("#atlasHeader")).to_be_visible(timeout=30000)
     expect(page.locator("#connection")).to_have_text("Conectado",timeout=60000)
     expect(page.locator("#modeLabel")).to_contain_text("Atlas")
+    page.locator("#atlasChecks").click()
+    page.locator("#terminalCode").fill("total = 0\nfor i in range(5):\n    total = total + i\nprint(total)")
+    page.locator("#terminalRun").click()
+    expect(page.locator("#terminalOutput")).to_contain_text("Concluído",timeout=30000)
+    expect(page.locator("#terminalOutput")).to_contain_text("10")
+    page.locator("#terminalCode").fill("import os")
+    page.locator("#terminalRun").click()
+    expect(page.locator("#terminalOutput")).to_contain_text("Não suportado",timeout=30000)
+    page.locator("#consolePanel .close").click()
+    print("TERMINAL_MOBILE_EXECUTION_AND_BLOCK_OK",flush=True)
     page.locator("#atlasNew").click()
     page.locator("#agentURL").fill("https://example.com/")
     page.locator("#agentConsent").check()
@@ -65,6 +75,11 @@ with sync_playwright() as p:
     page.locator(".assistant .actions").wait_for(state="visible",timeout=240000)
     expect(page.locator(".activityList").filter(has_text="Rolagem e leitura realizadas")).to_be_visible()
     expect(page.locator(".agentScreen img")).to_be_visible()
+    expect(page.locator(".frameControls")).to_contain_text("Captura 3 de 3")
+    page.get_by_role("button",name="Reproduzir ações").click()
+    expect(page.locator(".frameControls")).to_contain_text("Captura 1 de 3",timeout=5000)
+    expect(page.locator(".frameControls")).to_contain_text("Captura 3 de 3",timeout=5000)
+    print("ATLAS_REAL_FRAME_REPLAY_OK",flush=True)
     print("ATLAS_PUBLIC_BROWSER_AND_CAPTURE_OK",flush=True)
     assert not errors, "Browser JavaScript error"
     browser.close()
