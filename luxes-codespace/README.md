@@ -13,3 +13,7 @@ Gere um novo código de pareamento na Luxes, cole quando solicitado. O processo 
 Python executa offline, com limite de recursos e sem montagem do host. Instalação de pacotes Python por nome exato (ex.: pip install pandas), apenas wheels do PyPI, sem URLs/flags arbitrários, com aprovação explícita. Pacotes instalados ficam na imagem da sessão, não no host.
 
 O Codespace pode parar por inatividade, limite de vida ou cota. Não há keepalive artificial. Se o GitHub ou o backend parar, reinicie e faça novo pareamento. Pare o Codespace quando não precisar dele. Não é um servidor 24/7.
+
+## Conexão confirmada
+
+O executor agora valida o código antes de se separar do terminal, mostra `LUXES_CODESPACE_CONNECTED` somente após resposta do servidor e bloqueia instâncias duplicadas. Consulte o estado atual com `python3 luxes-codespace/runner.py --status`. Na migração de versões antigas, encerre os executores anteriores antes de iniciar o novo. Não cole o código de pareamento no prompt normal do shell.

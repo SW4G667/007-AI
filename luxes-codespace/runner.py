@@ -1,5 +1,7 @@
 """Local, user-approved offline Python executor. No remote shell or host mounts."""
 import getpass
+import fcntl
+from pathlib import Path
 import json
 import os
 import re
@@ -107,12 +109,50 @@ def install_package(package):
     except OSError as exc:
         return "unavailable","Falha Docker: "+type(exc).__name__
 
-def detach():
-    # Token stays in process memory; private local log excludes code and tokens.
-    from pathlib import Path
+def state_directory():
     state=Path.home()/".local/state/luxes"
     state.mkdir(mode=0o700,parents=True,exist_ok=True)
     os.chmod(state,0o700)
+    return state
+
+def acquire_runner_lock(state):
+    fd=os.open(state/"runner.lock",os.O_RDWR|os.O_CREAT,0o600)
+    try:
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return None
+    return fd
+
+def write_state(state, status):
+    # Never persist the pairing token or task content.
+    tmp=state/"status.tmp"
+    tmp.write_text(json.dumps({"status":status,"pid":os.getpid(),"updated":time.time(),"automatic":AUTO_TOOLS}))
+    os.chmod(tmp,0o600)
+    os.replace(tmp,state/"status.json")
+
+def show_status(state):
+    fd=acquire_runner_lock(state)
+    if fd is not None:
+        os.close(fd)
+        print("Executor parado. Inicie novamente se necessário.")
+        return
+    try:
+        v=json.loads((state/"status.json").read_text())
+        age=max(0,int(time.time()-v["updated"]))
+        status=v["status"]
+        if status=="connected" and age<=15:
+            print("LUXES_CODESPACE_CONNECTED · conexão confirmada há "+str(age)+" s")
+        elif status=="working":
+            print("Executor ocupado com uma tarefa.")
+        else:
+            print("Executor ativo; conexão ainda não confirmada ou desatualizada.")
+        print("PID:",v["pid"],"· ferramentas automáticas:", "sim" if v.get("automatic") else "não")
+    except (OSError,ValueError,KeyError):
+        print("Executor iniciando; consulte novamente.")
+
+def detach(state):
+    # Token stays in process memory; private local log excludes code and tokens.
     pid=os.fork()
     if pid:
         print("Executor iniciado em segundo plano. PID: "+str(pid)+". Log: "+str(state/"runner.log"),flush=True)
@@ -129,30 +169,60 @@ def main():
     global WEB_APPROVAL,AUTO_TOOLS
     import argparse
     parser=argparse.ArgumentParser()
+    parser.add_argument("--status",action="store_true",help="Exibe a situação atual do executor")
     parser.add_argument("--background",action="store_true",help="Executar separado do navegador; aprovações na Luxes")
     parser.add_argument("--auto-tools",action="store_true",help="Autoriza previamente diagnósticos fixos e bibliotecas cadastradas, sem aprovação repetida")
     args=parser.parse_args()
     if args.auto_tools and not args.background: parser.error("--auto-tools requer --background")
+    state=state_directory()
+    if args.status:
+        show_status(state)
+        return
+    lock=acquire_runner_lock(state)
+    if lock is None:
+        show_status(state)
+        print("Não foi iniciado outro executor.")
+        return
     WEB_APPROVAL=args.background
     AUTO_TOOLS=args.auto_tools
     subprocess.run(["docker","image","inspect",IMAGE],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     token=getpass.getpass("Código de pareamento Luxes (não é a chave do GitHub): ").strip()
     if not re.fullmatch(r"[A-Za-z0-9_-]{40,60}",token): raise SystemExit("Código de pareamento inválido.")
+    print("Validando código de pareamento com a Luxes…",flush=True)
+    try:
+        first=api(token,"poll",{})
+        if not isinstance(first,dict) or "task" not in first:
+            raise ValueError("Resposta inválida")
+    except urllib.error.HTTPError as e:
+        if e.code==401: raise SystemExit("Código expirado ou recusado pelo servidor. Gere um novo código na Luxes e tente novamente.")
+        raise SystemExit("Não conectado: HTTP "+str(e.code)+". Nenhum executor iniciado.")
+    except (OSError,ValueError,KeyError):
+        raise SystemExit("Não conectado: falha de comunicação. Nenhum executor iniciado.")
+    print("LUXES_CODESPACE_CONNECTED",flush=True)
     if AUTO_TOOLS:
         print("Modo automático: diagnósticos fixos e bibliotecas cadastradas; outras ações exigem aprovação na Luxes.",flush=True)
-    if WEB_APPROVAL: detach()
-    print("Conectando à Luxes. Nenhuma porta pública será aberta.",flush=True)
-    connected=False
+    if WEB_APPROVAL: detach(state)
+    print("LUXES_CODESPACE_CONNECTED",flush=True)
+    write_state(state,"connected")
+    connected=True
     while True:
-        try: task=api(token,"poll",{})["task"]
+        try:
+            if first is not None:
+                task=first["task"]; first=None
+            else:
+                task=api(token,"poll",{})["task"]
+            write_state(state,"connected")
         except urllib.error.HTTPError as e:
+            write_state(state,"disconnected")
             if e.code==401: raise SystemExit("Pareamento expirado. Gere um novo código.")
             print("Conexão indisponível: HTTP",e.code,flush=True);time.sleep(5);continue
         except (OSError,ValueError,KeyError) as e:
+            write_state(state,"disconnected")
             print("Falha temporária de conexão:",type(e).__name__,flush=True);time.sleep(5);continue
         if not connected:
             print("LUXES_CODESPACE_CONNECTED",flush=True);connected=True
         if not task:time.sleep(2);continue
+        write_state(state,"working")
         kind=task.get("kind","python")
         package=task.get("package","")
         if WEB_APPROVAL:
