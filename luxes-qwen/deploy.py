@@ -46,11 +46,11 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
     for _ in range(90):
         try:
             r=client.get(BASE+"/api/luxes/model")
-            if r.status_code==200 and r.json().get("repo")==MODEL: break
+            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="4.4.0": break
         except httpx.HTTPError: pass
         time.sleep(5)
     else: raise SystemExit("New route did not become available; frontend unchanged.")
-    r=client.post(BASE+"/api/luxes/jobs",json={"message":"Responda em uma frase: quanto é 2 + 2?","history":[],"idempotency":str(uuid.uuid4())})
+    r=client.post(BASE+"/api/luxes/jobs",json={"message":"Responda em uma frase: quanto é 2 + 2?","history":[],"idempotency":str(uuid.uuid4()),"effort":"fast","mode":"chat"})
     r.raise_for_status()
     jid=r.json()["id"]
     for _ in range(120):
@@ -59,8 +59,8 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
         item=r.json()
         if item["status"]=="completed":
             if item.get("repo")!=MODEL or not item.get("result","").strip(): raise SystemExit("Invalid model result")
-            print("REAL_QWEN_INFERENCE_OK",item["repo"],flush=True)
+            print("REAL_QWEN_INFERENCE_OK",item["repo"],"effort:",item.get("effort"),"mode:",item.get("mode"),flush=True)
             break
-        if item["status"]=="failed": raise SystemExit(item.get("error","Inference failed"))
+        if item["status"] in ("failed","interrupted"): raise SystemExit(item.get("error","Inference failed"))
         time.sleep(5)
     else: raise SystemExit("Inference did not complete within test window; frontend unchanged.")
