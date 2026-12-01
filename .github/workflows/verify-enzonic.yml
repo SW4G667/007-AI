@@ -1,0 +1,39 @@
+name: Verify Enzonic integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verify-enzonic.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install httpx
+      - name: Read-only authenticated probe
+        env:
+          AGENT_CONTROL_TOKEN: ${{ secrets.AGENT_CONTROL_TOKEN }}
+        shell: python
+        run: |
+          import os,httpx
+          base="https://luxes-ai-hub.solutionapp.workers.dev"
+          with httpx.Client(timeout=65,follow_redirects=False,headers={"Origin":base}) as c:
+              print("LUXES_VERSION",c.get(base+"/health").json().get("version"),flush=True)
+              r=c.post(base+"/api",headers={"X-Agent-Token":os.environ["AGENT_CONTROL_TOKEN"]},json={"op":"connect","cpu":True})
+              print("LUXES_AUTH_HTTP",r.status_code,flush=True)
+              r.raise_for_status()
+              r=c.post(base+"/api",json={"op":"enzonic_status"})
+              print("PROBE_HTTP",r.status_code,flush=True)
+              r.raise_for_status()
+              v=r.json()
+              print("ENZONIC_RESULT",{k:v.get(k) for k in ("authenticated","http","reason","state","filesChecked","fileCount","terminalReady")},flush=True)
+              for path in ("/api/client","/api/client/servers/8bba1a27"):
+                  try:
+                      z=c.get("https://panel.enzonic.com"+path,headers={"Accept":"application/json"})
+                      print("PUBLIC_API_PROBE",path,z.status_code,z.headers.get("content-type","")[:100],flush=True)
+                  except httpx.HTTPError as e: print("PUBLIC_API_ERROR",type(e).__name__,flush=True)
