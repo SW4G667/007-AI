@@ -1,0 +1,24 @@
+name: Verify Luxes 5.3 public evidence and mobile rendering
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verify-luxes-53.yml','luxes-web-tests/smoke53.py']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install httpx playwright
+      - run: |
+          if ! command -v google-chrome >/dev/null; then python -m playwright install --with-deps chromium; fi
+      - name: Verify browser evidence and safe rendering
+        env:
+          AGENT_CONTROL_TOKEN: ${{ secrets.AGENT_CONTROL_TOKEN }}
+        run: python luxes-web-tests/smoke53.py
