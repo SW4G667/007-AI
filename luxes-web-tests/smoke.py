@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright, expect
 BASE="https://luxes-ai-hub.solutionapp.workers.dev"
 with httpx.Client(timeout=30,follow_redirects=False) as c:
     h=c.get(BASE+"/health"); h.raise_for_status()
-    assert h.json()["version"]=="4.6.0"
+    assert h.json()["version"]=="4.7.0"
     m=c.get(BASE+"/manifest.webmanifest"); m.raise_for_status()
     assert m.json()["display"]=="standalone"
     for size in (192,512):
@@ -72,6 +72,8 @@ with sync_playwright() as p:
     page.locator(".pickoption").filter(has_text="Swift").click()
     page.locator("#prompt").fill("Resuma em uma frase a página pública que eu autorizei.")
     page.locator("#send").click()
+    expect(page.locator("#atlasDock")).to_be_visible(timeout=10000)
+    print("AUTOMATIC_BROWSER_DOCK_OK",flush=True)
     page.locator(".assistant .actions").wait_for(state="visible",timeout=240000)
     expect(page.locator(".activityList").filter(has_text="Rolagem e leitura realizadas")).to_be_visible()
     expect(page.locator(".agentScreen img")).to_be_visible()
@@ -81,5 +83,14 @@ with sync_playwright() as p:
     expect(page.locator(".frameControls")).to_contain_text("Captura 3 de 3",timeout=5000)
     print("ATLAS_REAL_FRAME_REPLAY_OK",flush=True)
     print("ATLAS_PUBLIC_BROWSER_AND_CAPTURE_OK",flush=True)
+    page.locator("#atlasNew").click()
+    page.locator("#agentURL").fill("https://example.com/luxes-test-page-does-not-exist-470")
+    page.locator("#agentConsent").check()
+    page.locator("#prompt").fill("A página pode não existir. Informe se foi possível consultá-la e explique o que pode fazer sem ela.")
+    page.locator("#send").click()
+    page.locator(".assistant .actions").wait_for(state="visible",timeout=240000)
+    expect(page.locator(".resultNotice")).to_contain_text("sem evidência web")
+    expect(page.locator(".activityList").filter(has_text="Continuando sem conteúdo externo")).to_be_visible()
+    print("ATLAS_CONTINUES_AFTER_UNAVAILABLE_PAGE_OK",flush=True)
     assert not errors, "Browser JavaScript error"
     browser.close()
