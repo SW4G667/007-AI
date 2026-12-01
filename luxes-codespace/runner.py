@@ -37,7 +37,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 client=urllib.request.build_opener(NoRedirect)
 
 def api(token, path, data):
-    req=urllib.request.Request(BASE+"/api/luxes/codespace/"+path,data=json.dumps(data).encode(),headers={"X-Runner-Token":token,"Content-Type":"application/json","X-Runner-Protocol":"5","X-Runner-Approval":"auto-tools" if AUTO_TOOLS else "web" if WEB_APPROVAL else "local"},method="POST")
+    req=urllib.request.Request(BASE+"/api/luxes/codespace/"+path,data=json.dumps(data).encode(),headers={"X-Runner-Token":token,"Content-Type":"application/json","X-Runner-Protocol":"6","X-Runner-Approval":"auto-tools" if AUTO_TOOLS else "web" if WEB_APPROVAL else "local"},method="POST")
     with client.open(req,timeout=15) as r:
         return json.loads(r.read(48000))
 
@@ -101,6 +101,7 @@ def build_tools(target,dockerfile,report):
                     for raw in lines:
                         line=raw.decode(errors="replace")
                         output.append(line[-500:])
+                        print("[Docker] "+line[-500:].encode("unicode_escape").decode("ascii"),flush=True)
                         # Match emitted marker, not the Dockerfile command in the build header.
                         if re.search(r"^\s*#\d+\s+[\d.]+\s+LUXES_DOWNLOAD_COMPLETE\s*$",line):
                             report("downloaded")
@@ -170,6 +171,44 @@ def install_package(package,report=lambda stage:None,system_tool=False):
         return "timeout","Tempo limite de instalação; nenhuma instalação confirmada."
     except OSError as exc:
         return "unavailable","Falha Docker: "+type(exc).__name__
+
+def download_repository(spec,report):
+    m=re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100})@([a-f0-9]{40})",spec or "")
+    if not m or m.group(1).split("/")[1] in (".",".."): return "unavailable","Repositório inválido."
+    owner_name,sha=m.groups()
+    root=state_directory()/"sources"
+    root.mkdir(mode=0o700,exist_ok=True)
+    os.chmod(root,0o700)
+    target=root/(owner_name.replace("/","--")+"-"+sha+".zip")
+    tmp=root/(target.name+".part-"+os.urandom(6).hex())
+    try:
+        report("prepare")
+        req=urllib.request.Request("https://codeload.github.com/"+owner_name+"/zip/"+sha,headers={"User-Agent":"Luxes-Atlas/5.8"})
+        import hashlib
+        digest=hashlib.sha256()
+        count=0
+        report("download")
+        with client.open(req,timeout=20) as response, open(tmp,"xb") as out:
+            os.chmod(tmp,0o600)
+            deadline=time.monotonic()+120
+            while True:
+                if time.monotonic()>deadline: raise TimeoutError()
+                chunk=response.read(65536)
+                if not chunk: break
+                count+=len(chunk)
+                if count>25*1024*1024: raise ValueError("Archive too large")
+                digest.update(chunk);out.write(chunk)
+        report("downloaded")
+        report("verify")
+        import zipfile
+        if not zipfile.is_zipfile(tmp): raise ValueError("Not a ZIP archive")
+        os.replace(tmp,target)
+        return "ok","Snapshot baixado, sem extração ou execução: "+target.name+"\nBytes: "+str(count)+"\nSHA-256: "+digest.hexdigest()+"\nPasta privada: "+str(root)
+    except Exception as exc:
+        return "error","Download não concluído: "+type(exc).__name__
+    finally:
+        try: tmp.unlink(missing_ok=True)
+        except OSError: pass
 
 def state_directory():
     state=Path.home()/".local/state/luxes"
@@ -298,15 +337,17 @@ def main():
             print("Digite sim em até 60 segundos para aprovar: ",end="",flush=True)
             ready,_,_=select.select([sys.stdin],[],[],60)
             approved=bool(ready and sys.stdin.readline().strip().lower()=="sim")
+        print("[Atlas] Tarefa "+str(task.get("id",""))+" · "+str(kind)+" · "+(str(package) if kind in ("package","system","repo") else "Python isolado"),flush=True)
         if not approved: status,output="declined","Execução não aprovada no Codespace."
         elif kind in ("runtime","diagnostics"):
             status,output=run_code({**task,"code":RUNTIME_CODE if kind=="runtime" else DIAGNOSTIC_CODE})
         elif kind=="python": status,output=run_code(task)
-        elif kind in ("package","system"):
+        elif kind in ("package","system","repo"):
             def report(stage):
+                print("[Atlas] Etapa: "+stage,flush=True)
                 try: api(token,"progress",{"id":task["id"],"stage":stage})
                 except Exception: pass
-            status,output=install_package(package,report,system_tool=kind=="system")
+            status,output=download_repository(package,report) if kind=="repo" else install_package(package,report,system_tool=kind=="system")
         else: status,output="unavailable","Tipo de tarefa desconhecido."
         try:
             api(token,"result",{"id":task["id"],"status":status,"output":output})

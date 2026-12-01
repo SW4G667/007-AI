@@ -1,5 +1,5 @@
 import unittest
-from luxes_terminal import run_python, action_intent, extract_python, wants_tool_plan, parse_tool_plan, package_spec, auto_tool_allowed, installation_request, parse_install_plan
+from luxes_terminal import run_python, action_intent, extract_python, wants_tool_plan, parse_tool_plan, package_spec, auto_tool_allowed, installation_request, parse_install_plan, github_repository, repository_snapshot, dependency_from_error
 
 class TerminalTests(unittest.TestCase):
     def test_arithmetic_loop(self):
@@ -62,6 +62,14 @@ class AtlasRoutingTests(unittest.TestCase):
         self.assertFalse(auto_tool_allowed("system","unknown"))
         self.assertEqual(parse_install_plan('{"name":"pendulum","ecosystem":"pypi"}',"Instale pendulum"),("package","pendulum"))
         self.assertIsNone(parse_install_plan('{"name":"numpy","ecosystem":"pypi"}',"Instale uma ferramenta"))
+    def test_public_repository_and_dependency(self):
+        self.assertEqual(github_repository("https://github.com/psf/requests"),"psf/requests")
+        self.assertIsNone(github_repository("https://github.com@evil.example/psf/requests"))
+        self.assertIsNone(github_repository("https://github.com/psf/requests/issues"))
+        self.assertEqual(repository_snapshot("psf/requests@"+"a"*40),("psf/requests","a"*40))
+        self.assertIsNone(repository_snapshot("psf/requests@main"))
+        self.assertEqual(dependency_from_error("ModuleNotFoundError: No module named 'pandas'","import pandas\nprint(1)"),"pandas")
+        self.assertIsNone(dependency_from_error("ModuleNotFoundError: No module named 'pandas'","print(1)"))
     def test_code(self):
         self.assertEqual(extract_python("print(42)"),"print(42)")
         for bad in ("print(","pass","Aqui está: print(42)","\x60\x60\x60python\nprint(42)"):

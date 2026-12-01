@@ -270,3 +270,37 @@ def parse_install_plan(text,message):
         return ("package",name)
     if value["ecosystem"]=="debian" and name in SYSTEM_TOOLS: return ("system",name)
     return None
+
+def github_repository(value):
+    from urllib.parse import urlsplit
+    if not isinstance(value,str): return None
+    try: u=urlsplit(value)
+    except ValueError: return None
+    if u.scheme!="https" or u.netloc!="github.com" or u.query or u.fragment: return None
+    parts=u.path.strip("/").split("/")
+    if len(parts)!=2: return None
+    owner,name=parts
+    if name.endswith(".git"): name=name[:-4]
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}",owner) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}",name) or name in (".",".."): return None
+    if owner.lower() in ("topics","search","settings","marketplace","orgs","users","features"): return None
+    return owner+"/"+name
+
+def repository_snapshot(value):
+    if not isinstance(value,str): return None
+    m=re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100})@([a-f0-9]{40})",value)
+    if not m or github_repository("https://github.com/"+m.group(1))!=m.group(1): return None
+    return m.group(1),m.group(2)
+
+def dependency_from_error(output,source):
+    # Resolve only imports present in the actual reviewed program and in the fixed catalog.
+    m=re.search(r"ModuleNotFoundError: No module named ['\"]([a-zA-Z0-9_]+)['\"]",output or "")
+    if not m: return None
+    name=m.group(1)
+    try:
+        tree=ast.parse(source)
+        imports={a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n,ast.Import) for a in n.names}
+        imports.update(n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n,ast.ImportFrom) and n.module and n.level==0)
+    except SyntaxError: return None
+    if name not in imports: return None
+    package=TOOL_ALIASES.get(name.lower(),name.lower())
+    return package if package in TOOL_PACKAGES else None

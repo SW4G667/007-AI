@@ -1,4 +1,4 @@
-# Luxes Codespaces executor v5
+# Luxes Codespaces executor v6
 
 No seu Codespace, atualize o código e a imagem base:
 
@@ -21,3 +21,7 @@ O executor agora valida o código antes de se separar do terminal, mostra `LUXES
 ## Instalação e progresso
 
 A versão 5.7 interpreta pedidos naturais e separa Python/PyPI de ferramentas Debian cadastradas. O modo --auto-tools autoriza bibliotecas fixadas e ferramentas Linux cadastradas; outros pacotes exigem aprovação. A barra da Luxes mostra marcos do executor (preparo, download, instalação, verificação), não porcentagem de bytes. Não há shell arbitrário ou instalação no host.
+
+## Pesquisa e logs
+
+Atlas 5.8 consulta a API pública do GitHub e o PyPI. Snapshots GitHub de commits confirmados podem ser baixados (até 25 MiB, aprovação web, sem extrair ou executar). Veja atividades e etapas reais no terminal com `tail -f ~/.local/state/luxes/runner.log`. A aba do VSCode não precisa ficar aberta. O runtime não faz treinamento contínuo nem executa instruções de README automaticamente.
