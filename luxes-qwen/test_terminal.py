@@ -1,5 +1,5 @@
 import unittest
-from luxes_terminal import run_python
+from luxes_terminal import run_python, action_intent, extract_python
 
 class TerminalTests(unittest.TestCase):
     def test_arithmetic_loop(self):
@@ -13,4 +13,19 @@ class TerminalTests(unittest.TestCase):
         self.assertEqual(run_python("assert 2 == 3")["status"],"error")
     def test_output(self):
         self.assertEqual(run_python("print(sum(range(5)))")["output"],"10")
+class AtlasRoutingTests(unittest.TestCase):
+    def test_actions(self):
+        self.assertEqual(action_intent("Instale o numpy no Codespaces"),("package","numpy"))
+        self.assertEqual(action_intent("pip install pytest"),("package","pytest"))
+        self.assertEqual(action_intent("Execute um teste de Python"),("python",""))
+        self.assertEqual(action_intent("Mostre o status do meu Codespace"),("diagnostics",""))
+        self.assertEqual(action_intent("Instale uma ferramenta não cadastrada"),("unsupported","install"))
+        self.assertIsNone(action_intent("Como instalar numpy?"))
+        self.assertIsNone(action_intent("Não execute isso"))
+        self.assertIsNone(action_intent("Execute um comando shell"))
+    def test_code(self):
+        self.assertEqual(extract_python("print(42)"),"print(42)")
+        for bad in ("print(","pass","Aqui está: print(42)","\x60\x60\x60python\nprint(42)"):
+            with self.assertRaises((ValueError,SyntaxError)): extract_python(bad)
+
 if __name__=="__main__": unittest.main()

@@ -11,12 +11,13 @@ import urllib.error
 
 BASE="https://china12n-007-ai-agent-runtime.hf.space"
 IMAGE="python:3.12-slim"
+PACKAGES={"requests":"requests==2.32.5","pytest":"pytest==8.4.2","numpy":"numpy==2.2.6","rich":"rich==14.1.0"}
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
 client=urllib.request.build_opener(NoRedirect)
 
 def api(token, path, data):
-    req=urllib.request.Request(BASE+"/api/luxes/codespace/"+path,data=json.dumps(data).encode(),headers={"X-Runner-Token":token,"Content-Type":"application/json"},method="POST")
+    req=urllib.request.Request(BASE+"/api/luxes/codespace/"+path,data=json.dumps(data).encode(),headers={"X-Runner-Token":token,"Content-Type":"application/json","X-Runner-Protocol":"2"},method="POST")
     with client.open(req,timeout=15) as r:
         return json.loads(r.read(48000))
 
@@ -55,6 +56,25 @@ def run_code(task):
             try:subprocess.run(["docker","rm","-f",name],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=5)
             except Exception:pass
 
+def install_package(package):
+    global IMAGE
+    if package not in PACKAGES: return "unavailable","Pacote não cadastrado."
+    # Network only during installation of the fixed wheel; no repository context or host mounts.
+    target="luxes-python:tools-"+os.urandom(8).hex()
+    spec=PACKAGES[package]
+    dockerfile="FROM "+IMAGE+"\nRUN python -m pip --isolated install --disable-pip-version-check --no-cache-dir --only-binary=:all: "+spec+"\nRUN python -c \"import importlib.metadata as m; print(m.version('"+package+"'))\"\n"
+    try:
+        p=subprocess.run(["docker","build","--pull=false","--tag",target,"-"],input=dockerfile,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=180)
+        if p.returncode: return "error",p.stdout[-3500:]
+        check=subprocess.run(["docker","run","--rm","--pull=never","--network","none","--cap-drop=ALL","--security-opt=no-new-privileges","--read-only","--user","65534:65534",target,"python","-I","-B","-c","import importlib.metadata as m; print(m.version("+repr(package)+"))"],capture_output=True,text=True,timeout=15)
+        if check.returncode or check.stdout.strip()!=spec.split("==")[1]: return "error","Instalação não verificada."
+        IMAGE=target
+        return "ok","Pacote instalado na imagem isolada: "+spec+"\nVersão verificada: "+check.stdout.strip()+"\nDisponível para as próximas execuções desta sessão."
+    except subprocess.TimeoutExpired:
+        return "timeout","Tempo limite de instalação; nenhuma instalação confirmada."
+    except OSError as exc:
+        return "unavailable","Falha Docker: "+type(exc).__name__
+
 def main():
     subprocess.run(["docker","image","inspect",IMAGE],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     token=getpass.getpass("Código de pareamento Luxes (não é a chave do GitHub): ").strip()
@@ -71,14 +91,18 @@ def main():
         if not connected:
             print("LUXES_CODESPACE_CONNECTED",flush=True);connected=True
         if not task:time.sleep(2);continue
-        print("\nPedido Python recebido. Revise antes de executar:",flush=True)
-        # Print repr so control characters in supplied code cannot alter the terminal.
-        print(repr(task.get("code","")),flush=True)
+        kind=task.get("kind","python")
+        package=task.get("package","")
+        print("\nPedido recebido. Revise antes de executar:",flush=True)
+        print(("Instalar no Docker: "+PACKAGES[package]) if kind=="package" and package in PACKAGES else repr(task.get("code","")),flush=True)
         import select,sys
-        print("Digite sim em até 60 segundos para executar sem rede e sem acesso aos arquivos do host: ",end="",flush=True)
+        print("Digite sim em até 60 segundos. "+("Rede apenas para baixar pacote cadastrado, sem arquivos do host: " if kind=="package" else "Python sem rede e sem arquivos do host: "),end="",flush=True)
         ready,_,_=select.select([sys.stdin],[],[],60)
         approved=bool(ready and sys.stdin.readline().strip().lower()=="sim")
-        status,output=run_code(task) if approved else ("declined","Execução não aprovada no Codespace.")
+        if not approved: status,output="declined","Execução não aprovada no Codespace."
+        elif kind=="python": status,output=run_code(task)
+        elif kind=="package": status,output=install_package(package)
+        else: status,output="unavailable","Tipo de tarefa desconhecido."
         try:
             api(token,"result",{"id":task["id"],"status":status,"output":output})
             print("Resultado enviado:",status,flush=True)

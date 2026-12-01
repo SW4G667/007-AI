@@ -136,3 +136,36 @@ def run_python(source):
         return {"status":"unsupported","output":str(e)}
     except (SyntaxError,ValueError,TypeError,ArithmeticError,IndexError,AssertionError,RecursionError) as e:
         return {"status":"error","output":type(e).__name__+": "+str(e)[:220]}
+
+
+# Only explicit operational requests; examples and questions about how to install are not actions.
+TOOL_PACKAGES={"requests":"requests==2.32.5","pytest":"pytest==8.4.2","numpy":"numpy==2.2.6","rich":"rich==14.1.0"}
+
+def action_intent(message):
+    import unicodedata
+    s="".join(c for c in unicodedata.normalize("NFKD",message.lower()) if not unicodedata.combining(c)).strip()
+    s=re.sub(r"^(?:por favor[, ]+|atlas[, ]+|pode |poderia |voce pode |quero que voce )+", "", s)
+    if re.match(r"^(?:como|por que|porque|qual|o que|explique|ensine|me ensine|me mostre como|nao)\b",s):
+        return None
+    if re.match(r"^(?:instal(?:e|ar|a)|baix(?:e|ar|a)|download|pip(?:3)?\s+install)\b",s):
+        matches=[p for p in TOOL_PACKAGES if re.search(r"(?<![\w.-])"+re.escape(p)+r"(?![\w.-])",s)]
+        # Only one exact package per approval; no extra arguments or versions.
+        m=re.fullmatch(r"(?:instal(?:e|ar|a)|baix(?:e|ar|a)|pip(?:3)?\s+install)\s+(?:(?:o|a|pacote|biblioteca|ferramenta)\s+)*(requests|pytest|numpy|rich)(?:\s+(?:no|na|em)\s+(?:meu\s+)?(?:codespaces?|python|ambiente|vps))?[.!]?",s)
+        return ("package",m.group(1)) if m and len(matches)==1 else ("unsupported","install")
+    if re.search(r"\b(?:codespaces?|vps|ambiente linux|computador)\b",s) and re.search(r"\b(?:status|diagnostico|recursos|memoria|ram|cpu|disco|versao do python)\b",s) and not re.search(r"\b(?:alterar|apagar|excluir|desligar|reiniciar|senha|token)\b",s):
+        return ("diagnostics","")
+    if re.match(r"^(?:execute|executar|roda|rode|rodar|calcule|calcular|teste|testa|testar|crie e execute|gere e execute|faca um teste|faca um calculo)\b",s) and not re.search(r"\b(?:site|servidor externo|url|https?://|shell|bash|sudo|ssh|comando linux|token|credenciais)\b",s):
+        return ("python","")
+    return None
+
+def extract_python(text):
+    # No guessed or partial code: accept a complete, single Python block or a parseable raw program.
+    text=text.strip()
+    m=re.fullmatch(r"\x60\x60\x60(?:python|py)\s*\n([\s\S]+?)\n\x60\x60\x60",text,re.I)
+    source=m.group(1) if m else text
+    if "\x60\x60\x60" in source or not 0<len(source.encode())<=12000:
+        raise ValueError("Código incompleto ou inválido")
+    tree=ast.parse(source)
+    if not tree.body or not any(isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id=="print" for n in ast.walk(tree)):
+        raise ValueError("Código sem saída verificável")
+    return source
