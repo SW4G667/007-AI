@@ -1,4 +1,4 @@
-name: Uppcoder API discovery (read only)
+name: Uppcoder authenticated API check
 on:
   workflow_dispatch:
   push:
@@ -7,44 +7,43 @@ on:
 permissions:
   contents: read
 jobs:
-  discover:
+  verify:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Locate public API reference
+      - name: Verify API identity and documented management capabilities
         shell: python
         env:
           UPPCODER_API_TOKEN: ${{ secrets.UPPCODER_API_TOKEN }}
         run: |
-          import os, re, json, urllib.request, urllib.error
-          from urllib.parse import urljoin, urlsplit
-          origin="https://portal.uppcoder.com"
+          import os,json,urllib.request,urllib.error
+          token=os.environ.get("UPPCODER_API_TOKEN","").strip()
+          if not token:
+              print("UPPCODER_API_TOKEN_NOT_CONFIGURED")
+              raise SystemExit(1)
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self,*args,**kwargs): return None
           client=urllib.request.build_opener(NoRedirect)
+          origin="https://portal.uppcoder.com"
           def get(path):
+              request=urllib.request.Request(origin+path,headers={"Authorization":"Bearer "+token,"Accept":"application/json"})
               try:
-                  with client.open(urllib.request.Request(origin+path,headers={"Accept":"application/json,text/html"}),timeout=8) as r:
-                      return r.status,r.headers.get("Content-Type",""),r.read(1800000).decode("utf-8","replace")
-              except urllib.error.HTTPError as e: return e.code,e.headers.get("Content-Type",""),""
-              except Exception as e: return 0,type(e).__name__,""
-          print("TOKEN_CONFIGURED",bool(os.environ.get("UPPCODER_API_TOKEN")),flush=True)
-          for path in ("/openapi.json","/api/openapi.json","/api/docs","/docs","/"):
-              status,kind,body=get(path)
-              print("PUBLIC_REFERENCE",path,status,kind,flush=True)
-              if "json" in kind:
-                  try:
-                      data=json.loads(body)
-                      if isinstance(data.get("paths"),dict):
-                          print("DOCUMENTED_PATHS",list(data["paths"])[:80],flush=True)
-                  except Exception: pass
-              if path=="/" and status==200:
-                  links=re.findall(r'<script[^>]+src=["\']([^"\']+)["\']',body)
-                  for link in links[:15]:
-                      url=urlsplit(urljoin(origin,link))
-                      if url.netloc!=urlsplit(origin).netloc or url.scheme!="https": continue
-                      status,kind,js=get(url.path)
-                      if status!=200: continue
-                      routes=sorted(set(re.findall(r'["\x27`]/api/[A-Za-z0-9_./{}:-]{2,100}',js)))
-                      for route in routes[:60]:
-                          print("PUBLIC_CLIENT_ROUTE",route[1:],flush=True)
+                  with client.open(request,timeout=15) as r:
+                      data=r.read(4000000)
+                      try: return r.status,json.loads(data)
+                      except ValueError: return r.status,None
+              except urllib.error.HTTPError as e: return e.code,None
+              except Exception as e:
+                  print("TRANSPORT_ERROR",type(e).__name__)
+                  return 0,None
+          status,identity=get("/api/auth/users/me")
+          print("IDENTITY_HTTP",status,flush=True)
+          status,spec=get("/api/openapi.json")
+          print("OPENAPI_HTTP",status,flush=True)
+          if status==200 and isinstance(spec,dict):
+              print("DOCUMENTATION_ACCESS_OK",flush=True)
+              for route,methods in spec.get("paths",{}).items():
+                  if any(t in route.lower() for t in ("stack","ssh","env_manager","terminal","deploy","component")):
+                      if isinstance(methods,dict):
+                          print("DOCUMENTED_ROUTE",route,",".join(k for k in methods if k in ("get","post","put","patch","delete")),flush=True)
+          else: raise SystemExit("API specification not available with current authorization")
