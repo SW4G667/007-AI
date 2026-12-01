@@ -54,7 +54,7 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
     for _ in range(90):
         try:
             r=client.get(BASE+"/api/luxes/model")
-            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="5.3.0": break
+            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="5.4.0": break
         except httpx.HTTPError: pass
         time.sleep(5)
     else: raise SystemExit("New route did not become available; frontend unchanged.")
@@ -102,3 +102,12 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
     v=checked_job("Pesquise informações atuais sem endereço.")
     assert v.get("outcome")=="missing_source" and not v.get("sources")
     print("NO_FAKE_SEARCH_OK",flush=True)
+
+    v=checked_job("Faça login na Replit.")
+    assert v.get("outcome")=="user_action_required" and v.get("handoff",{}).get("url")=="https://replit.com/login"
+    assert "login_handoff" in v["graph_nodes"] and "answer" not in v["graph_nodes"]
+    print("LOGIN_HANDOFF_WITHOUT_MODEL_INFERENCE_OK",flush=True)
+    v=checked_job("Verifique a versão do Node.js.")
+    assert v.get("outcome")=="tool_verified" and v.get("terminal_event",{}).get("provider")=="enzonic"
+    assert "tool_receipt" in v["graph_nodes"] and "answer" not in v["graph_nodes"]
+    print("DIRECT_REMOTE_TOOL_RECEIPT_OK",flush=True)
