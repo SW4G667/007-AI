@@ -27,6 +27,14 @@ jobs:
               r=c.post(base+"/api",headers={"X-Agent-Token":os.environ["AGENT_CONTROL_TOKEN"]},json={"op":"connect","cpu":True})
               print("LUXES_AUTH_HTTP",r.status_code,flush=True)
               r.raise_for_status()
+              runtime=c.post(base+"/api",json={"op":"runtime_status"})
+              print("RUNTIME_STATUS",runtime.status_code,{k:runtime.json().get(k) for k in ("busy","loaded","version")},flush=True)
+              js=c.get(base+"/app.js");js.raise_for_status()
+              import subprocess,tempfile,pathlib
+              with tempfile.TemporaryDirectory() as tmp:
+                  file=pathlib.Path(tmp)/"app.js";file.write_bytes(js.content)
+                  subprocess.run(["node","--check",str(file)],check=True)
+              print("PERMANENT_TERMINAL_UI_OK", "terminalNav" in c.get(base+"/agent").text,flush=True)
               r=c.post(base+"/api",json={"op":"enzonic_status"})
               print("PROBE_HTTP",r.status_code,flush=True)
               r.raise_for_status()
