@@ -25,6 +25,8 @@ if marker not in entry: raise SystemExit("Unexpected runtime entry; no changes."
 if "_luxes_install(v17)" not in entry:
     entry=entry.replace(marker,marker+patch,1)
 compile(entry,"space_entry.py","exec")
+requirements=Path(hf_hub_download(REPO,"requirements.txt",repo_type="space",revision=old_sha,token=token)).read_text()
+if not any(line.strip().startswith("langgraph") for line in requirements.splitlines()): requirements+="\nlanggraph==1.0.10\n"
 with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":control}) as client:
     # Confirm auth and checkpoint current durable history before a restart.
     # Private Space transport requires Hub authorization; runtime still checks its own token.
@@ -39,7 +41,7 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
     if r.status_code!=200 or not r.json().get("enabled") or r.json().get("error") or not r.json().get("last_saved_at"):
         raise SystemExit("Authenticated checkpoint failed; no deployment.")
     commit=api.create_commit(repo_id=REPO,repo_type="space",parent_commit=old_sha,
-        operations=[CommitOperationAdd(path_in_repo="space_entry.py",path_or_fileobj=entry.encode()),
+        operations=[CommitOperationAdd(path_in_repo="requirements.txt",path_or_fileobj=requirements.encode()),CommitOperationAdd(path_in_repo="space_entry.py",path_or_fileobj=entry.encode()),
                     CommitOperationAdd(path_in_repo="luxes_inference.py",path_or_fileobj="luxes-qwen/luxes_inference.py"),
                     CommitOperationAdd(path_in_repo="luxes_terminal.py",path_or_fileobj="luxes-qwen/luxes_terminal.py")],
         commit_message="Install dedicated Luxes Qwen3 4B inference (no hardware or secret changes)")
@@ -47,7 +49,7 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
     for _ in range(90):
         try:
             r=client.get(BASE+"/api/luxes/model")
-            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="5.0.0": break
+            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="5.1.0": break
         except httpx.HTTPError: pass
         time.sleep(5)
     else: raise SystemExit("New route did not become available; frontend unchanged.")
@@ -66,7 +68,8 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
         r.raise_for_status()
         item=r.json()
         if item["status"]=="completed":
-            if item.get("repo")!=MODEL or not item.get("result","").strip(): raise SystemExit("Invalid model result")
+            if item.get("repo")!=MODEL or not item.get("result","").strip() or "finish" not in item.get("graph_nodes",[]): raise SystemExit("Invalid model result")
+            print("REAL_LANGGRAPH_NODES",item.get("graph_nodes"),flush=True)
             print("REAL_QWEN_INFERENCE_OK",item["repo"],"effort:",item.get("effort"),"mode:",item.get("mode"),flush=True)
             break
         if item["status"] in ("failed","interrupted"): raise SystemExit(item.get("error","Inference failed"))

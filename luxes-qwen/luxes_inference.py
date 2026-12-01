@@ -13,7 +13,7 @@ from luxes_terminal import run_python
 
 REPO = "huihui-ai/Huihui-Qwen3-4B-abliterated-v2"
 MODEL_ID = "luxes-qwen4b"
-VERSION = "5.0.0"
+VERSION = "5.1.0"
 SYSTEM = "Você é Luxes AI, um assistente profissional. Responda com clareza e precisão. Mantenha um tom profissional, sem encenar relações pessoais, sem repetições e sem completar diálogos fictícios. Responda à solicitação atual. Não afirme ações que não realizou. As ferramentas disponíveis incluem consulta de página pública autorizada e verificação de sintaxe Python; formulários e login exigem controle humano. Não invente uso de ferramentas. Responda diretamente, mantenha o contexto do pedido, diferencie fatos de hipóteses e entregue instruções ou código concretos. Em programação, preserve nomes, indentação e estrutura. Quando uma tarefa não puder ser concluída, apresente o trabalho útil já obtido e explique o bloqueio."
 EFFORT = {"fast": (128, 30, 2), "balanced": (384, 90, 4), "deep": (1024, 180, 6)}
 MODES = {"chat", "code", "write", "analysis", "agent", "research", "review", "plan"}
@@ -50,7 +50,7 @@ def install(runtime):
         initialized = True
 
     def public(item):
-        return {k:v for k,v in item.items() if k in ("id","status","phase","progress","result","partial","error","repo","mode","effort","limited","activity","browser","checks","frames","notice","attempt","sources","plan","reviewed")}
+        return {k:v for k,v in item.items() if k in ("id","status","phase","progress","result","partial","error","repo","mode","effort","limited","activity","browser","checks","frames","notice","attempt","sources","plan","reviewed","graph_nodes","terminal_event")}
 
     def persist(item):
         with runtime.v12._db() as conn:
@@ -223,146 +223,128 @@ def install(runtime):
 
     async def execute(item,message,history,prompt_extra,url=None):
         nonlocal active
-        try:
-            evidence=""
-            if item["mode"] in ("agent","research"):
-                item.update(status="running",phase="planning",activity=["Identificando objetivo e preparando etapas"])
-                loop=asyncio.get_running_loop()
-                scratch={"mode":"plan","effort":"fast"}
-                try:
-                    async with pool._lock:
-                        planned=asyncio.create_task(asyncio.to_thread(run_sync,scratch,message,history,"",loop,"","plan"))
-                        try: plan,_=await asyncio.shield(planned)
-                        except asyncio.CancelledError:
-                            await planned
-                            raise
-                    item["plan"]=plan[:1200]
-                    item["activity"].append("Plano operacional gerado")
-                except Exception:
-                    item["plan"]="Identificar requisitos; consultar fontes disponíveis; preparar resultado; verificar limitações."
-                    item["activity"].append("Planejamento alternativo aplicado")
-                persist(item)
-            if url:
-                item.update(status="running",phase="browsing",activity=item.get("activity",[])+["Consultando página pública autorizada"],attempt=1)
-                for attempt in (1,2):
-                    item.update(attempt=attempt,phase="browsing")
-                    try:
-                        evidence=await asyncio.wait_for(browse_once(item,url,attempt),timeout=120 if item["effort"]=="deep" else 75 if item["effort"]=="balanced" else 40)
-                        break
-                    except PageUnavailable:
-                        item["activity"].append("Página não disponível; consulta encerrada.")
-                        break
-                    except (ValueError,PermissionError,HTTPException):
-                        item["activity"].append("Endereço indisponível ou inválido; consulta encerrada.")
-                        break
-                    except Exception as exc:
-                        item["activity"].append("Falha de navegação ("+type(exc).__name__+")."+(" Tentando uma nova sessão." if attempt==1 else ""))
-                        if attempt==1: await asyncio.sleep(1)
-                if not evidence and item.get("_evidence"):
-                    evidence=item["_evidence"]
-                    item["notice"]="A pesquisa foi interrompida após obter parte das fontes. O resultado usa os dados coletados."
-                    item["activity"].append("Evidências parciais preservadas")
-                if not evidence:
-                    item["notice"]="Consulta à página não concluída. Resultado sem evidência web; pode ser parcial."
-                    item["activity"].append("Continuando sem conteúdo externo")
-                    evidence="A consulta à página falhou. Não cite conteúdo que não foi obtido. Entregue a parte possível e explique o que falta."
-            if item["mode"] in ("agent","research"):
-                item.setdefault("activity",[]).append("Preparando resposta com os dados disponíveis")
+        from typing import TypedDict
+        from langgraph.graph import StateGraph, START, END as GRAPH_END
+        from langgraph.checkpoint.memory import InMemorySaver
+        class State(TypedDict,total=False):
+            evidence:str
+            result:str
+            limited:bool
+            repairs:int
+            continuations:int
+            checks:list
+        loop=asyncio.get_running_loop()
+        def event(phase,description):
+            item["phase"]=phase
+            item.setdefault("activity",[]).append(description)
+            item["updated"]=time.monotonic()
+        async def generate(prompt,context,evidence):
             async with pool._lock:
-                item.update(status="running",phase="preparing",progress=25,updated=time.monotonic())
-                loop=asyncio.get_running_loop()
-                task=asyncio.create_task(asyncio.to_thread(run_sync,item,message,history,prompt_extra+("\nPlano operacional (referência, não resultado): "+item["plan"] if item.get("plan") else ""),loop,evidence))
-                try: result,limited=await asyncio.shield(task)
+                task=asyncio.create_task(asyncio.to_thread(run_sync,item,prompt,context,prompt_extra,loop,evidence))
+                try: return await asyncio.shield(task)
                 except asyncio.CancelledError:
                     await task
                     raise
-                if limited and item["mode"] in ("agent","code","research","review") and item["effort"]!="fast":
-                    item["phase"]="continuing"
-                    item.setdefault("activity",[]).append("Primeira geração atingiu o orçamento; tentando completar a resposta")
-                    # Retain the verified first segment if the continuation fails.
-                    previous=result
-                    continuation_history=[{"role":"user","content":message[:1500]},{"role":"assistant","content":previous[-1800:]}]
-                    try:
-                        follow=asyncio.create_task(asyncio.to_thread(run_sync,item,"Continue a resposta anterior exatamente do ponto em que parou. Não repita o texto anterior. Complete o código ou a conclusão.",continuation_history,prompt_extra,loop,evidence))
-                        try: tail,tail_limited=await asyncio.shield(follow)
-                        except asyncio.CancelledError:
-                            await follow
-                            raise
-                        # Remove only exact overlap, not repeated code by heuristic.
-                        for n in range(min(len(previous),len(tail),500),15,-1):
-                            if previous.endswith(tail[:n]):
-                                tail=tail[n:]
-                                break
-                        if tail.strip():
-                            result=previous+"\n"+tail
-                            limited=tail_limited
-                            item["activity"].append("Segunda etapa de geração concluída")
-                    except Exception:
-                        item["activity"].append("Continuação indisponível; primeira resposta preservada")
-                if item["mode"] in ("agent","code","review"):
-                    import ast
-                    def check_code(text):
-                        checks=[]
-                        for index,block in enumerate(re.findall(r"```(?:python|py)[^\n]*\n([\s\S]*?)```",text,re.I)[:4],1):
-                            try:
-                                ast.parse(block)
-                            except (SyntaxError,ValueError,RecursionError):
-                                checks.append({"file":f"arquivo-{index}.py","status":"error","output":"Erro de sintaxe Python."})
-                                continue
-                            r=run_python(block)
-                            checks.append({"file":f"arquivo-{index}.py","status":r["status"],"output":("Execução restrita: "+r["output"]) if r["status"]=="ok" else ("Sintaxe válida; execução não suportada: "+r["output"]) if r["status"]=="unsupported" else r["output"]})
-                        return checks
-                    item["phase"]="testing"
-                    item.setdefault("activity",[]).append("Verificando blocos de código completos")
-                    checks=await asyncio.to_thread(check_code,result)
-                    item["checks"]=checks
-                    if item["mode"]=="agent" and item["effort"]!="fast":
-                        for attempt in range(2 if item["effort"]=="deep" else 1):
-                            if not any(c["status"]=="error" for c in checks): break
-                            item["phase"]="repairing"
-                            item["activity"].append(f"Erro verificado; tentativa de correção {attempt+1}")
-                            repair_history=[{"role":"user","content":message[:1000]},{"role":"assistant","content":result[:1200]}]
-                            correction="Corrija o código anterior com base nestes resultados reais. Entregue o código completo em bloco Markdown: "+json.dumps(checks,ensure_ascii=False)[:1000]
-                            try:
-                                fix_task=asyncio.create_task(asyncio.to_thread(run_sync,item,correction,repair_history,prompt_extra,loop,evidence))
-                                try: fix,fix_limited=await asyncio.shield(fix_task)
-                                except asyncio.CancelledError:
-                                    await fix_task
-                                    raise
-                                revised=await asyncio.to_thread(check_code,fix)
-                                if revised and len(revised)>=len(checks) and not any(c["status"]=="error" for c in revised):
-                                    result,limited,checks=fix,fix_limited,revised
-                                    item["checks"]=checks
-                                    item["activity"].append("Nova versão verificada")
-                                    break
-                                item["activity"].append("Correção não confirmada; resultado anterior preservado")
-                            except Exception: item["activity"].append("Correção indisponível; resultado anterior preservado")
-                        if any(c["status"]=="error" for c in checks):
-                            item["notice"]=(item.get("notice","")+" Há erros de código ainda não corrigidos. Confira o terminal.").strip()
-                if item["mode"] in ("agent","research") and item["effort"]!="fast" and not limited and not item.get("checks") and "```" not in result:
-                    item["phase"]="reviewing"
-                    item.setdefault("activity",[]).append("Revisando resposta candidata e consistência com as fontes")
-                    scratch={"mode":item["mode"],"effort":item["effort"]}
-                    try:
-                        review_message="Pedido original: "+message[:1600]+"\nResposta candidata: "+result[:3500]+"\nRevise e entregue uma resposta final coerente com as evidências disponíveis."
-                        rt=asyncio.create_task(asyncio.to_thread(run_sync,scratch,review_message,[],prompt_extra,loop,evidence,"review"))
-                        try: revised,rev_limited=await asyncio.shield(rt)
-                        except asyncio.CancelledError:
-                            await rt
-                            raise
-                        if revised.strip() and not rev_limited and len(revised)>=min(len(result)//2,120):
-                            result=revised
-                            item["reviewed"]=True
-                            item["activity"].append("Revisão adicional concluída pelo Qwen")
-                        else: item["activity"].append("Revisão incompleta; resposta anterior preservada")
-                    except Exception: item["activity"].append("Revisão indisponível; resposta anterior preservada")
-                if limited: item["notice"]=(item.get("notice","")+" A resposta atingiu o orçamento de geração; pode estar incompleta.").strip()
-                item.update(status="completed",phase="completed",progress=100,result=result,partial="",limited=limited,updated=time.monotonic())
+        async def route_task(state):
+            item.update(status="running",progress=10)
+            event("planning","LangGraph: selecionando ferramentas para a tarefa")
+            item["plan"]="Consultar o endereço autorizado, analisar as fontes e preparar uma resposta." if url else "Interpretar o pedido, gerar o resultado e verificar código quando houver."
+            return {"evidence":"","repairs":0,"continuations":0,"checks":[]}
+        async def browse(state):
+            event("browsing","Abrindo navegador público autorizado")
+            evidence=""
+            for attempt in (1,2):
+                item["attempt"]=attempt
+                try:
+                    evidence=await asyncio.wait_for(browse_once(item,url,attempt),timeout={"fast":40,"balanced":75,"deep":120}[item["effort"]])
+                    break
+                except (PageUnavailable,ValueError,PermissionError,HTTPException):
+                    event("browsing","Página indisponível ou acesso não permitido")
+                    break
+                except Exception as exc:
+                    event("browsing","Falha temporária: "+type(exc).__name__+(". Tentando outra sessão." if attempt==1 else ""))
+            evidence=evidence or item.get("_evidence","")
+            if not evidence:
+                item["notice"]="Consulta à página não concluída. Resultado sem evidência web; pode ser parcial."
+                event("browsing","Continuando sem conteúdo externo")
+                evidence="A consulta falhou; não invente conteúdo nem fontes."
+            return {"evidence":evidence}
+        async def answer(state):
+            event("preparing","Qwen: produzindo resposta com o contexto disponível")
+            result,limited=await generate(message,history,state.get("evidence",""))
+            return {"result":result,"limited":limited}
+        async def continuation(state):
+            event("continuing","Completando a resposta interrompida pelo orçamento")
+            previous=state["result"]
+            try:
+                tail,limited=await generate("Continue exatamente de onde parou, sem repetir. Complete a resposta ou código.",[{"role":"user","content":message[:1500]},{"role":"assistant","content":previous[-1800:]}],state.get("evidence",""))
+                for n in range(min(len(previous),len(tail),500),15,-1):
+                    if previous.endswith(tail[:n]): tail=tail[n:];break
+                return {"result":previous+"\n"+tail,"limited":limited,"continuations":state.get("continuations",0)+1}
+            except Exception:
+                event("continuing","Continuação indisponível; primeira resposta preservada")
+                return {"continuations":1}
+        async def verify(state):
+            event("testing","Verificando os arquivos Python gerados")
+            checks=[]
+            for index,block in enumerate(re.findall(r"```(?:python|py)[^\n]*\n([\s\S]*?)```",state["result"],re.I)[:4],1):
+                item["terminal_event"]={"command":"python restrito arquivo-"+str(index)+".py","status":"running","output":""}
+                result=await asyncio.to_thread(run_python,block)
+                check={"file":f"arquivo-{index}.py","status":result["status"],"output":result["output"]}
+                checks.append(check)
+                item["checks"]=list(checks)
+                item["terminal_event"]={"command":"python restrito "+check["file"],"status":check["status"],"output":check["output"]}
+                event("testing","Verificação "+check["file"]+": "+check["status"])
+            return {"checks":checks}
+        async def repair(state):
+            event("repairing","Tentando corrigir erros reais de código")
+            try:
+                revised,limited=await generate("Corrija o código e devolva os arquivos completos. Erros reais: "+json.dumps(state["checks"],ensure_ascii=False)[:1000],[{"role":"user","content":message[:1200]},{"role":"assistant","content":state["result"][:2400]}],state.get("evidence",""))
+                if re.search(r"```(?:python|py)[^\n]*\n[\s\S]*?```",revised,re.I):
+                    return {"result":revised,"limited":limited,"repairs":state.get("repairs",0)+1}
+            except Exception: pass
+            return {"repairs":state.get("repairs",0)+1}
+        async def finish(state):
+            event("completed","LangGraph: etapas concluídas")
+            if state.get("limited"):
+                item["notice"]=(item.get("notice","")+" Resposta possivelmente incompleta por limite de geração.").strip()
+            if any(c["status"]=="error" for c in state.get("checks",[])):
+                item["notice"]=(item.get("notice","")+" Há erros de código não corrigidos.").strip()
+            item.update(status="completed",phase="completed",progress=100,result=state["result"],partial="",limited=bool(state.get("limited")),updated=time.monotonic())
+            return {}
+        try:
+            graph=StateGraph(State)
+            for name,node in (("route",route_task),("browse",browse),("answer",answer),("continue_answer",continuation),("verify",verify),("repair",repair),("finish",finish)):
+                graph.add_node(name,node)
+            graph.add_edge(START,"route")
+            graph.add_conditional_edges("route",lambda state:"browse" if url else "answer",{"browse":"browse","answer":"answer"})
+            graph.add_edge("browse","answer")
+            def after_answer(state):
+                if state.get("limited") and item["effort"]!="fast" and item["mode"] in ("agent","research","code","review") and not state.get("continuations"): return "continue_answer"
+                return "verify" if item["mode"] in ("agent","code","review") and re.search(r"```(?:python|py)\b",state["result"],re.I) else "finish"
+            graph.add_conditional_edges("answer",after_answer,{"continue_answer":"continue_answer","verify":"verify","finish":"finish"})
+            graph.add_conditional_edges("continue_answer",after_answer,{"continue_answer":"continue_answer","verify":"verify","finish":"finish"})
+            graph.add_conditional_edges("verify",lambda state:"repair" if item["effort"]!="fast" and state.get("repairs",0)<1 and any(c["status"]=="error" for c in state.get("checks",[])) else "finish",{"repair":"repair","finish":"finish"})
+            graph.add_edge("repair","verify")
+            graph.add_edge("finish",GRAPH_END)
+            compiled=graph.compile(checkpointer=InMemorySaver())
+            async for update in compiled.astream({},config={"configurable":{"thread_id":item["id"]},"recursion_limit":16},stream_mode="updates"):
+                item["graph_nodes"]=(item.get("graph_nodes",[])+list(update.keys()))[-16:]
+                persist(item)
         except Exception as exc:
-            item.update(status="failed",phase="failed",progress=100,error="Inferência Qwen indisponível ("+type(exc).__name__+").",updated=time.monotonic())
+            item.update(status="failed",phase="failed",progress=100,error="Execução LangGraph indisponível ("+type(exc).__name__+").",updated=time.monotonic())
         finally:
             try: persist(item)
             finally: active=None
+            await launch_next()
+
+    pending=[]
+    async def launch_next():
+        nonlocal active
+        if active is not None or not pending: return
+        item,message,history,prompt_extra,url=pending.pop(0)
+        active=item["id"]
+        asyncio.create_task(execute(item,message,history,prompt_extra,url))
 
     @runtime.app.post("/api/luxes/terminal")
     async def terminal(request: Request,x_agent_token: str|None=Header(default=None)):
@@ -381,7 +363,7 @@ def install(runtime):
     @runtime.app.get("/api/luxes/model")
     async def metadata(x_agent_token: str|None=Header(default=None)):
         authorize(x_agent_token)
-        return {"id":MODEL_ID,"name":"Huihui Qwen3 4B v2","repo":REPO,"loaded":pool.loaded_model_id==MODEL_ID,"busy":active is not None,"version":VERSION,"effort":list(EFFORT),"modes":sorted(MODES)}
+        return {"id":MODEL_ID,"name":"Huihui Qwen3 4B v2","repo":REPO,"loaded":pool.loaded_model_id==MODEL_ID,"busy":active is not None,"queue":len(pending),"engine":"langgraph","version":VERSION,"effort":list(EFFORT),"modes":sorted(MODES)}
 
     @runtime.app.post("/api/luxes/jobs")
     async def start(request: Request,x_agent_token: str|None=Header(default=None)):
@@ -413,10 +395,14 @@ def install(runtime):
         if prior:
             if prior["digest"]!=digest: raise HTTPException(409,"Request conflict")
             return public(prior)
-        if active is not None or len(jobs)>=32: raise HTTPException(429,"Inference busy")
+        if len(pending)>=3: raise HTTPException(429,"Inference queue full")
+        if len(jobs)>=32:
+            for old in sorted((x for x in jobs.values() if x["status"] in END),key=lambda x:x["updated"])[:8]: jobs.pop(old["id"],None)
+        if len(jobs)>=32: raise HTTPException(429,"Inference queue full")
         item={"id":key,"status":"queued","phase":"queued","progress":5,"repo":REPO,"mode":mode,"effort":effort,"digest":digest,"updated":time.monotonic()}
-        persist(item); jobs[key]=item; active=key
-        asyncio.create_task(execute(item,message,history,prompt_extra,url))
+        persist(item); jobs[key]=item
+        pending.append((item,message,history,prompt_extra,url))
+        await launch_next()
         return public(item)
 
     @runtime.app.get("/api/luxes/jobs/{job_id}")
