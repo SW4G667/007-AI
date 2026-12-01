@@ -25,4 +25,5 @@ jobs:
       - name: Patch existing Space and validate inference
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          AGENT_CONTROL_TOKEN: ${{ secrets.AGENT_CONTROL_TOKEN }}
         run: python luxes-qwen/deploy.py

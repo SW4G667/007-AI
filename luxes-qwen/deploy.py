@@ -7,7 +7,7 @@ REPO="china12n/007-ai-agent-runtime"
 BASE="https://china12n-007-ai-agent-runtime.hf.space"
 MODEL="huihui-ai/Huihui-Qwen3-4B-abliterated-v2"
 token=os.environ["HF_TOKEN"]
-control=hashlib.sha256((token+"|007-ai-control-v1").encode()).hexdigest()
+control=os.environ.get("AGENT_CONTROL_TOKEN") or hashlib.sha256((token+"|007-ai-control-v1").encode()).hexdigest()
 api=HfApi(token=token)
 runtime=api.get_space_runtime(REPO)
 hardware=str(getattr(runtime.hardware,"value",runtime.hardware) or "").lower()
@@ -27,8 +27,16 @@ if "_luxes_install(v17)" not in entry:
 compile(entry,"space_entry.py","exec")
 with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":control}) as client:
     # Confirm auth and checkpoint current durable history before a restart.
+    # Private Space transport requires Hub authorization; runtime still checks its own token.
+    if info.private: client.headers["Authorization"]="Bearer "+token
+    h=client.get(BASE+"/health")
+    print("Health HTTP:",h.status_code,flush=True)
+    if h.status_code==200:
+        storage=h.json().get("durable_storage",{})
+        print("Durable storage enabled:",bool(storage.get("enabled")),"last save present:",bool(storage.get("last_saved_at")),"error present:",bool(storage.get("error")),flush=True)
     r=client.post(BASE+"/api/storage/checkpoint",json={})
-    if r.status_code!=200 or not r.json().get("enabled") or r.json().get("error"):
+    print("Checkpoint HTTP:",r.status_code,flush=True)
+    if r.status_code!=200 or not r.json().get("enabled") or r.json().get("error") or not r.json().get("last_saved_at"):
         raise SystemExit("Authenticated checkpoint failed; no deployment.")
     commit=api.create_commit(repo_id=REPO,repo_type="space",parent_commit=old_sha,
         operations=[CommitOperationAdd(path_in_repo="space_entry.py",path_or_fileobj=entry.encode()),
