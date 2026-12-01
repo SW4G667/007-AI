@@ -304,3 +304,19 @@ def dependency_from_error(output,source):
     if name not in imports: return None
     package=TOOL_ALIASES.get(name.lower(),name.lower())
     return package if package in TOOL_PACKAGES else None
+
+
+def github_lookup(message):
+    s=normalize_request(message)
+    if not re.search(r"\bgithub\b",s) or re.search(r"\b(?:nao|nunca|jamais)\s+(?:procure|pesquise|busque|baix\w*|instal\w*)\b",s): return None,None
+    if not re.search(r"\b(?:procure|pesquise|busque|encontre|ache|instal(?:e|ar|a)|a?baix(?:e|ar|a)|download)\b",s): return None,None
+    if re.search(r"https?://|[;|&<>]|\b(?:token|senha|credenciais)\b",s): return None,None
+    m=re.search(r"(?<![\w./-])([a-z0-9][a-z0-9-]{0,38}/[a-z0-9_.-]{1,100})(?![\w./-])",s)
+    if m:
+        repo=github_repository("https://github.com/"+m.group(1).rstrip("."))
+        if repo: return repo,None
+    m=re.search(r"\b(?:procure|pesquise|busque|encontre|ache|instal(?:e|ar|a)|a?baix(?:e|ar|a)|download)\s+(?:(?:a|o|uma|um|ferramenta|biblioteca|repositorio|projeto|sobre)\s+)*(.{2,100}?)\s+(?:no|do|pelo|na)\s+github\b",s)
+    if not m: return None,None
+    query=m.group(1).strip()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9 ._+-]{1,99}",query): return None,None
+    return None,query

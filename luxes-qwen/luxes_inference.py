@@ -9,7 +9,7 @@ import re
 import time
 import uuid
 from fastapi import Header, HTTPException, Request
-from luxes_terminal import run_python, action_intent, extract_python, TOOL_PACKAGES, wants_tool_plan, parse_tool_plan, package_spec, auto_tool_allowed, DIAGNOSTIC_CODE, RUNTIME_CODE, SYSTEM_TOOLS, installation_request, parse_install_plan, github_repository, repository_snapshot, dependency_from_error
+from luxes_terminal import run_python, action_intent, extract_python, TOOL_PACKAGES, wants_tool_plan, parse_tool_plan, package_spec, auto_tool_allowed, DIAGNOSTIC_CODE, RUNTIME_CODE, SYSTEM_TOOLS, installation_request, parse_install_plan, github_repository, repository_snapshot, dependency_from_error, github_lookup
 
 REPO = "huihui-ai/Huihui-Qwen3-4B-abliterated-v2"
 MODEL_ID = "luxes-qwen4b"
@@ -474,12 +474,15 @@ def install(runtime):
         if login_intent and not login_url and re.search(r"\bgithub\b",message,re.I):
             login_url="https://github.com/login"
         repo_name=github_repository(url) if url and item["mode"] in ("agent","research") else None
+        repo_query=None
+        if not url and item["mode"] in ("agent","research"):
+            repo_name,repo_query=github_lookup(message)
         needs_web=bool(re.search(r"\b(pesquise|pesquisar|busque|procure|acesse|visite|navegue|consulte|investigue)\b",message,re.I)) and item["mode"] in ("agent","research")
         operation=action_intent(message) if item["mode"] in ("agent","code","review") and not change and not login_intent and not url and not needs_web else None
         if requested_tool() and not (operation and operation[0] in ("diagnostics","runtime")): operation=None
         needs_install_plan=bool(wants_install and operation and operation==("unsupported","install") and item["mode"]=="agent" and not (change or login_intent or url or requested_tool()) and not re.search(r"https?://|[;\x60|&<>]|\s--|\b(?:sudo|ssh|token|senha)\b",message,re.I))
         needs_tool_plan=item["mode"]=="agent" and not (operation or change or login_intent or url or needs_web or requested_tool() or wants_install or wants_catalog) and wants_tool_plan(message)
-        unsupported_install=wants_install and not repo_name and not requested_tool() and (not operation or operation[0] not in ("package","runtime","system")) and not needs_install_plan and item["mode"] in ("agent","code","review","research")
+        unsupported_install=wants_install and not (repo_name or repo_query) and not requested_tool() and (not operation or operation[0] not in ("package","runtime","system")) and not needs_install_plan and item["mode"] in ("agent","code","review","research")
         async def public_json(host,path,params=None):
             import httpx
             if host not in ("api.github.com","pypi.org"): raise ValueError("Invalid source")
@@ -491,6 +494,30 @@ def install(runtime):
                         raw.extend(chunk)
                         if len(raw)>1500000: raise ValueError("Source too large")
                     return json.loads(raw)
+
+        async def github_search(state):
+            event("browsing","GitHub: pesquisando repositórios públicos sobre "+repo_query)
+            try:
+                data=await public_json("api.github.com","/search/repositories",{"q":repo_query+" in:name,description is:public","per_page":5,"sort":"stars"})
+                matches=[]
+                for v in data.get("items",[])[:5]:
+                    name=v.get("full_name","")
+                    link="https://github.com/"+name
+                    if v.get("private") is not False or github_repository(link)!=name: continue
+                    matches.append((name,link,str(v.get("description") or "")[:240]))
+                if not matches: raise ValueError("No repository")
+                item["sources"]=[{"url":link,"title":name,"status":200} for name,link,_ in matches]
+                item["evidence_count"]=len(matches)
+                item["outcome"]="verified_read"
+                lines=["Encontrei estes repositórios públicos no GitHub:"]
+                for name,link,description in matches:
+                    lines.append("- "+name+" — "+description+"\n  "+link)
+                if wants_install:
+                    lines.append("\nEscolha o repositório correto pelo nome ou link. A pesquisa não autoriza instalar automaticamente um projeto diferente ou um homônimo.")
+                return {"result":"\n".join(lines),"limited":False}
+            except Exception as exc:
+                item["outcome"]="no_evidence"
+                return {"result":"A pesquisa do GitHub não retornou repositórios verificáveis ("+type(exc).__name__+"). Envie o link ou o nome completo proprietário/repositório.","limited":False}
 
         async def github_research(state):
             from urllib.parse import quote
@@ -644,6 +671,9 @@ def install(runtime):
             elif login_intent:
                 item["tool_scope"]="Autenticação pessoal no navegador"
                 item["plan"]="1. Identificar o endereço oficial.\n2. Solicitar sua intervenção no navegador.\n3. Receber somente o conteúdo da página que você revisar e autorizar."
+            elif repo_query:
+                item["tool_scope"]="GitHub · busca pública de repositórios"
+                item["plan"]="Pesquisar pelo nome e confirmar as opções encontradas."
             elif repo_name:
                 item["tool_scope"]="GitHub · API pública e snapshot revisado"
                 item["plan"]="1. Identificar repositório e revisão.\n2. Consultar documentação.\n3. Baixar fonte se solicitado, mediante revisão.\n4. Confirmar retorno real."
@@ -832,14 +862,15 @@ def install(runtime):
             return {}
         try:
             graph=StateGraph(State)
-            for name,node in (("route",route_task),("plan",plan_task),("capabilities",capabilities),("login_handoff",login_handoff),("scope",scope_result),("browse",browse),("github_research",github_research),("github_next",github_next),("evidence_report",evidence_report),("remote_tool",remote_requested),("planned_tool",planned_tool),("select_tool",select_tool),("select_install",select_install),("install_clarification",install_clarification),("tool_receipt",tool_receipt),("answer",answer),("continue_answer",continuation),("verify",verify),("repair",repair),("finish",finish)):
+            for name,node in (("route",route_task),("plan",plan_task),("capabilities",capabilities),("login_handoff",login_handoff),("scope",scope_result),("browse",browse),("github_research",github_research),("github_search",github_search),("github_next",github_next),("evidence_report",evidence_report),("remote_tool",remote_requested),("planned_tool",planned_tool),("select_tool",select_tool),("select_install",select_install),("install_clarification",install_clarification),("tool_receipt",tool_receipt),("answer",answer),("continue_answer",continuation),("verify",verify),("repair",repair),("finish",finish)):
                 graph.add_node(name,node)
             graph.add_edge(START,"route")
             graph.add_edge("route","plan")
-            graph.add_conditional_edges("plan",lambda state:"scope" if change else "capabilities" if unsupported_install or (wants_catalog and not operation) else "login_handoff" if login_intent else "github_research" if repo_name else "planned_tool" if operation and operation[0] in ("python","diagnostics","package","runtime","system") else "remote_tool" if requested_tool() else "select_install" if needs_install_plan else "select_tool" if needs_tool_plan else "browse" if url else "scope" if needs_web or item["mode"]=="research" else "answer",{"scope":"scope","capabilities":"capabilities","login_handoff":"login_handoff","browse":"browse","github_research":"github_research","remote_tool":"remote_tool","planned_tool":"planned_tool","select_tool":"select_tool","select_install":"select_install","answer":"answer"})
+            graph.add_conditional_edges("plan",lambda state:"scope" if change else "capabilities" if unsupported_install or (wants_catalog and not operation) else "login_handoff" if login_intent else "github_research" if repo_name else "github_search" if repo_query else "planned_tool" if operation and operation[0] in ("python","diagnostics","package","runtime","system") else "remote_tool" if requested_tool() else "select_install" if needs_install_plan else "select_tool" if needs_tool_plan else "browse" if url else "scope" if needs_web or item["mode"]=="research" else "answer",{"scope":"scope","capabilities":"capabilities","login_handoff":"login_handoff","browse":"browse","github_research":"github_research","github_search":"github_search","remote_tool":"remote_tool","planned_tool":"planned_tool","select_tool":"select_tool","select_install":"select_install","answer":"answer"})
             graph.add_edge("scope","finish")
             graph.add_edge("capabilities","finish")
             graph.add_edge("login_handoff","finish")
+            graph.add_edge("github_search","finish")
             graph.add_edge("github_research","github_next")
             graph.add_edge("github_next","finish")
             graph.add_edge("browse","evidence_report")

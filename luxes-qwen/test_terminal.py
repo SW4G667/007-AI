@@ -1,5 +1,5 @@
 import unittest
-from luxes_terminal import run_python, action_intent, extract_python, wants_tool_plan, parse_tool_plan, package_spec, auto_tool_allowed, installation_request, parse_install_plan, github_repository, repository_snapshot, dependency_from_error
+from luxes_terminal import run_python, action_intent, extract_python, wants_tool_plan, parse_tool_plan, package_spec, auto_tool_allowed, installation_request, parse_install_plan, github_repository, repository_snapshot, dependency_from_error, github_lookup
 
 class TerminalTests(unittest.TestCase):
     def test_arithmetic_loop(self):
@@ -63,6 +63,9 @@ class AtlasRoutingTests(unittest.TestCase):
         self.assertEqual(parse_install_plan('{"name":"pendulum","ecosystem":"pypi"}',"Instale pendulum"),("package","pendulum"))
         self.assertIsNone(parse_install_plan('{"name":"numpy","ecosystem":"pypi"}',"Instale uma ferramenta"))
     def test_public_repository_and_dependency(self):
+        self.assertEqual(github_lookup("Baixe psf/requests do GitHub"),("psf/requests",None))
+        self.assertEqual(github_lookup("Procure a ferramenta pandas no GitHub"),(None,"pandas"))
+        self.assertEqual(github_lookup("Não baixe pandas do GitHub"),(None,None))
         self.assertEqual(github_repository("https://github.com/psf/requests"),"psf/requests")
         self.assertIsNone(github_repository("https://github.com@evil.example/psf/requests"))
         self.assertIsNone(github_repository("https://github.com/psf/requests/issues"))

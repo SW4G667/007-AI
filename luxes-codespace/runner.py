@@ -343,11 +343,24 @@ def main():
             status,output=run_code({**task,"code":RUNTIME_CODE if kind=="runtime" else DIAGNOSTIC_CODE})
         elif kind=="python": status,output=run_code(task)
         elif kind in ("package","system","repo"):
+            import threading
+            finished=threading.Event()
+            progress={"stage":"prepare"}
             def report(stage):
+                progress["stage"]=stage
                 print("[Atlas] Etapa: "+stage,flush=True)
                 try: api(token,"progress",{"id":task["id"],"stage":stage})
                 except Exception: pass
-            status,output=download_repository(package,report) if kind=="repo" else install_package(package,report,system_tool=kind=="system")
+            def heartbeat():
+                while not finished.wait(5):
+                    try: api(token,"progress",{"id":task["id"],"stage":progress["stage"]})
+                    except Exception: pass
+            thread=threading.Thread(target=heartbeat,daemon=True)
+            thread.start()
+            try:
+                status,output=download_repository(package,report) if kind=="repo" else install_package(package,report,system_tool=kind=="system")
+            finally:
+                finished.set()
         else: status,output="unavailable","Tipo de tarefa desconhecido."
         try:
             api(token,"result",{"id":task["id"],"status":status,"output":output})

@@ -126,6 +126,10 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
         assert "planned_tool" in v["graph_nodes"] and v.get("terminal_event",{}).get("provider")=="codespace"
     print("ATLAS_NATURAL_AND_LINUX_INSTALL_ROUTING_OK",flush=True)
 
+    v=checked_job("Procure pandas no GitHub")
+    assert "github_search" in v["graph_nodes"] and v.get("evidence_count",0)>=1
+    print("ATLAS_PUBLIC_GITHUB_SEARCH_OK",flush=True)
+
     v=checked_job("Baixe https://github.com/psf/requests")
     assert "github_research" in v["graph_nodes"] and "github_next" in v["graph_nodes"]
     assert v.get("evidence_count",0)==1 and v.get("outcome")=="tool_incomplete"
