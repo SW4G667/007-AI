@@ -29,7 +29,10 @@ jobs:
           printf '%s\n' "$scan" | ssh-keygen -lf - 
           if [ -z "$SSH_KEY" ]; then echo SSH_KEY_NOT_CONFIGURED; exit 0; fi
           echo SSH_KEY_CONFIGURED
-          if [ -z "$SSH_KNOWN_HOSTS" ]; then echo HOST_PIN_NOT_CONFIGURED; exit 0; fi
+          fingerprint="$(printf '%s\n' "$scan" | ssh-keygen -lf - | awk '{print $2}')"
+          if [ "$fingerprint" != "SHA256:9oP+o9Kd7u3w69K9mVmU/clqqWSP2p+Xsulu3CyFnOE" ]; then echo HOST_PIN_MISMATCH; exit 1; fi
+          echo HOST_PIN_VERIFIED
+          SSH_KNOWN_HOSTS="$scan"
           umask 077
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
