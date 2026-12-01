@@ -47,7 +47,7 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
     for _ in range(90):
         try:
             r=client.get(BASE+"/api/luxes/model")
-            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="4.7.0": break
+            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="4.8.0": break
         except httpx.HTTPError: pass
         time.sleep(5)
     else: raise SystemExit("New route did not become available; frontend unchanged.")

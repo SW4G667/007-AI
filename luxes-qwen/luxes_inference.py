@@ -13,9 +13,9 @@ from luxes_terminal import run_python
 
 REPO = "huihui-ai/Huihui-Qwen3-4B-abliterated-v2"
 MODEL_ID = "luxes-qwen4b"
-VERSION = "4.7.0"
-SYSTEM = "Você é Luxes AI, um assistente profissional. Responda com clareza e precisão. Mantenha um tom profissional, sem encenar relações pessoais, sem repetições e sem completar diálogos fictícios. Responda à solicitação atual. Não afirme ações que não realizou. As ferramentas disponíveis incluem consulta de página pública autorizada e verificação de sintaxe Python; formulários e login exigem controle humano. Não invente uso de ferramentas."
-EFFORT = {"fast": (96, 25, 2), "balanced": (256, 75, 4), "deep": (768, 180, 6)}
+VERSION = "4.8.0"
+SYSTEM = "Você é Luxes AI, um assistente profissional. Responda com clareza e precisão. Mantenha um tom profissional, sem encenar relações pessoais, sem repetições e sem completar diálogos fictícios. Responda à solicitação atual. Não afirme ações que não realizou. As ferramentas disponíveis incluem consulta de página pública autorizada e verificação de sintaxe Python; formulários e login exigem controle humano. Não invente uso de ferramentas. Responda diretamente, mantenha o contexto do pedido, diferencie fatos de hipóteses e entregue instruções ou código concretos. Em programação, preserve nomes, indentação e estrutura. Quando uma tarefa não puder ser concluída, apresente o trabalho útil já obtido e explique o bloqueio."
+EFFORT = {"fast": (128, 30, 2), "balanced": (384, 90, 4), "deep": (1024, 180, 6)}
 MODES = {"chat", "code", "write", "analysis", "agent", "research", "review", "plan"}
 END = {"completed", "failed", "interrupted"}
 
@@ -88,7 +88,7 @@ def install(runtime):
                 raise
         tokenizer,model=pool._tokenizer,pool._model
         system=SYSTEM+"\n"+prompt_extra.strip()
-        if mode in ("code","agent","review"): system+="\nEntregue código em blocos Markdown fechados, com a linguagem. Forneça arquivos pequenos e completos quando possível. Não alegue ter executado ou testado código."
+        if mode in ("code","agent","review"): system+="\nPara cada arquivo, use um bloco Markdown com linguagem e nome do arquivo. Priorize arquivos completos e executáveis. Entregue código em blocos Markdown fechados, com a linguagem. Forneça arquivos pequenos e completos quando possível. Não alegue ter executado ou testado código."
         elif mode=="write": system+="\nPriorize a qualidade e a organização do texto solicitado."
         elif mode in ("analysis","research","plan"): system+="\nAnalise cuidadosamente e apresente conclusões e explicações verificáveis."
         if mode in ("agent","research"): system+="\nVocê é Luxes Atlas. Organize a tarefa em etapas concretas, aproveite resultados verificados e encontre outra abordagem viável quando uma etapa falhar. Não confunda resultado parcial com conclusão integral. Informe quando for necessário o usuário assumir o navegador. Não forneça instruções de invasão, roubo ou evasão de autenticação. A navegação automática é somente leitura de URL pública explicitamente indicada pelo usuário. O console Python suporta apenas operações simples, sem importações, rede, arquivos, funções próprias ou shell. Para código simples, use print, variáveis, for, if, assert e funções básicas. Resultados reais do console são mostrados separadamente."
@@ -115,7 +115,7 @@ def install(runtime):
         streamer=PartialStreamer()
         began=time.monotonic()
         with torch.inference_mode():
-            output=model.generate(**inputs,max_new_tokens=tokens,max_time=seconds,do_sample=False,repetition_penalty=1.12,no_repeat_ngram_size=4,pad_token_id=tokenizer.eos_token_id,streamer=streamer)
+            output=model.generate(**inputs,max_new_tokens=tokens,max_time=seconds,do_sample=False,repetition_penalty=1.12,no_repeat_ngram_size=0 if mode in ("code","agent","review") else 4,pad_token_id=tokenizer.eos_token_id,streamer=streamer)
         generated=output[0][inputs["input_ids"].shape[1]:]
         result=clean(tokenizer.decode(generated,skip_special_tokens=True))
         if not result: raise ValueError("no final answer")
@@ -206,6 +206,29 @@ def install(runtime):
                 except asyncio.CancelledError:
                     await task
                     raise
+                if limited and item["mode"] in ("agent","code","research","review") and item["effort"]!="fast":
+                    item["phase"]="continuing"
+                    item.setdefault("activity",[]).append("Primeira geração atingiu o orçamento; tentando completar a resposta")
+                    # Retain the verified first segment if the continuation fails.
+                    previous=result
+                    continuation_history=[{"role":"user","content":message[:1500]},{"role":"assistant","content":previous[-1800:]}]
+                    try:
+                        follow=asyncio.create_task(asyncio.to_thread(run_sync,item,"Continue a resposta anterior exatamente do ponto em que parou. Não repita o texto anterior. Complete o código ou a conclusão.",continuation_history,prompt_extra,loop,evidence))
+                        try: tail,tail_limited=await asyncio.shield(follow)
+                        except asyncio.CancelledError:
+                            await follow
+                            raise
+                        # Remove only exact overlap, not repeated code by heuristic.
+                        for n in range(min(len(previous),len(tail),500),15,-1):
+                            if previous.endswith(tail[:n]):
+                                tail=tail[n:]
+                                break
+                        if tail.strip():
+                            result=previous+"\n"+tail
+                            limited=tail_limited
+                            item["activity"].append("Segunda etapa de geração concluída")
+                    except Exception:
+                        item["activity"].append("Continuação indisponível; primeira resposta preservada")
                 if item["mode"] in ("agent","code","review"):
                     import ast
                     def check_code(text):
@@ -246,6 +269,7 @@ def install(runtime):
                             except Exception: item["activity"].append("Correção indisponível; resultado anterior preservado")
                         if any(c["status"]=="error" for c in checks):
                             item["notice"]=(item.get("notice","")+" Há erros de código ainda não corrigidos. Confira o terminal.").strip()
+                if limited: item["notice"]=(item.get("notice","")+" A resposta atingiu o orçamento de geração; pode estar incompleta.").strip()
                 item.update(status="completed",phase="completed",progress=100,result=result,partial="",limited=limited,updated=time.monotonic())
         except Exception as exc:
             item.update(status="failed",phase="failed",progress=100,error="Inferência Qwen indisponível ("+type(exc).__name__+").",updated=time.monotonic())
