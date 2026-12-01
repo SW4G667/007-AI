@@ -195,6 +195,11 @@ def installation_intent(message):
         name=explicit.group(1)
         if name.split("==")[0] in RUNTIME_NAMES: return ("runtime","")
         return ("package",name) if package_spec(name) else ("unsupported","install")
+    m=re.search(r"\b(?:pacote|biblioteca|ferramenta)\s+(?:python|pypi)\s+([a-z0-9][a-z0-9._-]*(?:==[a-z0-9.+-]+)?)\b",s)
+    if m and package_spec(m.group(1)):
+        name=m.group(1)
+        if name.split("==")[0] in RUNTIME_NAMES: return ("runtime","")
+        return ("package",name)
     # Known aliases in a natural-language request. Do not guess when multiple tools are named.
     candidates=[]
     for name in sorted(set(TOOL_PACKAGES)|set(SYSTEM_TOOLS)|set(TOOL_ALIASES)|RUNTIME_NAMES,key=len,reverse=True):
@@ -206,9 +211,6 @@ def installation_intent(message):
     if specific: candidates=specific
     if len(candidates)==1: return candidates[0]
     if len(candidates)>1: return ("unsupported","multiple")
-    # An explicitly named single PyPI package can be reviewed even outside the automatic catalog.
-    m=re.search(r"\b(?:pacote|biblioteca|ferramenta)\s+(?:python|pypi)\s+([a-z0-9][a-z0-9._-]*(?:==[a-z0-9.+-]+)?)\b",s)
-    if m and package_spec(m.group(1)): return ("package",m.group(1))
     return ("unsupported","install")
 
 def action_intent(message):
@@ -260,7 +262,7 @@ def parse_install_plan(text,message):
     value=json.loads(text.strip())
     if not isinstance(value,dict) or set(value)!={"name","ecosystem"}: return None
     name=value["name"]
-    if not isinstance(name,str) or not package_spec(name): return None
+    if not isinstance(name,str) or not package_spec(name) or name.lower() in {"ferramenta","pacote","biblioteca","ambiente","sistema","programa","aplicativo","install","download","python","pypi","debian","linux","codespace","codespaces","github","uma","alguma","nao","cadastrada"}: return None
     normalized=normalize_request(message)
     # Model may extract an explicit name, never silently choose a new dependency.
     if not re.search(r"(?<![\w.-])"+re.escape(name.lower())+r"(?![\w.-])",normalized): return None
