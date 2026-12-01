@@ -13,7 +13,7 @@ from luxes_terminal import run_python
 
 REPO = "huihui-ai/Huihui-Qwen3-4B-abliterated-v2"
 MODEL_ID = "luxes-qwen4b"
-VERSION = "5.4.1"
+VERSION = "5.4.2"
 SYSTEM = "Você é Luxes AI, um assistente profissional. Responda com clareza e precisão. Mantenha um tom profissional, sem encenar relações pessoais, sem repetições e sem completar diálogos fictícios. Responda à solicitação atual. Não afirme ações que não realizou. As ferramentas disponíveis incluem consulta de página pública autorizada e verificação de sintaxe Python; formulários e login exigem controle humano. Não invente uso de ferramentas. Responda diretamente, mantenha o contexto do pedido, diferencie fatos de hipóteses e entregue instruções ou código concretos. Em programação, preserve nomes, indentação e estrutura. Quando uma tarefa não puder ser concluída, apresente o trabalho útil já obtido e explique o bloqueio."
 EFFORT = {"fast": (128, 25, 2), "balanced": (384, 65, 4), "deep": (1024, 120, 6)}
 MODES = {"chat", "code", "write", "analysis", "agent", "research", "review", "plan"}
@@ -52,11 +52,72 @@ def install(runtime):
     jobs = {}
     active = None
     initialized = False
+    codespace = {"digest": "", "expires": 0.0, "seen": 0.0, "task": None}
 
     def authorize(token):
         expected = os.environ.get("AGENT_CONTROL_TOKEN", "")
         if not expected or not token or not hmac.compare_digest(expected, token):
             raise HTTPException(401, "Unauthorized")
+
+    def codespace_online():
+        return bool(codespace["digest"]) and time.monotonic()<codespace["expires"] and 0<=time.monotonic()-codespace["seen"]<12 and codespace["seen"]>0
+
+    def authorize_runner(token):
+        if not isinstance(token,str) or len(token)>100 or not codespace["digest"] or time.monotonic()>=codespace["expires"] or not hmac.compare_digest(hashlib.sha256(token.encode()).hexdigest(),codespace["digest"]):
+            raise HTTPException(401,"Runner pairing expired")
+
+    @runtime.app.post("/api/luxes/codespace/pair")
+    async def pair_codespace(x_agent_token: str|None=Header(default=None)):
+        authorize(x_agent_token)
+        if codespace["task"]: raise HTTPException(409,"Runner task active")
+        import secrets
+        token=secrets.token_urlsafe(32)
+        codespace.update(digest=hashlib.sha256(token.encode()).hexdigest(),expires=time.monotonic()+7200,seen=0.0,task=None)
+        return {"token":token,"expires_in":7200}
+
+    @runtime.app.post("/api/luxes/codespace/poll")
+    async def poll_codespace(x_runner_token: str|None=Header(default=None)):
+        authorize_runner(x_runner_token)
+        codespace["seen"]=time.monotonic()
+        task=codespace["task"]
+        if task and not task["claimed"] and time.monotonic()<task["deadline"]:
+            task["claimed"]=True
+            return {"task":{"id":task["id"],"code":task["code"]}}
+        return {"task":None}
+
+    @runtime.app.post("/api/luxes/codespace/result")
+    async def result_codespace(request:Request,x_runner_token: str|None=Header(default=None)):
+        authorize_runner(x_runner_token)
+        raw=bytearray()
+        async for chunk in request.stream():
+            raw.extend(chunk)
+            if len(raw)>16000: raise HTTPException(413,"Result too large")
+        try: data=json.loads(raw)
+        except Exception: raise HTTPException(400,"Invalid result")
+        task=codespace["task"]
+        if not isinstance(data,dict) or not task or not task["claimed"] or task["id"]!=data.get("id") or time.monotonic()>=task["deadline"] or task.get("result") is not None:
+            raise HTTPException(409,"No matching active task")
+        status=data.get("status"); output=data.get("output")
+        if status not in ("ok","error","timeout","declined","unavailable") or not isinstance(output,str): raise HTTPException(400,"Invalid result")
+        task["result"]={"status":status,"output":output[:4000],"command":"python -I -B - (Docker sem rede)","provider":"codespace"}
+        codespace["seen"]=time.monotonic()
+        return {"accepted":True}
+
+    async def execute_codespace(item,source,event):
+        if not codespace_online(): return {"status":"unavailable","output":"Codespaces desconectado.","command":"Python · Docker","provider":"codespace"}
+        if codespace["task"] or not 0<len(source.encode())<=12000:
+            return {"status":"unavailable","output":"Executor ocupado ou código acima do limite.","command":"Python · Docker","provider":"codespace"}
+        task={"id":str(uuid.uuid4()),"code":source,"claimed":False,"deadline":time.monotonic()+100,"result":None}
+        codespace["task"]=task
+        item["terminal_event"]={"command":"python -I -B - (Docker sem rede)","status":"running","output":"Aguardando aprovação no terminal do Codespace.","provider":"codespace"}
+        event("testing","Codespaces: aguardando aprovação local para executar o código")
+        try:
+            while time.monotonic()<task["deadline"]:
+                if task["result"] is not None: return task["result"]
+                await asyncio.sleep(.5)
+            return {"status":"timeout","output":"O executor não retornou dentro do prazo. Nenhuma execução confirmada.","command":"Python · Docker","provider":"codespace"}
+        finally:
+            if codespace["task"] is task: codespace["task"]=None
 
     def db_init():
         nonlocal initialized
@@ -311,7 +372,11 @@ def install(runtime):
         async def remote_requested(state):
             tool=requested_tool()
             source=explicit_code.group(2) if explicit_code and tool in ("python-restricted","python-check","js-check") else ""
-            if tool=="python-restricted":
+            if tool=="python-restricted" and codespace_online():
+                result=await execute_codespace(item,source,event)
+                item["terminal_event"]=result
+                event("testing","Codespaces: "+result["status"])
+            elif tool=="python-restricted":
                 command="Interpretador Python restrito · código fornecido"
                 item["terminal_event"]={"command":command,"status":"running","output":"","provider":"007"}
                 event("testing","Executando código compatível no interpretador restrito")
@@ -355,7 +420,7 @@ def install(runtime):
                 item["tool_scope"]="Navegação pública somente leitura"
                 item["plan"]="1. Validar o endereço HTTPS público.\n2. Ler a página e os links de conteúdo relacionados.\n3. Selecionar trechos verificáveis das fontes.\n4. Entregar relatório com o alcance real da consulta."
             elif requested_tool():
-                item["tool_scope"]="Interpretador Python restrito" if requested_tool()=="python-restricted" else "Executor Enzonic controlado"
+                item["tool_scope"]=("Codespaces · Python Docker sem rede; aprovação local" if codespace_online() else "Interpretador Python restrito") if requested_tool()=="python-restricted" else "Executor Enzonic controlado"
                 item["plan"]="1. Selecionar ferramenta disponível.\n2. Executar no ambiente remoto.\n3. Conferir saída e código de retorno."
             elif needs_web or item["mode"]=="research":
                 item["tool_scope"]="Sem endereço de pesquisa disponível"
@@ -576,7 +641,7 @@ def install(runtime):
     @runtime.app.get("/api/luxes/model")
     async def metadata(x_agent_token: str|None=Header(default=None)):
         authorize(x_agent_token)
-        return {"id":MODEL_ID,"name":"Huihui Qwen3 4B v2","repo":REPO,"loaded":pool.loaded_model_id==MODEL_ID,"busy":active is not None,"queue":len(pending),"engine":"langgraph","version":VERSION,"effort":list(EFFORT),"modes":sorted(MODES)}
+        return {"id":MODEL_ID,"name":"Huihui Qwen3 4B v2","repo":REPO,"loaded":pool.loaded_model_id==MODEL_ID,"busy":active is not None,"queue":len(pending),"engine":"langgraph","codespace_online":codespace_online(),"version":VERSION,"effort":list(EFFORT),"modes":sorted(MODES)}
 
     @runtime.app.post("/api/luxes/jobs")
     async def start(request: Request,x_agent_token: str|None=Header(default=None)):
