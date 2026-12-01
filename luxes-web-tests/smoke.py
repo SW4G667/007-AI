@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright, expect
 BASE="https://luxes-ai-hub.solutionapp.workers.dev"
 with httpx.Client(timeout=30,follow_redirects=False) as c:
     h=c.get(BASE+"/health"); h.raise_for_status()
-    assert h.json()["version"]=="4.4.0"
+    assert h.json()["version"]=="4.5.0"
     m=c.get(BASE+"/manifest.webmanifest"); m.raise_for_status()
     assert m.json()["display"]=="standalone"
     for size in (192,512):
@@ -34,8 +34,10 @@ with sync_playwright() as p:
     page.reload(wait_until="domcontentloaded")
     expect(page.locator("#connection")).to_have_text("Conectado",timeout=60000)
     print("MOBILE_AUTH_AND_SESSION_RESTORE_OK",flush=True)
-    page.locator("#mode").select_option("code")
-    page.locator("#effort").select_option("balanced")
+    page.locator("#modeTrigger").click()
+    page.locator(".pickoption").filter(has_text="Forge").click()
+    page.locator("#effortTrigger").click()
+    page.locator(".pickoption").filter(has_text="Focus").click()
     page.locator("#prompt").fill("Responda somente com um bloco de código Python Markdown completo, contendo print(42). Use três crases na abertura e no final.")
     page.locator("#send").click()
     page.locator(".assistant .actions").wait_for(state="visible",timeout=240000)
@@ -47,5 +49,22 @@ with sync_playwright() as p:
         print("REAL_PYTHON_FILE_DOWNLOAD_OK",flush=True)
     else:
         print("MODEL_DID_NOT_RETURN_COMPLETE_CODE_FENCE",flush=True)
+    if page.locator(".activityList").filter(has_text="Console").count():
+        print("PYTHON_SYNTAX_CHECK_VISIBLE",flush=True)
+    page.goto(BASE+"/agent",wait_until="domcontentloaded")
+    expect(page.locator("#atlasHeader")).to_be_visible(timeout=30000)
+    expect(page.locator("#connection")).to_have_text("Conectado",timeout=60000)
+    expect(page.locator("#modeLabel")).to_contain_text("Atlas")
+    page.locator("#atlasNew").click()
+    page.locator("#agentURL").fill("https://example.com/")
+    page.locator("#agentConsent").check()
+    page.locator("#effortTrigger").click()
+    page.locator(".pickoption").filter(has_text="Swift").click()
+    page.locator("#prompt").fill("Resuma em uma frase a página pública que eu autorizei.")
+    page.locator("#send").click()
+    page.locator(".assistant .actions").wait_for(state="visible",timeout=240000)
+    expect(page.locator(".activityList").filter(has_text="Rolagem e leitura realizadas")).to_be_visible()
+    expect(page.locator(".agentScreen img")).to_be_visible()
+    print("ATLAS_PUBLIC_BROWSER_AND_CAPTURE_OK",flush=True)
     assert not errors, "Browser JavaScript error"
     browser.close()
