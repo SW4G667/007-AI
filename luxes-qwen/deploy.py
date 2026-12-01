@@ -54,7 +54,7 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
     for _ in range(90):
         try:
             r=client.get(BASE+"/api/luxes/model")
-            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="5.8.0": break
+            if r.status_code==200 and r.json().get("repo")==MODEL and r.json().get("version")=="5.9.0": break
         except httpx.HTTPError: pass
         time.sleep(5)
     else: raise SystemExit("New route did not become available; frontend unchanged.")
@@ -96,6 +96,9 @@ with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":con
     assert "browse" in v["graph_nodes"] and "evidence_report" in v["graph_nodes"]
     assert v["sources"][0]["url"]=="https://example.com/" and v.get("browser",{}).get("screenshot")
     print("REAL_HTTP_LINK_NORMALIZATION_AND_EVIDENCE_OK",flush=True)
+    v=checked_job("Analise https://example.com/ e crie um código Python que imprima 42.")
+    assert "combined_answer" in v["graph_nodes"] and "Código e demais solicitações" in v["result"]
+    print("ATLAS_COMBINED_WEB_CODE_ROUTE_OK",flush=True)
     v=checked_job("Desative o site https://example.com/ temporariamente.")
     assert v.get("outcome")=="not_executed" and "browse" not in v["graph_nodes"] and not v.get("sources")
     print("NO_SIMULATED_EXTERNAL_ACTION_OK",flush=True)

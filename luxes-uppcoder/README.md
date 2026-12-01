@@ -1,0 +1,3 @@
+# Atlas Uppcoder — staging
+
+Independent service, not yet wired to the production inference runtime. PostgreSQL is provided by Uppcoder through DATABASE_URL. Set ATLAS_UPPCODER_TOKEN to a new private random secret in the service environment. No credentials in source. Start from this directory with uvicorn main:app --host 0.0.0.0 --port 8000, after installing requirements using the app environment. Creates only luxes_atlas_* tables. The task API persists requests; no task worker is active yet. Reference search is full-text retrieval, not neural training. Do not replace the existing app entry point until authenticated access and a backup are confirmed.

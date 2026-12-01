@@ -1,0 +1,29 @@
+name: Atlas Uppcoder staging checks
+on:
+  push:
+    branches: [main]
+    paths: ['luxes-uppcoder/**','.github/workflows/test-luxes-uppcoder.yml']
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: atlas
+          POSTGRES_PASSWORD: test-only-password
+          POSTGRES_DB: atlas
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U atlas" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://atlas:test-only-password@127.0.0.1:5432/atlas
+      ATLAS_UPPCODER_TOKEN: test-only-token-not-for-production-123
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r luxes-uppcoder/requirements.txt
+      - run: python luxes-uppcoder/test_service.py

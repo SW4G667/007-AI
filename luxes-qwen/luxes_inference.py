@@ -13,7 +13,7 @@ from luxes_terminal import run_python, action_intent, extract_python, TOOL_PACKA
 
 REPO = "huihui-ai/Huihui-Qwen3-4B-abliterated-v2"
 MODEL_ID = "luxes-qwen4b"
-VERSION = "5.8.0"
+VERSION = "5.9.0"
 SYSTEM = "Você é Luxes AI, um assistente profissional. Responda com clareza e precisão. Mantenha um tom profissional, sem encenar relações pessoais, sem repetições e sem completar diálogos fictícios. Responda à solicitação atual. Não afirme ações que não realizou. As ferramentas disponíveis incluem consulta de página pública autorizada e verificação de sintaxe Python; formulários e login exigem controle humano. Não invente uso de ferramentas. Responda diretamente, mantenha o contexto do pedido, diferencie fatos de hipóteses e entregue instruções ou código concretos. Em programação, preserve nomes, indentação e estrutura. Quando uma tarefa não puder ser concluída, apresente o trabalho útil já obtido e explique o bloqueio."
 EFFORT = {"fast": (128, 25, 2), "balanced": (384, 65, 4), "deep": (1024, 120, 6)}
 MODES = {"chat", "code", "write", "analysis", "agent", "research", "review", "plan"}
@@ -50,7 +50,8 @@ def external_change_request(message):
 def install(runtime):
     pool = runtime.v16.pool
     jobs = {}
-    active = None
+    active = set()
+    browser_slots=asyncio.Semaphore(1)
     initialized = False
     codespace = {"digest": "", "expires": 0.0, "seen": 0.0, "task": None}
 
@@ -389,7 +390,6 @@ def install(runtime):
         return item.get("_evidence","")
 
     async def execute(item,message,history,prompt_extra,url=None):
-        nonlocal active
         from typing import TypedDict
         from langgraph.graph import StateGraph, START, END as GRAPH_END
         from langgraph.checkpoint.memory import InMemorySaver
@@ -685,6 +685,7 @@ def install(runtime):
             item.update(status="running",progress=5,evidence_count=0)
             event("planning","Pedido recebido; identificando ferramenta compatível")
             return {"evidence":"","repairs":0,"continuations":0,"checks":[]}
+        combined=bool(url and item["mode"] in ("agent","research") and not (change or login_intent or wants_install) and re.search(r"\b(?:crie|gere|escreva|faça|faca|desenvolva|implemente|produza|monte)\b.{0,100}\b(?:código|codigo|script|programa|app|aplicativo|html|python|javascript|bot)\b",message,re.I|re.S))
         async def plan_task(state):
             if change:
                 item["tool_scope"]="Nenhuma alteração externa autorizada por ferramenta"
@@ -695,6 +696,9 @@ def install(runtime):
             elif login_intent:
                 item["tool_scope"]="Autenticação pessoal no navegador"
                 item["plan"]="1. Identificar o endereço oficial.\n2. Solicitar sua intervenção no navegador.\n3. Receber somente o conteúdo da página que você revisar e autorizar."
+            elif combined:
+                item["tool_scope"]="Pesquisa pública + criação de código"
+                item["plan"]="1. Consultar a fonte.\n2. Criar o código solicitado mesmo se a consulta falhar, indicando as limitações.\n3. Verificar o resultado."
             elif repo_query:
                 item["tool_scope"]="GitHub · busca pública de repositórios"
                 item["plan"]="Pesquisar pelo nome e confirmar as opções encontradas."
@@ -753,7 +757,8 @@ def install(runtime):
             for attempt in (1,2):
                 item["attempt"]=attempt
                 try:
-                    evidence=await asyncio.wait_for(browse_once(item,url,attempt),timeout={"fast":40,"balanced":75,"deep":120}[item["effort"]])
+                    async with browser_slots:
+                        evidence=await asyncio.wait_for(browse_once(item,url,attempt),timeout={"fast":40,"balanced":75,"deep":120}[item["effort"]])
                     break
                 except (PageUnavailable,ValueError,PermissionError,HTTPException):
                     event("browsing","Página indisponível ou acesso não permitido")
@@ -822,6 +827,16 @@ def install(runtime):
                 output="O PyPI não oferece uma distribuição wheel compatível com este pacote ou versão. Confira o nome e a versão; nenhum pacote foi confirmado. O log técnico está no terminal."
             result="**"+label+"** · "+str(v.get("provider","Atlas"))+"\n\n"+output.replace("```","'''")
             return {"result":result,"limited":False}
+        async def combined_answer(state):
+            # Do not let a read-only branch discard the other deliverable.
+            report=await evidence_report(state) if item.get("_documents") else {"result":"Não foi possível ler a página pública; o código abaixo não depende de fatos não verificados."}
+            event("coding","Criando o segundo entregável solicitado")
+            try:
+                generated,limited=await generate("Atenda todas as partes do pedido, especialmente o código. Não invente conteúdo da página. Pedido original: "+message,history,state.get("evidence",""))
+            except Exception as exc:
+                generated="Não consegui gerar o código nesta execução ("+type(exc).__name__+").";limited=True
+            item["outcome"]="verified_read" if item.get("_documents") else "no_evidence"
+            return {"result":report["result"]+"\n\n## Código e demais solicitações\n"+generated,"limited":limited}
         async def answer(state):
             event("preparing","Qwen: produzindo resposta com o contexto disponível")
             context=state.get("evidence","")
@@ -886,18 +901,19 @@ def install(runtime):
             return {}
         try:
             graph=StateGraph(State)
-            for name,node in (("route",route_task),("plan",plan_task),("capabilities",capabilities),("login_handoff",login_handoff),("scope",scope_result),("browse",browse),("github_research",github_research),("github_search",github_search),("github_next",github_next),("evidence_report",evidence_report),("remote_tool",remote_requested),("planned_tool",planned_tool),("select_tool",select_tool),("select_install",select_install),("install_clarification",install_clarification),("tool_receipt",tool_receipt),("answer",answer),("continue_answer",continuation),("verify",verify),("repair",repair),("finish",finish)):
+            for name,node in (("route",route_task),("plan",plan_task),("capabilities",capabilities),("login_handoff",login_handoff),("scope",scope_result),("browse",browse),("github_research",github_research),("github_search",github_search),("github_next",github_next),("evidence_report",evidence_report),("combined_answer",combined_answer),("remote_tool",remote_requested),("planned_tool",planned_tool),("select_tool",select_tool),("select_install",select_install),("install_clarification",install_clarification),("tool_receipt",tool_receipt),("answer",answer),("continue_answer",continuation),("verify",verify),("repair",repair),("finish",finish)):
                 graph.add_node(name,node)
             graph.add_edge(START,"route")
             graph.add_edge("route","plan")
-            graph.add_conditional_edges("plan",lambda state:"scope" if change else "capabilities" if unsupported_install or (wants_catalog and not operation) else "login_handoff" if login_intent else "github_research" if repo_name else "github_search" if repo_query else "planned_tool" if operation and operation[0] in ("python","diagnostics","package","runtime","system") else "remote_tool" if requested_tool() else "select_install" if needs_install_plan else "select_tool" if needs_tool_plan else "browse" if url else "scope" if needs_web or item["mode"]=="research" else "answer",{"scope":"scope","capabilities":"capabilities","login_handoff":"login_handoff","browse":"browse","github_research":"github_research","github_search":"github_search","remote_tool":"remote_tool","planned_tool":"planned_tool","select_tool":"select_tool","select_install":"select_install","answer":"answer"})
+            graph.add_conditional_edges("plan",lambda state:"scope" if change else "capabilities" if unsupported_install or (wants_catalog and not operation) else "login_handoff" if login_intent else "browse" if combined else "github_research" if repo_name else "github_search" if repo_query else "planned_tool" if operation and operation[0] in ("python","diagnostics","package","runtime","system") else "remote_tool" if requested_tool() else "select_install" if needs_install_plan else "select_tool" if needs_tool_plan else "browse" if url else "scope" if needs_web or item["mode"]=="research" else "answer",{"scope":"scope","capabilities":"capabilities","login_handoff":"login_handoff","browse":"browse","github_research":"github_research","github_search":"github_search","remote_tool":"remote_tool","planned_tool":"planned_tool","select_tool":"select_tool","select_install":"select_install","answer":"answer"})
             graph.add_edge("scope","finish")
             graph.add_edge("capabilities","finish")
             graph.add_edge("login_handoff","finish")
             graph.add_edge("github_search","finish")
             graph.add_edge("github_research","github_next")
             graph.add_edge("github_next","finish")
-            graph.add_edge("browse","evidence_report")
+            graph.add_conditional_edges("browse",lambda state:"combined_answer" if combined else "evidence_report",{"combined_answer":"combined_answer","evidence_report":"evidence_report"})
+            graph.add_edge("combined_answer","finish")
             graph.add_edge("evidence_report","finish")
             graph.add_edge("remote_tool","tool_receipt")
             graph.add_edge("select_tool","planned_tool")
@@ -921,16 +937,15 @@ def install(runtime):
             item.update(status="failed",phase="failed",progress=100,error="Execução LangGraph indisponível ("+type(exc).__name__+").",updated=time.monotonic())
         finally:
             try: persist(item)
-            finally: active=None
+            finally: active.discard(item["id"])
             await launch_next()
 
     pending=[]
     async def launch_next():
-        nonlocal active
-        if active is not None or not pending: return
-        item,message,history,prompt_extra,url=pending.pop(0)
-        active=item["id"]
-        asyncio.create_task(execute(item,message,history,prompt_extra,url))
+        while len(active)<2 and pending:
+            item,message,history,prompt_extra,url=pending.pop(0)
+            active.add(item["id"])
+            asyncio.create_task(execute(item,message,history,prompt_extra,url))
 
     @runtime.app.post("/api/luxes/terminal")
     async def terminal(request: Request,x_agent_token: str|None=Header(default=None)):
@@ -949,11 +964,10 @@ def install(runtime):
     @runtime.app.get("/api/luxes/model")
     async def metadata(x_agent_token: str|None=Header(default=None)):
         authorize(x_agent_token)
-        return {"id":MODEL_ID,"name":"Huihui Qwen3 4B v2","repo":REPO,"loaded":pool.loaded_model_id==MODEL_ID,"busy":active is not None,"queue":len(pending),"engine":"langgraph","codespace_online":codespace_online(),"codespace_approval":pending_approval(),"codespace_web_approval":codespace.get("web_approval",False),"codespace_auto_tools":codespace.get("auto_tools",False),"version":VERSION,"effort":list(EFFORT),"modes":sorted(MODES)}
+        return {"id":MODEL_ID,"name":"Huihui Qwen3 4B v2","repo":REPO,"loaded":pool.loaded_model_id==MODEL_ID,"busy":bool(active),"active_jobs":len(active),"queue":len(pending),"engine":"langgraph","codespace_online":codespace_online(),"codespace_approval":pending_approval(),"codespace_web_approval":codespace.get("web_approval",False),"codespace_auto_tools":codespace.get("auto_tools",False),"version":VERSION,"effort":list(EFFORT),"modes":sorted(MODES)}
 
     @runtime.app.post("/api/luxes/jobs")
     async def start(request: Request,x_agent_token: str|None=Header(default=None)):
-        nonlocal active
         authorize(x_agent_token)
         raw=bytearray()
         async for chunk in request.stream():
@@ -983,7 +997,7 @@ def install(runtime):
         if prior:
             if prior["digest"]!=digest: raise HTTPException(409,"Request conflict")
             return public(prior)
-        if len(pending)>=3: raise HTTPException(429,"Inference queue full")
+        if len(pending)>=6: raise HTTPException(429,"Inference queue full")
         if len(jobs)>=32:
             for old in sorted((x for x in jobs.values() if x["status"] in END),key=lambda x:x["updated"])[:8]: jobs.pop(old["id"],None)
         if len(jobs)>=32: raise HTTPException(429,"Inference queue full")
