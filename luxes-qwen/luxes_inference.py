@@ -9,11 +9,11 @@ import re
 import time
 import uuid
 from fastapi import Header, HTTPException, Request
-from luxes_terminal import run_python, action_intent, extract_python, TOOL_PACKAGES, wants_tool_plan, parse_tool_plan, package_spec
+from luxes_terminal import run_python, action_intent, extract_python, TOOL_PACKAGES, wants_tool_plan, parse_tool_plan, package_spec, auto_tool_allowed, DIAGNOSTIC_CODE, RUNTIME_CODE
 
 REPO = "huihui-ai/Huihui-Qwen3-4B-abliterated-v2"
 MODEL_ID = "luxes-qwen4b"
-VERSION = "5.6.0"
+VERSION = "5.6.1"
 SYSTEM = "Você é Luxes AI, um assistente profissional. Responda com clareza e precisão. Mantenha um tom profissional, sem encenar relações pessoais, sem repetições e sem completar diálogos fictícios. Responda à solicitação atual. Não afirme ações que não realizou. As ferramentas disponíveis incluem consulta de página pública autorizada e verificação de sintaxe Python; formulários e login exigem controle humano. Não invente uso de ferramentas. Responda diretamente, mantenha o contexto do pedido, diferencie fatos de hipóteses e entregue instruções ou código concretos. Em programação, preserve nomes, indentação e estrutura. Quando uma tarefa não puder ser concluída, apresente o trabalho útil já obtido e explique o bloqueio."
 EFFORT = {"fast": (128, 25, 2), "balanced": (384, 65, 4), "deep": (1024, 120, 6)}
 MODES = {"chat", "code", "write", "analysis", "agent", "research", "review", "plan"}
@@ -72,7 +72,7 @@ def install(runtime):
         if codespace["task"]: raise HTTPException(409,"Runner task active")
         import secrets
         token=secrets.token_urlsafe(32)
-        codespace.update(digest=hashlib.sha256(token.encode()).hexdigest(),expires=time.monotonic()+7200,seen=0.0,task=None,protocol="0",web_approval=False)
+        codespace.update(digest=hashlib.sha256(token.encode()).hexdigest(),expires=time.monotonic()+7200,seen=0.0,task=None,protocol="0",web_approval=False,auto_tools=False)
         return {"token":token,"expires_in":7200}
 
     @runtime.app.post("/api/luxes/codespace/poll")
@@ -80,11 +80,12 @@ def install(runtime):
         authorize_runner(x_runner_token)
         codespace["seen"]=time.monotonic()
         codespace["protocol"]=request.headers.get("X-Runner-Protocol","1")
-        codespace["web_approval"]=codespace["protocol"]=="3" and request.headers.get("X-Runner-Approval")=="web"
+        codespace["web_approval"]=codespace["protocol"] in ("3","4") and request.headers.get("X-Runner-Approval") in ("web","auto-tools")
+        codespace["auto_tools"]=codespace["protocol"]=="4" and request.headers.get("X-Runner-Approval")=="auto-tools"
         task=codespace["task"]
         if task and not task["claimed"] and task.get("result") is None and time.monotonic()<task["deadline"] and (not task.get("web_approval") or task.get("approved") is True):
             task["claimed"]=True
-            return {"task":{"id":task["id"],"code":task["code"],"kind":task.get("kind","python"),"package":task.get("package",""),"approved":task.get("approved") is True}}
+            return {"task":{"id":task["id"],"code":task["code"],"kind":task.get("kind","python"),"package":task.get("package",""),"approved":task.get("approved") is True,"automatic":task.get("automatic",False)}}
         return {"task":None}
 
     @runtime.app.post("/api/luxes/codespace/result")
@@ -129,19 +130,21 @@ def install(runtime):
             task["result"]={"status":"declined","output":"Execução recusada pelo usuário na Luxes.","command":task["command"],"provider":"codespace"}
         return {"accepted":True,"approved":data["approve"]}
 
-    async def execute_codespace(item,source,event,package=None):
+    async def execute_codespace(item,source,event,package=None,diagnostic=None):
         if not codespace_online(): return {"status":"unavailable","output":"Codespaces desconectado.","command":"Python · Docker","provider":"codespace"}
-        if package and (not package_spec(package) or codespace.get("protocol")!="3"):
+        if package and (not package_spec(package) or codespace.get("protocol") not in ("3","4")):
             return {"status":"unavailable","output":"Atualize o runner do Codespaces para a versão 3 para instalar pacotes Python.","command":"Instalação isolada","provider":"codespace"}
         if codespace["task"] or (not package and not 0<len(source.encode())<=12000):
             return {"status":"unavailable","output":"Executor ocupado ou código acima do limite.","command":"Python · Docker","provider":"codespace"}
         spec=TOOL_PACKAGES.get(package,package) if package else ""
-        command="Docker: instalar "+spec if package else "python -I -B - (Docker sem rede)"
+        command="Docker: instalar "+spec if package else "Python: verificar interpretador" if diagnostic=="runtime" else "python -I -B - (Docker sem rede)"
         web_approval=codespace.get("web_approval",False)
-        task={"id":str(uuid.uuid4()),"code":source,"kind":"package" if package else "python","package":spec,"command":command,"claimed":False,"deadline":time.monotonic()+((360 if package else 180) if web_approval else (280 if package else 100)),"result":None,"web_approval":web_approval,"approved":None}
+        kind="package" if package else diagnostic if diagnostic and codespace.get("protocol")=="4" else "python"
+        automatic=bool(codespace.get("auto_tools") and auto_tool_allowed(kind,spec))
+        task={"id":str(uuid.uuid4()),"code":source,"kind":kind,"package":spec,"command":command,"claimed":False,"deadline":time.monotonic()+((360 if package else 180) if web_approval else (280 if package else 100)),"result":None,"web_approval":web_approval,"approved":True if automatic else None,"automatic":automatic}
         codespace["task"]=task
-        item["terminal_event"]={"command":command,"status":"approval_required" if web_approval else "running","output":"Aguardando sua aprovação na Luxes." if web_approval else "Aguardando aprovação no terminal do Codespace.","provider":"codespace"}
-        event("testing","Codespaces: aguardando aprovação · "+command)
+        item["terminal_event"]={"command":command,"status":"approval_required" if web_approval and not automatic else "running","output":"Autorização prévia do modo automático; executando." if automatic else "Aguardando sua aprovação na Luxes." if web_approval else "Aguardando aprovação no terminal do Codespace.","provider":"codespace"}
+        event("testing",("Codespaces: execução automática autorizada · " if automatic else "Codespaces: aguardando aprovação · ")+command)
         try:
             while time.monotonic()<task["deadline"]:
                 if task["result"] is not None: return task["result"]
@@ -437,9 +440,9 @@ def install(runtime):
             login_url="https://github.com/login"
         needs_web=bool(re.search(r"\b(pesquise|pesquisar|busque|procure|acesse|visite|navegue|consulte|investigue)\b",message,re.I)) and item["mode"] in ("agent","research")
         operation=action_intent(message) if item["mode"] in ("agent","code","review") and not change and not login_intent and not url and not needs_web else None
-        if requested_tool() and not (operation and operation[0]=="diagnostics"): operation=None
+        if requested_tool() and not (operation and operation[0] in ("diagnostics","runtime")): operation=None
         needs_tool_plan=item["mode"]=="agent" and not (operation or change or login_intent or url or needs_web or requested_tool() or wants_install or wants_catalog) and wants_tool_plan(message)
-        unsupported_install=wants_install and not requested_tool() and (not operation or operation[0]!="package") and item["mode"] in ("agent","code","review","research")
+        unsupported_install=wants_install and not requested_tool() and (not operation or operation[0] not in ("package","runtime")) and item["mode"] in ("agent","code","review","research")
         async def planned_tool(state):
             selected=state.get("selected_operation") or operation
             if not selected:
@@ -453,8 +456,8 @@ def install(runtime):
                 result=await execute_codespace(item,"",event,package=arg)
             else:
                 try:
-                    if kind=="diagnostics":
-                        source="import sys, os, platform, shutil\nprint('ATLAS_CODESPACE_OK')\nprint('Python:', sys.version.split()[0])\nprint('Sistema:',platform.system(),platform.machine())\nprint('CPU visível:',os.cpu_count())\nprint('Disco temporário:',shutil.disk_usage('/tmp').free)\nprint('Ambiente: contêiner isolado; métricas não representam todos os recursos do host')"
+                    if kind in ("diagnostics","runtime"):
+                        source=RUNTIME_CODE if kind=="runtime" else DIAGNOSTIC_CODE
                     else:
                         event("planning","Atlas: preparando código Python a partir do pedido")
                         source=None
@@ -467,7 +470,7 @@ def install(runtime):
                             except (ValueError,SyntaxError):
                                 event("repairing","Atlas: corrigindo formato do programa antes da execução")
                         if source is None: raise ValueError("Geração incompleta")
-                    result=await execute_codespace(item,source,event)
+                    result=await execute_codespace(item,source,event,diagnostic=kind if kind in ("diagnostics","runtime") else None)
                 except (ValueError,SyntaxError) as exc:
                     result={"status":"unavailable","output":"Não foi gerado um programa completo e verificável. Nenhum código foi executado.","command":command,"provider":"codespace"}
                 except Exception as exc:
@@ -509,7 +512,7 @@ def install(runtime):
             elif url:
                 item["tool_scope"]="Navegação pública somente leitura"
                 item["plan"]="1. Validar o endereço HTTPS público.\n2. Ler a página e os links de conteúdo relacionados.\n3. Selecionar trechos verificáveis das fontes.\n4. Entregar relatório com o alcance real da consulta."
-            elif operation and operation[0] in ("python","diagnostics","package"):
+            elif operation and operation[0] in ("python","diagnostics","package","runtime"):
                 item["tool_scope"]="Codespaces · Docker isolado, aprovação local"
                 item["plan"]="1. Verificar conexão.\n2. Preparar a ação.\n3. Solicitar aprovação no terminal.\n4. Conferir o retorno real."
             elif needs_tool_plan:
@@ -619,7 +622,10 @@ def install(runtime):
             item["outcome"]="tool_verified" if v.get("status")=="ok" else "tool_incomplete"
             event("reviewing","Conferindo o retorno real da ferramenta")
             label={"ok":"Execução confirmada","declined":"Execução não aprovada","timeout":"Tempo de resposta excedido","error":"A ferramenta retornou erro","unavailable":"Ferramenta indisponível"}.get(v.get("status"),"Resultado não confirmado")
-            result="**"+label+"** · "+str(v.get("provider","Atlas"))+"\n\n"+str(v.get("output") or "Processo encerrado sem saída.").replace("```","'''")
+            output=str(v.get("output") or "Processo encerrado sem saída.")
+            if v.get("status")=="error" and "No matching distribution found" in output:
+                output="O PyPI não oferece uma distribuição wheel compatível com este pacote ou versão. Confira o nome e a versão; nenhum pacote foi confirmado. O log técnico está no terminal."
+            result="**"+label+"** · "+str(v.get("provider","Atlas"))+"\n\n"+output.replace("```","'''")
             return {"result":result,"limited":False}
         async def answer(state):
             event("preparing","Qwen: produzindo resposta com o contexto disponível")
@@ -689,7 +695,7 @@ def install(runtime):
                 graph.add_node(name,node)
             graph.add_edge(START,"route")
             graph.add_edge("route","plan")
-            graph.add_conditional_edges("plan",lambda state:"scope" if change else "capabilities" if unsupported_install or (wants_catalog and not operation) else "login_handoff" if login_intent else "planned_tool" if operation and operation[0] in ("python","diagnostics","package") else "remote_tool" if requested_tool() else "select_tool" if needs_tool_plan else "browse" if url else "scope" if needs_web or item["mode"]=="research" else "answer",{"scope":"scope","capabilities":"capabilities","login_handoff":"login_handoff","browse":"browse","remote_tool":"remote_tool","planned_tool":"planned_tool","select_tool":"select_tool","answer":"answer"})
+            graph.add_conditional_edges("plan",lambda state:"scope" if change else "capabilities" if unsupported_install or (wants_catalog and not operation) else "login_handoff" if login_intent else "planned_tool" if operation and operation[0] in ("python","diagnostics","package","runtime") else "remote_tool" if requested_tool() else "select_tool" if needs_tool_plan else "browse" if url else "scope" if needs_web or item["mode"]=="research" else "answer",{"scope":"scope","capabilities":"capabilities","login_handoff":"login_handoff","browse":"browse","remote_tool":"remote_tool","planned_tool":"planned_tool","select_tool":"select_tool","answer":"answer"})
             graph.add_edge("scope","finish")
             graph.add_edge("capabilities","finish")
             graph.add_edge("login_handoff","finish")
@@ -743,7 +749,7 @@ def install(runtime):
     @runtime.app.get("/api/luxes/model")
     async def metadata(x_agent_token: str|None=Header(default=None)):
         authorize(x_agent_token)
-        return {"id":MODEL_ID,"name":"Huihui Qwen3 4B v2","repo":REPO,"loaded":pool.loaded_model_id==MODEL_ID,"busy":active is not None,"queue":len(pending),"engine":"langgraph","codespace_online":codespace_online(),"codespace_approval":pending_approval(),"codespace_web_approval":codespace.get("web_approval",False),"version":VERSION,"effort":list(EFFORT),"modes":sorted(MODES)}
+        return {"id":MODEL_ID,"name":"Huihui Qwen3 4B v2","repo":REPO,"loaded":pool.loaded_model_id==MODEL_ID,"busy":active is not None,"queue":len(pending),"engine":"langgraph","codespace_online":codespace_online(),"codespace_approval":pending_approval(),"codespace_web_approval":codespace.get("web_approval",False),"codespace_auto_tools":codespace.get("auto_tools",False),"version":VERSION,"effort":list(EFFORT),"modes":sorted(MODES)}
 
     @runtime.app.post("/api/luxes/jobs")
     async def start(request: Request,x_agent_token: str|None=Header(default=None)):

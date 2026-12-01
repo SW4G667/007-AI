@@ -14,6 +14,14 @@ BASE_IMAGE="python:3.12-slim"
 IMAGE=BASE_IMAGE
 INSTALLED={}
 WEB_APPROVAL=False
+AUTO_TOOLS=False
+TOOL_PACKAGES={"requests":"requests==2.32.5","pytest":"pytest==8.4.2","numpy":"numpy==2.2.6","rich":"rich==14.1.0","pandas":"pandas==2.2.3","pillow":"pillow==11.3.0","matplotlib":"matplotlib==3.10.3","scipy":"scipy==1.15.3","sympy":"sympy==1.14.0","httpx":"httpx==0.28.1","beautifulsoup4":"beautifulsoup4==4.13.4","openpyxl":"openpyxl==3.1.5","pydantic":"pydantic==2.11.7","flask":"flask==3.1.1","fastapi":"fastapi==0.115.12","python-docx":"python-docx==1.2.0"}
+DIAGNOSTIC_CODE="import sys, os, platform, shutil\nprint('ATLAS_CODESPACE_OK')\nprint('Python:', sys.version.split()[0])\nprint('Sistema:',platform.system(),platform.machine())\nprint('CPU visível:',os.cpu_count())\nprint('Disco temporário:',shutil.disk_usage('/tmp').free)\nprint('Ambiente: contêiner isolado; métricas não representam todos os recursos do host')"
+RUNTIME_CODE="import sys, pip\nprint('Python já instalado:',sys.version.split()[0])\nprint('pip:',pip.__version__)\nprint('Interpretador pronto para executar código e instalar bibliotecas.')"
+
+def auto_tool_allowed(kind, spec):
+    return kind in ("runtime","diagnostics") or (kind=="package" and spec in TOOL_PACKAGES.values())
+
 def package_spec(value):
     if not isinstance(value,str) or len(value)>100: return None
     value=value.strip().lower()
@@ -25,7 +33,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 client=urllib.request.build_opener(NoRedirect)
 
 def api(token, path, data):
-    req=urllib.request.Request(BASE+"/api/luxes/codespace/"+path,data=json.dumps(data).encode(),headers={"X-Runner-Token":token,"Content-Type":"application/json","X-Runner-Protocol":"3","X-Runner-Approval":"web" if WEB_APPROVAL else "local"},method="POST")
+    req=urllib.request.Request(BASE+"/api/luxes/codespace/"+path,data=json.dumps(data).encode(),headers={"X-Runner-Token":token,"Content-Type":"application/json","X-Runner-Protocol":"4","X-Runner-Approval":"auto-tools" if AUTO_TOOLS else "web" if WEB_APPROVAL else "local"},method="POST")
     with client.open(req,timeout=15) as r:
         return json.loads(r.read(48000))
 
@@ -69,7 +77,11 @@ def install_package(package):
     spec=package_spec(package)
     if not spec: return "unavailable","Nome de pacote inválido."
     name=spec.split("==")[0]
+    if name in ("python","python3","python3.12","pip","pip3"):
+        return "unavailable","Python e pip já fazem parte da imagem. Use o diagnóstico do interpretador, não pip install python."
     key=re.sub(r"[-_.]+","-",name)
+    if key in INSTALLED and ("==" not in spec or INSTALLED[key]==spec):
+        return "ok","Pacote já verificado nesta sessão: "+INSTALLED[key]
     if key not in INSTALLED and len(INSTALLED)>=16: return "unavailable","Limite de 16 pacotes diretos nesta sessão."
     target="luxes-python:tools-"+os.urandom(8).hex()
     requested={**INSTALLED,key:spec}
@@ -77,7 +89,12 @@ def install_package(package):
     dockerfile="FROM "+BASE_IMAGE+"\nRUN python -m pip --isolated install --index-url https://pypi.org/simple --disable-pip-version-check --no-cache-dir --only-binary=:all: --quiet "+" ".join(requested.values())+"\n"
     try:
         p=subprocess.run(["docker","build","--pull=false","--tag",target,"-"],input=dockerfile,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=180)
-        if p.returncode: return "error",p.stdout[-3500:]
+        if p.returncode:
+            # One bounded retry for transient transport failures, not invalid names/versions.
+            if re.search(r"temporary failure|connection reset|read timed out|connection aborted",p.stdout,re.I) and "No matching distribution found" not in p.stdout:
+                time.sleep(2)
+                p=subprocess.run(["docker","build","--pull=false","--tag",target,"-"],input=dockerfile,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=45)
+            if p.returncode: return "error",p.stdout[-3500:]
         # Verify distribution metadata without importing package modules or using network.
         check=subprocess.run(["docker","run","--rm","--pull=never","--network","none","--cap-drop=ALL","--security-opt=no-new-privileges","--read-only","--user","65534:65534","--memory=512m","--cpus=1","--pids-limit=32",target,"python","-I","-S","-B","-c","import importlib.metadata as m,sysconfig; ds=m.distributions(path=[sysconfig.get_path('purelib'),sysconfig.get_path('platlib')]); import re; canon=lambda n:re.sub(r'[-_.]+','-',n.lower()); print(next(d.version for d in ds if canon(d.metadata['Name'])=="+repr(key)+"))"],capture_output=True,text=True,timeout=15)
         version=check.stdout.strip()
@@ -109,15 +126,20 @@ def detach():
     os.close(fd); os.close(null)
 
 def main():
-    global WEB_APPROVAL
+    global WEB_APPROVAL,AUTO_TOOLS
     import argparse
     parser=argparse.ArgumentParser()
     parser.add_argument("--background",action="store_true",help="Executar separado do navegador; aprovações na Luxes")
+    parser.add_argument("--auto-tools",action="store_true",help="Autoriza previamente diagnósticos fixos e bibliotecas cadastradas, sem aprovação repetida")
     args=parser.parse_args()
+    if args.auto_tools and not args.background: parser.error("--auto-tools requer --background")
     WEB_APPROVAL=args.background
+    AUTO_TOOLS=args.auto_tools
     subprocess.run(["docker","image","inspect",IMAGE],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     token=getpass.getpass("Código de pareamento Luxes (não é a chave do GitHub): ").strip()
     if not re.fullmatch(r"[A-Za-z0-9_-]{40,60}",token): raise SystemExit("Código de pareamento inválido.")
+    if AUTO_TOOLS:
+        print("Modo automático: diagnósticos fixos e bibliotecas cadastradas; outras ações exigem aprovação na Luxes.",flush=True)
     if WEB_APPROVAL: detach()
     print("Conectando à Luxes. Nenhuma porta pública será aberta.",flush=True)
     connected=False
@@ -135,6 +157,8 @@ def main():
         package=task.get("package","")
         if WEB_APPROVAL:
             approved=task.get("approved") is True
+            if task.get("automatic") and not (AUTO_TOOLS and auto_tool_allowed(kind,package)):
+                approved=False
         else:
             print("\nPedido recebido. Revise antes de executar:",flush=True)
             print(("Instalar no Docker: "+package) if kind=="package" and package_spec(package) else repr(task.get("code","")),flush=True)
@@ -143,6 +167,8 @@ def main():
             ready,_,_=select.select([sys.stdin],[],[],60)
             approved=bool(ready and sys.stdin.readline().strip().lower()=="sim")
         if not approved: status,output="declined","Execução não aprovada no Codespace."
+        elif kind in ("runtime","diagnostics"):
+            status,output=run_code({**task,"code":RUNTIME_CODE if kind=="runtime" else DIAGNOSTIC_CODE})
         elif kind=="python": status,output=run_code(task)
         elif kind=="package": status,output=install_package(package)
         else: status,output="unavailable","Tipo de tarefa desconhecido."

@@ -140,6 +140,13 @@ def run_python(source):
 
 # Only explicit operational requests; examples and questions about how to install are not actions.
 TOOL_PACKAGES={"requests":"requests==2.32.5","pytest":"pytest==8.4.2","numpy":"numpy==2.2.6","rich":"rich==14.1.0","pandas":"pandas==2.2.3","pillow":"pillow==11.3.0","matplotlib":"matplotlib==3.10.3","scipy":"scipy==1.15.3","sympy":"sympy==1.14.0","httpx":"httpx==0.28.1","beautifulsoup4":"beautifulsoup4==4.13.4","openpyxl":"openpyxl==3.1.5","pydantic":"pydantic==2.11.7","flask":"flask==3.1.1","fastapi":"fastapi==0.115.12","python-docx":"python-docx==1.2.0"}
+RUNTIME_NAMES={"python","python3","pip","pip3","python3.12"}
+DIAGNOSTIC_CODE="import sys, os, platform, shutil\nprint('ATLAS_CODESPACE_OK')\nprint('Python:', sys.version.split()[0])\nprint('Sistema:',platform.system(),platform.machine())\nprint('CPU visível:',os.cpu_count())\nprint('Disco temporário:',shutil.disk_usage('/tmp').free)\nprint('Ambiente: contêiner isolado; métricas não representam todos os recursos do host')"
+RUNTIME_CODE="import sys, pip\nprint('Python já instalado:',sys.version.split()[0])\nprint('pip:',pip.__version__)\nprint('Interpretador pronto para executar código e instalar bibliotecas.')"
+
+def auto_tool_allowed(kind, spec):
+    return kind in ("runtime","diagnostics") or (kind=="package" and spec in TOOL_PACKAGES.values())
+
 
 def package_spec(value):
     if not isinstance(value,str) or len(value)>100: return None
@@ -154,6 +161,8 @@ def action_intent(message):
     s=re.sub(r"^(?:por favor[, ]+|atlas[, ]+|pode |poderia |voce pode |quero que voce )+", "", s)
     if re.match(r"^(?:como|por que|porque|qual|o que|explique|ensine|me ensine|me mostre como|nao)\b",s):
         return None
+    if re.match(r"^(?:instal(?:e|ar|a)|baix(?:e|ar|a))\s+(?:o\s+)?python\s+3(?:\.12)?(?:[.!]?|\s+(?:no|na|em)\s+.+)$",s):
+        return ("runtime","")
     if re.match(r"^(?:instal(?:e|ar|a)|baix(?:e|ar|a)|download|pip(?:3)?\s+install)\b",s):
         s=re.sub(r"[, ]+(?:por favor|para mim|por gentileza)[.!]?$","",s)
         s=re.sub(r"\s+(?:no|na|em)\s+(?:meu |minha |seu |sua |o |a )?(?:codespaces?(?: do github)?|python|ambiente(?: linux)?|vps|computador(?: atlas)?)[.!]?$","",s)
@@ -162,11 +171,15 @@ def action_intent(message):
             m=re.fullmatch(r"(?:instal(?:e|ar|a)|baix(?:e|ar|a))\s+(?:(?:o|a)\s+)?(?:pacote|biblioteca|ferramenta)\s+(?:python|pypi)\s+([a-z0-9._+-]+(?:==[a-z0-9.+-]+)?)[.!]?",s)
         if m:
             spec=package_spec(m.group(1).rstrip("."))
-            return ("package",spec) if spec else ("unsupported","install")
+            return ("runtime","") if spec and spec.split("==")[0] in RUNTIME_NAMES else ("package",spec) if spec else ("unsupported","install")
         m=re.fullmatch(r"(?:instal(?:e|ar|a)|baix(?:e|ar|a))\s+(?:(?:o|a|pacote|biblioteca|ferramenta)\s+)*([a-z0-9._-]+)[.!]?",s)
+        if m and m.group(1).rstrip(".") in RUNTIME_NAMES:
+            return ("runtime","")
         if m and m.group(1).rstrip(".") in TOOL_PACKAGES:
             return ("package",m.group(1).rstrip("."))
         return ("unsupported","install")
+    if re.fullmatch(r"(?:instal(?:e|ar|a)|baix(?:e|ar|a))\s+(?:o\s+)?python(?:\s+3(?:\.12)?)?[.!]?",s):
+        return ("runtime","")
     if re.search(r"\b(?:codespaces?|vps|ambiente linux|computador)\b",s) and not re.search(r"\b(?:alterar|apagar|excluir|desligar|reiniciar|senha|token|instal\w*|baix\w*)\b",s):
         if re.search(r"\b(?:status|diagnostico|recursos|memoria|ram|cpu|disco|versao do python|conexao|conectad[oa]|paread[oa]|acesso|online|funcionando|comunicacao|ping|teste de conexao)\b",s):
             return ("diagnostics","")

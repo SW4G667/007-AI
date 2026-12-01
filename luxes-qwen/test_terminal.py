@@ -1,5 +1,5 @@
 import unittest
-from luxes_terminal import run_python, action_intent, extract_python, wants_tool_plan, parse_tool_plan, package_spec
+from luxes_terminal import run_python, action_intent, extract_python, wants_tool_plan, parse_tool_plan, package_spec, auto_tool_allowed
 
 class TerminalTests(unittest.TestCase):
     def test_arithmetic_loop(self):
@@ -40,6 +40,15 @@ class AtlasRoutingTests(unittest.TestCase):
         self.assertEqual(action_intent("Instale uma ferramenta não cadastrada"),("unsupported","install"))
         for bad in ("-r","http://example.com","requests; curl","numpy>=1","a b"):
             self.assertIsNone(package_spec(bad))
+    def test_runtime_and_automatic_policy(self):
+        for request in ("Instale Python", "pip install python", "Instale o pacote Python python", "Baixe o Python no meu Codespace", "Instale Python 3.12"):
+            self.assertEqual(action_intent(request),("runtime",""),request)
+        self.assertTrue(auto_tool_allowed("runtime",""))
+        self.assertTrue(auto_tool_allowed("diagnostics",""))
+        self.assertTrue(auto_tool_allowed("package","pandas==2.2.3"))
+        self.assertFalse(auto_tool_allowed("package","pandas"))
+        self.assertFalse(auto_tool_allowed("package","unknown==1.0"))
+        self.assertFalse(auto_tool_allowed("python",""))
     def test_code(self):
         self.assertEqual(extract_python("print(42)"),"print(42)")
         for bad in ("print(","pass","Aqui está: print(42)","\x60\x60\x60python\nprint(42)"):

@@ -1,14 +1,14 @@
-# Luxes Codespaces executor v3
+# Luxes Codespaces executor v4
 
 No seu Codespace, atualize o código e a imagem base:
 
 ```sh
 git pull --ff-only
 docker pull python:3.12-slim
-python3 luxes-codespace/runner.py --background
+python3 luxes-codespace/runner.py --background --auto-tools
 ```
 
-Gere um novo código de pareamento na Luxes, cole quando solicitado. O processo fica separado do navegador e a aprovação de cada tarefa acontece na Luxes. O código fica apenas na memória do processo. O log privado fica em ~/.local/state/luxes/runner.log. Para acompanhar: `tail -n 30 ~/.local/state/luxes/runner.log`. Não execute mais de um runner. Sem --background, o modo interativo continua disponível.
+Gere um novo código de pareamento na Luxes, cole quando solicitado. O processo fica separado do navegador e diagnósticos fixos e instalações do catálogo são previamente autorizados; outros pedidos exigem aprovação na Luxes. O código fica apenas na memória do processo. O log privado fica em ~/.local/state/luxes/runner.log. Para acompanhar: `tail -n 30 ~/.local/state/luxes/runner.log`. Não execute mais de um runner. Sem --background, o modo interativo continua disponível.
 
 Python executa offline, com limite de recursos e sem montagem do host. Instalação de pacotes Python por nome exato (ex.: pip install pandas), apenas wheels do PyPI, sem URLs/flags arbitrários, com aprovação explícita. Pacotes instalados ficam na imagem da sessão, não no host.
 
