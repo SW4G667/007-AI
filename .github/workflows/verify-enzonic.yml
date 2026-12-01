@@ -31,7 +31,11 @@ jobs:
               print("PROBE_HTTP",r.status_code,flush=True)
               r.raise_for_status()
               v=r.json()
-              print("ENZONIC_RESULT",{k:v.get(k) for k in ("authenticated","http","reason","state","filesChecked","fileCount","terminalReady")},flush=True)
+              print("ENZONIC_RESULT",{k:v.get(k) for k in ("authenticated","http","reason","state","filesChecked","fileCount","terminalReady","consoleTicketHttp","startupHttp","processType","entryVariables","runtimeFiles")},flush=True)
+              q=c.post(base+"/api",json={"op":"enzonic_console"})
+              q.raise_for_status()
+              v=q.json()
+              print("ENZONIC_CONSOLE_RESULT",{k:v.get(k) for k in ("authenticated","terminalReady","reason","error","http")},"line_count",len(v.get("lines",[])),flush=True)
               for path in ("/api/client","/api/client/servers/8bba1a27"):
                   try:
                       z=c.get("https://panel.enzonic.com"+path,headers={"Accept":"application/json"})
