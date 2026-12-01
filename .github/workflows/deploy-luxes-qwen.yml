@@ -1,0 +1,28 @@
+name: Install dedicated Luxes Qwen in existing 007 Space
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-luxes-qwen.yml'
+      - 'luxes-qwen/**'
+permissions:
+  contents: read
+concurrency:
+  group: deploy-hf-space
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile luxes-qwen/luxes_inference.py
+      - run: pip install --upgrade huggingface_hub httpx
+      - name: Patch existing Space and validate inference
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python luxes-qwen/deploy.py

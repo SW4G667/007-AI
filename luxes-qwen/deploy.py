@@ -1,0 +1,55 @@
+import hashlib, os, time, uuid
+from pathlib import Path
+import httpx
+from huggingface_hub import HfApi, CommitOperationAdd, hf_hub_download
+
+REPO="china12n/007-ai-agent-runtime"
+BASE="https://china12n-007-ai-agent-runtime.hf.space"
+MODEL="huihui-ai/Huihui-Qwen3-4B-abliterated-v2"
+token=os.environ["HF_TOKEN"]
+control=hashlib.sha256((token+"|007-ai-control-v1").encode()).hexdigest()
+api=HfApi(token=token)
+runtime=api.get_space_runtime(REPO)
+hardware=str(runtime.hardware or "").lower()
+if hardware not in ("cpu-basic", "cpu-basic-free"):
+    raise SystemExit("Existing free CPU Basic hardware not confirmed; no hardware changes or deployment.")
+info=api.space_info(REPO)
+old_sha=info.sha
+entry=Path(hf_hub_download(REPO,"space_entry.py",repo_type="space",revision=old_sha,token=token)).read_text()
+marker="_cloud_support_install(v17)"
+patch="\nfrom luxes_inference import install as _luxes_install\n_luxes_install(v17)\n"
+if marker not in entry: raise SystemExit("Unexpected runtime entry; no changes.")
+if "_luxes_install(v17)" not in entry:
+    entry=entry.replace(marker,marker+patch,1)
+compile(entry,"space_entry.py","exec")
+with httpx.Client(timeout=30,follow_redirects=False,headers={"X-Agent-Token":control}) as client:
+    # Confirm auth and checkpoint current durable history before a restart.
+    r=client.post(BASE+"/api/storage/checkpoint",json={})
+    if r.status_code!=200 or not r.json().get("enabled") or r.json().get("error"):
+        raise SystemExit("Authenticated checkpoint failed; no deployment.")
+    commit=api.create_commit(repo_id=REPO,repo_type="space",parent_commit=old_sha,
+        operations=[CommitOperationAdd(path_in_repo="space_entry.py",path_or_fileobj=entry.encode()),
+                    CommitOperationAdd(path_in_repo="luxes_inference.py",path_or_fileobj="luxes-qwen/luxes_inference.py")],
+        commit_message="Install dedicated Luxes Qwen3 4B inference (no hardware or secret changes)")
+    print("Space commit:",commit.oid,flush=True)
+    for _ in range(90):
+        try:
+            r=client.get(BASE+"/api/luxes/model")
+            if r.status_code==200 and r.json().get("repo")==MODEL: break
+        except httpx.HTTPError: pass
+        time.sleep(5)
+    else: raise SystemExit("New route did not become available; frontend unchanged.")
+    r=client.post(BASE+"/api/luxes/jobs",json={"message":"Responda em uma frase: quanto é 2 + 2?","history":[],"idempotency":str(uuid.uuid4())})
+    r.raise_for_status()
+    jid=r.json()["id"]
+    for _ in range(120):
+        r=client.get(BASE+"/api/luxes/jobs/"+jid)
+        r.raise_for_status()
+        item=r.json()
+        if item["status"]=="completed":
+            if item.get("repo")!=MODEL or not item.get("result","").strip(): raise SystemExit("Invalid model result")
+            print("REAL_QWEN_INFERENCE_OK",item["repo"],flush=True)
+            break
+        if item["status"]=="failed": raise SystemExit(item.get("error","Inference failed"))
+        time.sleep(5)
+    else: raise SystemExit("Inference did not complete within test window; frontend unchanged.")
