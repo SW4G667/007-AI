@@ -1,3 +1,6 @@
 # Atlas Uppcoder — staging
 
 Independent service, not yet wired to the production inference runtime. PostgreSQL is provided by Uppcoder through DATABASE_URL. Set ATLAS_UPPCODER_TOKEN to a new private random secret in the service environment. No credentials in source. Start from this directory with uvicorn main:app --host 0.0.0.0 --port 8000, after installing requirements using the app environment. Creates only luxes_atlas_* tables. The task API persists requests; no task worker is active yet. Reference search is full-text retrieval, not neural training. Do not replace the existing app entry point until authenticated access and a backup are confirmed.
+
+## Worker protocol (staging only)
+Authenticated POST /v1/worker/claim atomically claims one queued task using PostgreSQL row locks and returns null when empty. A claim has a five-minute lease. POST /v1/worker/tasks/{id}/complete accepts claim_id, success and output; stale or duplicate completions return 409. Expired tasks are marked interrupted on the next claim, never replayed automatically. The migration adds nullable columns and a partial index without deleting existing rows. Run only one trusted worker initially; the API does not enforce a global concurrency cap or renew leases yet. No executor, shell access or automatic deployment is enabled by these endpoints. Do not expose this private API publicly.
