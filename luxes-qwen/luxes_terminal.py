@@ -139,7 +139,14 @@ def run_python(source):
 
 
 # Only explicit operational requests; examples and questions about how to install are not actions.
-TOOL_PACKAGES={"requests":"requests==2.32.5","pytest":"pytest==8.4.2","numpy":"numpy==2.2.6","rich":"rich==14.1.0"}
+TOOL_PACKAGES={"requests":"requests==2.32.5","pytest":"pytest==8.4.2","numpy":"numpy==2.2.6","rich":"rich==14.1.0","pandas":"pandas==2.2.3","pillow":"pillow==11.3.0","matplotlib":"matplotlib==3.10.3","scipy":"scipy==1.15.3","sympy":"sympy==1.14.0","httpx":"httpx==0.28.1","beautifulsoup4":"beautifulsoup4==4.13.4","openpyxl":"openpyxl==3.1.5","pydantic":"pydantic==2.11.7","flask":"flask==3.1.1","fastapi":"fastapi==0.115.12","python-docx":"python-docx==1.2.0"}
+
+def package_spec(value):
+    if not isinstance(value,str) or len(value)>100: return None
+    value=value.strip().lower()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}(?:==[0-9][a-z0-9.+-]{0,30})?",value): return None
+    return value
+
 
 def action_intent(message):
     import unicodedata
@@ -148,10 +155,18 @@ def action_intent(message):
     if re.match(r"^(?:como|por que|porque|qual|o que|explique|ensine|me ensine|me mostre como|nao)\b",s):
         return None
     if re.match(r"^(?:instal(?:e|ar|a)|baix(?:e|ar|a)|download|pip(?:3)?\s+install)\b",s):
-        matches=[p for p in TOOL_PACKAGES if re.search(r"(?<![\w.-])"+re.escape(p)+r"(?![\w.-])",s)]
-        # Only one exact package per approval; no extra arguments or versions.
-        m=re.fullmatch(r"(?:instal(?:e|ar|a)|baix(?:e|ar|a)|pip(?:3)?\s+install)\s+(?:(?:o|a|pacote|biblioteca|ferramenta)\s+)*(requests|pytest|numpy|rich)(?:\s+(?:no|na|em)\s+(?:meu\s+)?(?:codespaces?|python|ambiente|vps))?[.!]?",s)
-        return ("package",m.group(1)) if m and len(matches)==1 else ("unsupported","install")
+        s=re.sub(r"[, ]+(?:por favor|para mim|por gentileza)[.!]?$","",s)
+        s=re.sub(r"\s+(?:no|na|em)\s+(?:meu |minha |seu |sua |o |a )?(?:codespaces?(?: do github)?|python|ambiente(?: linux)?|vps|computador(?: atlas)?)[.!]?$","",s)
+        m=re.fullmatch(r"pip(?:3)?\s+install\s+([a-z0-9._+-]+(?:==[a-z0-9.+-]+)?)[.!]?",s)
+        if not m:
+            m=re.fullmatch(r"(?:instal(?:e|ar|a)|baix(?:e|ar|a))\s+(?:(?:o|a)\s+)?(?:pacote|biblioteca|ferramenta)\s+(?:python|pypi)\s+([a-z0-9._+-]+(?:==[a-z0-9.+-]+)?)[.!]?",s)
+        if m:
+            spec=package_spec(m.group(1).rstrip("."))
+            return ("package",spec) if spec else ("unsupported","install")
+        m=re.fullmatch(r"(?:instal(?:e|ar|a)|baix(?:e|ar|a))\s+(?:(?:o|a|pacote|biblioteca|ferramenta)\s+)*([a-z0-9._-]+)[.!]?",s)
+        if m and m.group(1).rstrip(".") in TOOL_PACKAGES:
+            return ("package",m.group(1).rstrip("."))
+        return ("unsupported","install")
     if re.search(r"\b(?:codespaces?|vps|ambiente linux|computador)\b",s) and not re.search(r"\b(?:alterar|apagar|excluir|desligar|reiniciar|senha|token|instal\w*|baix\w*)\b",s):
         if re.search(r"\b(?:status|diagnostico|recursos|memoria|ram|cpu|disco|versao do python|conexao|conectad[oa]|paread[oa]|acesso|online|funcionando|comunicacao|ping|teste de conexao)\b",s):
             return ("diagnostics","")

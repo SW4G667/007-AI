@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m py_compile luxes-qwen/luxes_inference.py luxes-qwen/luxes_terminal.py
+      - run: python -m py_compile luxes-qwen/luxes_inference.py luxes-qwen/luxes_terminal.py luxes-codespace/runner.py
       - run: python luxes-qwen/test_terminal.py
       - run: pip install --upgrade huggingface_hub httpx
       - name: Patch existing Space and validate inference

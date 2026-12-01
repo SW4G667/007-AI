@@ -1,5 +1,5 @@
 import unittest
-from luxes_terminal import run_python, action_intent, extract_python, wants_tool_plan, parse_tool_plan
+from luxes_terminal import run_python, action_intent, extract_python, wants_tool_plan, parse_tool_plan, package_spec
 
 class TerminalTests(unittest.TestCase):
     def test_arithmetic_loop(self):
@@ -32,6 +32,14 @@ class AtlasRoutingTests(unittest.TestCase):
         self.assertEqual(parse_tool_plan('{"action":"python"}'),("python",""))
         self.assertIsNone(parse_tool_plan('{"action":"none"}'))
         with self.assertRaises(ValueError): parse_tool_plan('{"action":"shell"}')
+    def test_package_expansion(self):
+        self.assertEqual(action_intent("Baixe o pandas no meu Codespace por favor"),("package","pandas"))
+        self.assertEqual(action_intent("pip install pendulum==3.0.0"),("package","pendulum==3.0.0"))
+        self.assertEqual(action_intent("Instale o pacote Python pyarrow"),("package","pyarrow"))
+        self.assertEqual(action_intent("pip install requests --index-url http://example.com"),("unsupported","install"))
+        self.assertEqual(action_intent("Instale uma ferramenta não cadastrada"),("unsupported","install"))
+        for bad in ("-r","http://example.com","requests; curl","numpy>=1","a b"):
+            self.assertIsNone(package_spec(bad))
     def test_code(self):
         self.assertEqual(extract_python("print(42)"),"print(42)")
         for bad in ("print(","pass","Aqui está: print(42)","\x60\x60\x60python\nprint(42)"):

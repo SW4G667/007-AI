@@ -1,13 +1,15 @@
-# Luxes Codespaces executor v2
+# Luxes Codespaces executor v3
 
-Use somente no seu Codespace de desenvolvimento. Abra a Luxes, configurações, pareamento Codespaces, e gere um código temporário. No terminal:
+No seu Codespace, atualize o código e a imagem base:
 
 ```sh
 git pull --ff-only
 docker pull python:3.12-slim
-python3 luxes-codespace/runner.py
+python3 luxes-codespace/runner.py --background
 ```
 
-Cole o código quando solicitado (não é o token GitHub). Aguarde LUXES_CODESPACE_CONNECTED. Mantenha o terminal aberto. Cada tarefa requer digitar sim após revisão. Não abra portas públicas. Expiração: duas horas; Ctrl+C encerra.
+Gere um novo código de pareamento na Luxes, cole quando solicitado. O processo fica separado do navegador e a aprovação de cada tarefa acontece na Luxes. O código fica apenas na memória do processo. O log privado fica em ~/.local/state/luxes/runner.log. Para acompanhar: `tail -n 30 ~/.local/state/luxes/runner.log`. Não execute mais de um runner. Sem --background, o modo interativo continua disponível.
 
-O Atlas pode gerar Python para tarefas explícitas, executar trechos fornecidos e instalar requests, pytest, numpy ou rich em uma imagem Docker exclusiva da sessão. A rede é usada somente durante a instalação aprovada de pacotes fixados; execução Python continua sem rede, sem credenciais, sem volumes do host e com limites de recursos. Não é um shell administrativo. Ao reiniciar o runner a imagem padrão é usada novamente. Limites de inatividade e cobrança do Codespaces continuam válidos.
+Python executa offline, com limite de recursos e sem montagem do host. Instalação de pacotes Python por nome exato (ex.: pip install pandas), apenas wheels do PyPI, sem URLs/flags arbitrários, com aprovação explícita. Pacotes instalados ficam na imagem da sessão, não no host.
+
+O Codespace pode parar por inatividade, limite de vida ou cota. Não há keepalive artificial. Se o GitHub ou o backend parar, reinicie e faça novo pareamento. Pare o Codespace quando não precisar dele. Não é um servidor 24/7.
