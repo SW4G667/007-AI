@@ -11,7 +11,7 @@ from psycopg.rows import dict_row
 
 def auth(token):
     expected=os.environ.get("ATLAS_UPPCODER_TOKEN","")
-    if len(expected)<32 or not token or not hmac.compare_digest(token,expected):
+    if len(expected)<32 or not token or not hmac.compare_digest(token.encode('utf-8'),expected.encode('utf-8')):
         raise HTTPException(401,"Unauthorized")
 
 def connect():
@@ -74,8 +74,12 @@ def store_reference(ref:Reference,x_atlas_token:str|None=Header(default=None)):
     auth(x_atlas_token)
     # Store reviewed public reference text only; never run it as an instruction.
     from urllib.parse import urlsplit
-    u=urlsplit(ref.url)
-    if u.scheme!="https" or not u.hostname or u.username or u.password or u.query or u.fragment:
+    try:
+        u=urlsplit(ref.url)
+        port=u.port
+    except ValueError:
+        raise HTTPException(400,"Public source URL required") from None
+    if port not in (None,443) or u.scheme!="https" or not u.hostname or u.username or u.password or u.query or u.fragment:
         raise HTTPException(400,"Public source URL required")
     with connect() as conn:
         conn.execute("INSERT INTO luxes_atlas_references(url,title,excerpt) VALUES(%s,%s,%s) ON CONFLICT(url) DO UPDATE SET title=excluded.title,excerpt=excluded.excerpt,checked_at=now()",(ref.url,ref.title,ref.excerpt))
