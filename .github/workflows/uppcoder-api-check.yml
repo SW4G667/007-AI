@@ -1,0 +1,50 @@
+name: Uppcoder API discovery (read only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/uppcoder-api-check.yml']
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Locate public API reference
+        shell: python
+        env:
+          UPPCODER_API_TOKEN: ${{ secrets.UPPCODER_API_TOKEN }}
+        run: |
+          import os, re, json, urllib.request, urllib.error
+          from urllib.parse import urljoin, urlsplit
+          origin="https://portal.uppcoder.com"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          client=urllib.request.build_opener(NoRedirect)
+          def get(path):
+              try:
+                  with client.open(urllib.request.Request(origin+path,headers={"Accept":"application/json,text/html"}),timeout=8) as r:
+                      return r.status,r.headers.get("Content-Type",""),r.read(1800000).decode("utf-8","replace")
+              except urllib.error.HTTPError as e: return e.code,e.headers.get("Content-Type",""),""
+              except Exception as e: return 0,type(e).__name__,""
+          print("TOKEN_CONFIGURED",bool(os.environ.get("UPPCODER_API_TOKEN")),flush=True)
+          for path in ("/openapi.json","/api/openapi.json","/api/docs","/docs","/"):
+              status,kind,body=get(path)
+              print("PUBLIC_REFERENCE",path,status,kind,flush=True)
+              if "json" in kind:
+                  try:
+                      data=json.loads(body)
+                      if isinstance(data.get("paths"),dict):
+                          print("DOCUMENTED_PATHS",list(data["paths"])[:80],flush=True)
+                  except Exception: pass
+              if path=="/" and status==200:
+                  links=re.findall(r'<script[^>]+src=["\']([^"\']+)["\']',body)
+                  for link in links[:15]:
+                      url=urlsplit(urljoin(origin,link))
+                      if url.netloc!=urlsplit(origin).netloc or url.scheme!="https": continue
+                      status,kind,js=get(url.path)
+                      if status!=200: continue
+                      routes=sorted(set(re.findall(r'["\x27`]/api/[A-Za-z0-9_./{}:-]{2,100}',js)))
+                      for route in routes[:60]:
+                          print("PUBLIC_CLIENT_ROUTE",route[1:],flush=True)
