@@ -1,0 +1,56 @@
+name: Provision dedicated Luxes Enzonic runner
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/luxes-enzonic-runner.yml']
+permissions:
+  contents: read
+concurrency:
+  group: luxes-enzonic-runner
+  cancel-in-progress: false
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install httpx
+      - name: Backup entrypoint, install runner and verify remote tools
+        env:
+          AGENT_CONTROL_TOKEN: ${{ secrets.AGENT_CONTROL_TOKEN }}
+        shell: python
+        run: |
+          import os,time,httpx
+          base="https://luxes-ai-hub.solutionapp.workers.dev"
+          with httpx.Client(timeout=100,headers={"Origin":base},follow_redirects=False) as c:
+              r=c.post(base+"/api",headers={"X-Agent-Token":os.environ["AGENT_CONTROL_TOKEN"]},json={"op":"connect","cpu":True})
+              r.raise_for_status()
+              r=c.post(base+"/api",json={"op":"enzonic_setup","confirm":True})
+              r.raise_for_status()
+              v=r.json()
+              print("RUNNER_SETUP",v,flush=True)
+              assert v.get("installed") is True,"Setup did not complete"
+              for i in range(5):
+                  time.sleep(8)
+                  r=c.post(base+"/api",json={"op":"remote_tool","tool":"node-version"})
+                  r.raise_for_status()
+                  v=r.json()
+                  if v.get("status")=="ok" and v.get("output","").strip().startswith("v"):
+                      print("REAL_ENZONIC_NODE_OK",v["output"].strip(),flush=True)
+                      break
+                  print("REMOTE_PROBE",v.get("status"),flush=True)
+              else: raise SystemExit("Managed runner did not respond")
+              for source,wanted in [("const x = 2;","ok"),("const = ;","error")]:
+                  r=c.post(base+"/api",json={"op":"remote_tool","tool":"js-check","code":source})
+                  r.raise_for_status()
+                  v=r.json()
+                  assert v.get("status")==wanted, v.get("status")
+              print("REAL_ENZONIC_JS_CHECK_OK",flush=True)
+              for tool in ("python-version","npm-version"):
+                  r=c.post(base+"/api",json={"op":"remote_tool","tool":tool})
+                  r.raise_for_status()
+                  v=r.json()
+                  print("REMOTE_TOOL_CAPABILITY",tool,v.get("status"),v.get("output","")[:100],flush=True)
