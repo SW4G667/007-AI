@@ -497,27 +497,51 @@ def install(runtime):
 
         async def github_search(state):
             event("browsing","GitHub: pesquisando repositórios públicos sobre "+repo_query)
+            matches=[]
+            def add_match(v):
+                name=v.get("full_name","")
+                link="https://github.com/"+name
+                if v.get("private") is False and github_repository(link)==name and all(x[0]!=name for x in matches):
+                    matches.append((name,link,str(v.get("description") or "")[:240]))
+            failure=""
             try:
                 data=await public_json("api.github.com","/search/repositories",{"q":repo_query+" in:name,description is:public","per_page":5,"sort":"stars"})
-                matches=[]
-                for v in data.get("items",[])[:5]:
-                    name=v.get("full_name","")
-                    link="https://github.com/"+name
-                    if v.get("private") is not False or github_repository(link)!=name: continue
-                    matches.append((name,link,str(v.get("description") or "")[:240]))
-                if not matches: raise ValueError("No repository")
-                item["sources"]=[{"url":link,"title":name,"status":200} for name,link,_ in matches]
-                item["evidence_count"]=len(matches)
-                item["outcome"]="verified_read"
-                lines=["Encontrei estes repositórios públicos no GitHub:"]
-                for name,link,description in matches:
-                    lines.append("- "+name+" — "+description+"\n  "+link)
-                if wants_install:
-                    lines.append("\nEscolha o repositório correto pelo nome ou link. A pesquisa não autoriza instalar automaticamente um projeto diferente ou um homônimo.")
-                return {"result":"\n".join(lines),"limited":False}
+                for v in data.get("items",[])[:5]: add_match(v)
             except Exception as exc:
+                failure=type(exc).__name__
+                if getattr(exc,"response",None) is not None: failure+=" HTTP "+str(exc.response.status_code)
+                event("browsing","Busca GitHub indisponível: "+failure)
+            # Known official upstream repositories are candidates, not proof. Confirm by API.
+            if not matches:
+                official={"pandas":"pandas-dev/pandas","numpy":"numpy/numpy","requests":"psf/requests","flask":"pallets/flask","fastapi":"fastapi/fastapi","matplotlib":"matplotlib/matplotlib","scipy":"scipy/scipy","pytest":"pytest-dev/pytest","sympy":"sympy/sympy","httpx":"encode/httpx","rich":"Textualize/rich","pillow":"python-pillow/Pillow","opencv":"opencv/opencv","nodejs":"nodejs/node","ffmpeg":"FFmpeg/FFmpeg","git":"git/git"}
+                candidates=[]
+                if repo_query in official: candidates.append(official[repo_query])
+                if not candidates and package_spec(repo_query) and "==" not in repo_query:
+                    try:
+                        meta=await public_json("pypi.org","/pypi/"+repo_query+"/json")
+                        info=meta.get("info",{})
+                        if re.sub(r"[-_.]+","-",str(info.get("name","")).lower())==re.sub(r"[-_.]+","-",repo_query):
+                            for link in (info.get("project_urls") or {}).values():
+                                found=github_repository(link)
+                                if found and found not in candidates: candidates.append(found)
+                    except Exception: pass
+                for candidate in candidates[:3]:
+                    try:
+                        v=await public_json("api.github.com","/repos/"+candidate)
+                        if v.get("full_name","").lower()==candidate.lower(): add_match(v)
+                    except Exception: pass
+            if not matches:
                 item["outcome"]="no_evidence"
-                return {"result":"A pesquisa do GitHub não retornou repositórios verificáveis ("+type(exc).__name__+"). Envie o link ou o nome completo proprietário/repositório.","limited":False}
+                return {"result":"Não encontrei repositórios verificáveis para esse nome"+(" ("+failure+")" if failure else "")+". Envie o link ou proprietário/repositório para confirmar o projeto correto.","limited":False}
+            item["sources"]=[{"url":link,"title":name,"status":200} for name,link,_ in matches]
+            item["evidence_count"]=len(matches)
+            item["outcome"]="verified_read"
+            lines=["Repositórios públicos confirmados pela API do GitHub:"]
+            for name,link,description in matches:
+                lines.append("- "+name+" — "+description+"\n  "+link)
+            if wants_install:
+                lines.append("\nEscolha o repositório correto pelo nome ou link. Nenhum código desconhecido foi instalado automaticamente.")
+            return {"result":"\n".join(lines),"limited":False}
 
         async def github_research(state):
             from urllib.parse import quote

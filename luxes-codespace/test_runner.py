@@ -30,4 +30,18 @@ class RunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, patch.object(runner,"state_directory",return_value=Path(d)), patch("sys.argv",["runner.py","--background","--auto-tools"]), patch.object(runner.subprocess,"run"), patch.object(runner.getpass,"getpass",return_value="a"*43), patch.object(runner,"api",side_effect=urllib.error.HTTPError("https://example.com",401,"Unauthorized",{},None)), patch.object(runner,"detach") as detach:
             with self.assertRaises(SystemExit): runner.main()
             detach.assert_not_called()
+    def test_snapshot_download_without_execution(self):
+        import io, zipfile
+        raw=io.BytesIO()
+        with zipfile.ZipFile(raw,"w") as archive:
+            archive.writestr("example/readme.txt","hello")
+        with tempfile.TemporaryDirectory() as d, patch.object(runner,"state_directory",return_value=Path(d)), patch.object(runner.client,"open",return_value=io.BytesIO(raw.getvalue())), patch.object(runner.subprocess,"run") as execute:
+            stages=[]
+            status,output=runner.download_repository("psf/requests@"+"a"*40,stages.append)
+            self.assertEqual(status,"ok",output)
+            self.assertIn("SHA-256",output)
+            self.assertIn("verify",stages)
+            self.assertEqual(len(list((Path(d)/"sources").glob("*.zip"))),1)
+            execute.assert_not_called()
+        self.assertEqual(runner.download_repository("psf/requests@main",lambda s:None)[0],"unavailable")
 if __name__=="__main__": unittest.main()
