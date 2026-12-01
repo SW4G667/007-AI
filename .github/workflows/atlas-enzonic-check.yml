@@ -1,0 +1,59 @@
+name: Atlas Enzonic connectivity check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/atlas-enzonic-check.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install 'paramiko>=3.5,<5'
+      - name: Test SFTP transport and optional authenticated access
+        env:
+          ENZONIC_SFTP_USER: ${{ secrets.ENZONIC_SFTP_USER }}
+          ENZONIC_SFTP_PASSWORD: ${{ secrets.ENZONIC_SFTP_PASSWORD }}
+          ENZONIC_SFTP_FINGERPRINT: ${{ secrets.ENZONIC_SFTP_FINGERPRINT }}
+        shell: python
+        run: |
+          import socket, os, hashlib, base64
+          import paramiko
+          host, port = "us.free.enzonic.com", 2022
+          try:
+              addresses=socket.getaddrinfo(host,port,type=socket.SOCK_STREAM)
+              print("DNS_OK",flush=True)
+              with socket.create_connection((host,port),timeout=15) as sock:
+                  print("TCP_OK",flush=True)
+                  transport=paramiko.Transport(sock)
+                  try:
+                      transport.start_client(timeout=15)
+                      key=transport.get_remote_server_key()
+                      fingerprint="SHA256:"+base64.b64encode(hashlib.sha256(key.asbytes()).digest()).decode().rstrip("=")
+                      print("SSH_HANDSHAKE_OK",key.get_name(),fingerprint,flush=True)
+                      user=os.environ.get("ENZONIC_SFTP_USER")
+                      password=os.environ.get("ENZONIC_SFTP_PASSWORD")
+                      pinned=os.environ.get("ENZONIC_SFTP_FINGERPRINT")
+                      if not (user and password and pinned):
+                          print("AUTH_NOT_TESTED: configure SFTP secrets and independently verify host fingerprint",flush=True)
+                      else:
+                          if fingerprint!=pinned:
+                              raise SystemExit("HOST_KEY_MISMATCH; credentials not sent")
+                          transport.auth_password(user,password,fallback=False)
+                          sftp=paramiko.SFTPClient.from_transport(transport)
+                          try:
+                              sftp.stat(".")
+                              print("AUTHENTICATED_SFTP_OK",flush=True)
+                          finally:
+                              sftp.close()
+                  finally:
+                      transport.close()
+          except (OSError,paramiko.SSHException) as e:
+              print("CONNECTION_FAILED",type(e).__name__,flush=True)
+              raise SystemExit(1)
