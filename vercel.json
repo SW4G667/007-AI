@@ -3,9 +3,9 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "rewrites": [
-    { "source": "/", "destination": "/api/frontend?asset=index" },
+    { "source": "/", "destination": "/hf-space/index.html" },
     { "source": "/office", "destination": "/api/frontend?asset=index&view=office" },
-    { "source": "/index.html", "destination": "/api/frontend?asset=index" },
+    { "source": "/index.html", "destination": "/hf-space/index.html" },
     { "source": "/ui-v6.css", "destination": "/hf-space/ui-v6.css" },
     { "source": "/ui-v6.js", "destination": "/hf-space/ui-v6.js" },
     { "source": "/ui-v7.css", "destination": "/hf-space/ui-v7.css" },
