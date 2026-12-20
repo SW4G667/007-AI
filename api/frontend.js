@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-const VERSION='111';
+const VERSION='112';
 const ROUTES=new Set(['home','office','agents','tasks','automations','projects','browser','files','crm','integrations','notifications','team','settings']);
 const ASSETS={
   index:['index.html','text/html; charset=utf-8','no-cache'],
@@ -30,11 +30,13 @@ function injectV9(html,requestedRoute){
   else out=out.replace('</head>',`  <link rel="stylesheet" href="/ui-v9.css?v=${VERSION}" />\n</head>`);
   if(out.includes('/ui-v10-office.css'))out=out.replace(/\/ui-v10-office\.css\?v=\d+/g,`/ui-v10-office.css?v=${VERSION}`);
   else out=out.replace('</head>',`  <link rel="stylesheet" href="/ui-v10-office.css?v=${VERSION}" />\n</head>`);
+  out=out.replace('</head>',`  <link rel="stylesheet" href="/ui-v11-premium.css?v=${VERSION}" />\n</head>`);
   out=script(out,'/ui-v7.js');
   out=script(out,'/ui-v9.js');
   out=script(out,'/ui-v9-chat.js');
   out=script(out,'/ui-v9-office-state.js');
   out=script(out,'/ui-v10-office-3d.js');
+  out=script(out,'/ui-v11-voice.js');
   // Keep these entry points in sync even while the legacy shell HTML still comes from HF.
   out=out.replace(
     '<div class="pageHeadActions"><button class="softBtn" data-route="browser">Abrir Browser</button><button class="softBtn" data-compose="1">Dar tarefa</button></div>',
@@ -69,4 +71,3 @@ export default async function handler(req,res){
     res.status(502).json({error:'Frontend asset bridge unavailable',asset:key,message:error?.message||'bridge error'});
   }
 }
-

@@ -32,7 +32,6 @@
   const Native=window.EventSource;
   if(Native&&!window.__v9EventSourceWrapped){window.__v9EventSourceWrapped=true;const Wrapped=function(url,cfg){const es=new Native(url,cfg);if(String(url).includes('/api/events')){es.addEventListener('update',e=>window.V9?.onRealtime?.(e));es.addEventListener('open',()=>{S.v9Connection='connected';V.updateConnection()});es.addEventListener('error',()=>{S.v9Connection='reconnecting';V.updateConnection()})}return es};Wrapped.prototype=Native.prototype;Object.setPrototypeOf(Wrapped,Native);window.EventSource=Wrapped}
 
-  function boot(){route();hideInternal();mobile();observer();V.updateConnection();V.updateStatus();document.title='007 Workspace';setTimeout(()=>{route();hideInternal();mobile();observer();V.updateStatus();window.V9?.bootChat?.()},140)}
+  function boot(){route();hideInternal();mobile();observer();V.updateConnection();V.updateStatus();document.title='Octopus — Agent Workspace';setTimeout(()=>{route();hideInternal();mobile();observer();V.updateStatus();window.V9?.bootChat?.()},140)}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
-
