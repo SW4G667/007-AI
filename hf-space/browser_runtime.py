@@ -265,6 +265,21 @@ class BrowserRuntime:
                 await self._persist(); return await self._snapshot()
             if action == "extract": return await self._snapshot(include_screenshot=False)
             if action == "screenshot": return await self._snapshot(include_screenshot=True)
+            if action in {"move", "mouse_move", "hover"}:
+                x = data.get("x"); y = data.get("y")
+                if x is None or y is None: raise HTTPException(400, "Coordenadas obrigatórias")
+                vp = self._viewport(); x = max(0, min(float(x), vp["width"])); y = max(0, min(float(y), vp["height"]))
+                await page.mouse.move(x, y); await asyncio.sleep(0.08)
+                return await self._snapshot()
+            if action == "drag":
+                start = data.get("start") or {}; end = data.get("end") or {}
+                if start.get("x") is None or start.get("y") is None or end.get("x") is None or end.get("y") is None:
+                    raise HTTPException(400, "Coordenadas de início e fim obrigatórias")
+                vp = self._viewport()
+                sx = max(0, min(float(start["x"]), vp["width"])); sy = max(0, min(float(start["y"]), vp["height"]))
+                ex = max(0, min(float(end["x"]), vp["width"])); ey = max(0, min(float(end["y"]), vp["height"]))
+                await page.mouse.move(sx, sy); await page.mouse.down(); await page.mouse.move(ex, ey, steps=8); await page.mouse.up()
+                await asyncio.sleep(0.12); return await self._snapshot()
             if action == "click":
                 if RISKY.search(combined) and not approved: raise HTTPException(409, "Essa ação externa precisa de aprovação explícita")
                 await page.locator(selector).first.click(timeout=15000)
@@ -299,6 +314,20 @@ class BrowserRuntime:
                 return await self._snapshot()
             page = await self._ensure()
             if action == "snapshot": return await self._snapshot()
+            if action in {"move", "mouse_move", "hover"}:
+                x = data.get("x"); y = data.get("y")
+                if x is None or y is None: raise HTTPException(400, "Coordenadas obrigatórias")
+                vp = self._viewport(); x = max(0, min(float(x), vp["width"])); y = max(0, min(float(y), vp["height"]))
+                await page.mouse.move(x, y); await asyncio.sleep(0.08); return await self._snapshot()
+            if action == "drag":
+                start = data.get("start") or {}; end = data.get("end") or {}
+                if start.get("x") is None or start.get("y") is None or end.get("x") is None or end.get("y") is None:
+                    raise HTTPException(400, "Coordenadas de início e fim obrigatórias")
+                vp = self._viewport()
+                sx = max(0, min(float(start["x"]), vp["width"])); sy = max(0, min(float(start["y"]), vp["height"]))
+                ex = max(0, min(float(end["x"]), vp["width"])); ey = max(0, min(float(end["y"]), vp["height"]))
+                await page.mouse.move(sx, sy); await page.mouse.down(); await page.mouse.move(ex, ey, steps=8); await page.mouse.up()
+                await asyncio.sleep(0.12); return await self._snapshot()
             if action == "goto":
                 url = str(data.get("url") or "").strip(); await self._validate_public_url(url)
                 await page.goto(url, wait_until="domcontentloaded", timeout=30000); await self._persist(); return await self._snapshot()
