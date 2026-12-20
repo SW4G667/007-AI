@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-const VERSION='112';
+const VERSION='113';
 const ROUTES=new Set(['home','office','agents','tasks','automations','projects','browser','files','crm','integrations','notifications','team','settings']);
 const ASSETS={
   index:['index.html','text/html; charset=utf-8','no-cache'],
@@ -19,7 +19,9 @@ function script(out,path){
 }
 function injectV9(html,requestedRoute){
   let out=String(html||'');
+  const chatFirst=!requestedRoute;
   const route=ROUTES.has(String(requestedRoute||''))?String(requestedRoute):'office';
+  if(chatFirst)out=out.replace('<body>','<body class="chatFirst">');
   out=out.replace(/<title>[^<]*<\/title>/i,'<title>Octopus — Agent Workspace</title>');
   out=out.replace(/\/ui-v6\.css\?v=\d+/g,`/ui-v6.css?v=${VERSION}`);
   out=out.replace(/\/ui-v6\.js\?v=\d+/g,`/ui-v6.js?v=${VERSION}`);
@@ -31,6 +33,7 @@ function injectV9(html,requestedRoute){
   if(out.includes('/ui-v10-office.css'))out=out.replace(/\/ui-v10-office\.css\?v=\d+/g,`/ui-v10-office.css?v=${VERSION}`);
   else out=out.replace('</head>',`  <link rel="stylesheet" href="/ui-v10-office.css?v=${VERSION}" />\n</head>`);
   out=out.replace('</head>',`  <link rel="stylesheet" href="/ui-v11-premium.css?v=${VERSION}" />\n</head>`);
+  out=out.replace('</head>',`  <link rel="stylesheet" href="/ui-v12-chat-first.css?v=${VERSION}" />\n</head>`);
   out=script(out,'/ui-v7.js');
   out=script(out,'/ui-v9.js');
   out=script(out,'/ui-v9-chat.js');

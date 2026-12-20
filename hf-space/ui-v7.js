@@ -361,7 +361,7 @@
 
   async function bootCompat(){
     ensureChatChrome();
-    document.title='007 Workspace';
+    document.title='Octopus — Agent Workspace';
     const brandMode=$('#brandMode');if(brandMode)brandMode.textContent='V8.1 · Local models';
     const internalBtn=$('#toggleInternal');if(internalBtn)internalBtn.onclick=()=>{S.internalOpen=!S.internalOpen;renderInternal()};
     await refreshState();await loadConversations();await loadJobs();await refreshBrowser(false);connectRealtime();
@@ -378,4 +378,3 @@
   ensureChatChrome();
   setTimeout(()=>bootCompat().catch(e=>toast(e,true)),80);
 })();
-

@@ -18,6 +18,7 @@
     { "source": "/ui-v10-office-3d.js", "destination": "/hf-space/ui-v10-office-3d.js" },
     { "source": "/ui-v11-premium.css", "destination": "/hf-space/ui-v11-premium.css" },
     { "source": "/ui-v11-voice.js", "destination": "/hf-space/ui-v11-voice.js" },
+    { "source": "/ui-v12-chat-first.css", "destination": "/hf-space/ui-v12-chat-first.css" },
     { "source": "/manifest.webmanifest", "destination": "/api/frontend?asset=manifest" },
     { "source": "/sw.js", "destination": "/hf-space/sw.js" },
     { "source": "/icon.svg", "destination": "/api/frontend?asset=icon" }
