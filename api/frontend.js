@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-const VERSION='113';
+const VERSION='114';
 const ROUTES=new Set(['home','office','agents','tasks','automations','projects','browser','files','crm','integrations','notifications','team','settings']);
 const ASSETS={
   index:['index.html','text/html; charset=utf-8','no-cache'],
@@ -34,6 +34,7 @@ function injectV9(html,requestedRoute){
   else out=out.replace('</head>',`  <link rel="stylesheet" href="/ui-v10-office.css?v=${VERSION}" />\n</head>`);
   out=out.replace('</head>',`  <link rel="stylesheet" href="/ui-v11-premium.css?v=${VERSION}" />\n</head>`);
   out=out.replace('</head>',`  <link rel="stylesheet" href="/ui-v12-chat-first.css?v=${VERSION}" />\n</head>`);
+  out=out.replace('</head>',`  <link rel="stylesheet" href="/ui-v13-css-symbols.css?v=${VERSION}" />\n</head>`);
   out=script(out,'/ui-v7.js');
   out=script(out,'/ui-v9.js');
   out=script(out,'/ui-v9-chat.js');
