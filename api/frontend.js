@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-const VERSION='110';
+const VERSION='111';
 const ROUTES=new Set(['home','office','agents','tasks','automations','projects','browser','files','crm','integrations','notifications','team','settings']);
 const ASSETS={
   index:['index.html','text/html; charset=utf-8','no-cache'],
@@ -20,7 +20,7 @@ function script(out,path){
 function injectV9(html,requestedRoute){
   let out=String(html||'');
   const route=ROUTES.has(String(requestedRoute||''))?String(requestedRoute):'office';
-  out=out.replace(/<title>[^<]*<\/title>/i,'<title>007 Workspace</title>');
+  out=out.replace(/<title>[^<]*<\/title>/i,'<title>Octopus — Agent Workspace</title>');
   out=out.replace(/\/ui-v6\.css\?v=\d+/g,`/ui-v6.css?v=${VERSION}`);
   out=out.replace(/\/ui-v6\.js\?v=\d+/g,`/ui-v6.js?v=${VERSION}`);
   out=out.replace(/\/manifest\.webmanifest\?v=\d+/g,`/manifest.webmanifest?v=${VERSION}`);
@@ -69,5 +69,4 @@ export default async function handler(req,res){
     res.status(502).json({error:'Frontend asset bridge unavailable',asset:key,message:error?.message||'bridge error'});
   }
 }
-
 

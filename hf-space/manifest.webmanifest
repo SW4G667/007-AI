@@ -1,6 +1,6 @@
 {
-  "name": "007 Agent Workspace",
-  "short_name": "007 AI",
+  "name": "Octopus — Agent Workspace",
+  "short_name": "Octopus",
   "description": "Workspace de agentes, browser, projetos e CRM.",
   "start_url": "/?view=home&source=pwa",
   "scope": "/",
